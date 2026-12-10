@@ -100,6 +100,24 @@ release_preflight() {
     echo "Release preflight passed for $version."
 }
 
+# Sparkle compares build numbers, so a release must carry a build number
+# higher than the last tagged release. Reruns keep the number they set.
+next_build_number() {
+    local pbxproj="$PROJECT_DIR/Willpower.xcodeproj/project.pbxproj" current last_tag last=0
+    current=$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$pbxproj" | sed 's/.*= \([0-9]*\);/\1/')
+    git -C "$PROJECT_DIR" fetch --quiet --tags origin 2>/dev/null || log_warn "Could not fetch tags; using local tags." >&2
+    last_tag=$(git -C "$PROJECT_DIR" tag --list 'v[0-9]*' --sort=-v:refname | head -1)
+    if [ -n "$last_tag" ]; then
+        last=$(git -C "$PROJECT_DIR" show "$last_tag:Willpower.xcodeproj/project.pbxproj" |
+            grep -m1 'CURRENT_PROJECT_VERSION = ' | sed 's/.*= \([0-9]*\);/\1/')
+    fi
+    if [ "$current" -gt "$last" ]; then
+        echo "$current"
+    else
+        echo $((last + 1))
+    fi
+}
+
 notarize_and_staple() {
     local artifact="$1" staple_target="${2:-$1}" output status
     output=$(xcrun notarytool submit "$artifact" --keychain-profile "$NOTARY_PROFILE" \

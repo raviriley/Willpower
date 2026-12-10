@@ -99,13 +99,8 @@ log_header "Updating Version Numbers"
 
 PBXPROJ="$PROJECT_DIR/Willpower.xcodeproj/project.pbxproj"
 
-# Only advance the build number when changing the marketing version.
 CURRENT_BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PBXPROJ" | sed 's/.*= \([0-9]*\);/\1/')
-CURRENT_VERSION=$(grep -m1 'MARKETING_VERSION = ' "$PBXPROJ" | sed 's/.*= \([^;]*\);/\1/')
-NEW_BUILD="$CURRENT_BUILD"
-if [ "$CURRENT_VERSION" != "$VERSION" ]; then
-    NEW_BUILD=$((CURRENT_BUILD + 1))
-fi
+NEW_BUILD=$(next_build_number)
 
 # Update MARKETING_VERSION (appears twice - Debug and Release configs)
 sed -i '' "s/MARKETING_VERSION = [^;]*;/MARKETING_VERSION = $VERSION;/g" "$PBXPROJ"
