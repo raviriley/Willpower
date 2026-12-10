@@ -46,9 +46,9 @@ struct ContentListView: View {
             case .status:
                 StatusDashboardView(viewModel: viewModel)
             case .blocklists:
-                BlocklistListView(viewModel: viewModel)
+                ListsView(viewModel: viewModel, mode: .block)
             case .allowlists:
-                AllowlistListView(viewModel: viewModel)
+                ListsView(viewModel: viewModel, mode: .allow)
             case .schedules:
                 ScheduleListView(viewModel: viewModel)
             case .triggers:
@@ -81,7 +81,7 @@ struct DetailView: View {
                 }
             case .blocklists:
                 if let blocklistId = viewModel.selectedBlocklistId {
-                    BlocklistDetailView(viewModel: viewModel, blocklistId: blocklistId)
+                    ListDetailView(viewModel: viewModel, listId: blocklistId, mode: .block)
                 } else {
                     ContentUnavailableView(
                         "Select a Blocklist",
@@ -91,7 +91,7 @@ struct DetailView: View {
                 }
             case .allowlists:
                 if let allowlistId = viewModel.selectedAllowlistId {
-                    AllowlistDetailView(viewModel: viewModel, allowlistId: allowlistId)
+                    ListDetailView(viewModel: viewModel, listId: allowlistId, mode: .allow)
                 } else {
                     ContentUnavailableView(
                         "Select an Allow List",
