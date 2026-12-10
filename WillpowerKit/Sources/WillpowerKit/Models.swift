@@ -37,17 +37,6 @@ public struct TimeBasedTrigger: Codable, Sendable, Equatable {
         self.durationSeconds = durationSeconds
         self.endTime = endTime
     }
-
-    /// Create a trigger for a specific duration
-    public static func duration(hours: Int = 0, minutes: Int = 0, seconds: Int = 0) -> TimeBasedTrigger {
-        let total = hours * 3600 + minutes * 60 + seconds
-        return TimeBasedTrigger(durationSeconds: total)
-    }
-
-    /// Create a trigger until a specific time
-    public static func until(_ date: Date) -> TimeBasedTrigger {
-        return TimeBasedTrigger(endTime: date)
-    }
 }
 
 // MARK: - Schedule-Based Trigger
@@ -242,11 +231,6 @@ public struct TriggerConfig: Codable, Sendable, Equatable, Identifiable {
     public static func scheduleBased(_ trigger: ScheduleBasedTrigger, isEnabled: Bool = true) -> TriggerConfig {
         TriggerConfig(type: .scheduleBased, scheduleBased: trigger, isEnabled: isEnabled)
     }
-
-    /// Convenience initializer for visit-count trigger
-    public static func visitCount(_ trigger: VisitCountTrigger, isEnabled: Bool = true) -> TriggerConfig {
-        TriggerConfig(type: .visitCount, visitCount: trigger, isEnabled: isEnabled)
-    }
 }
 
 // MARK: - Blocklist Configuration
@@ -366,12 +350,6 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         guard let expiresAt else { return false }
         return Date() >= expiresAt
     }
-
-    /// Remaining time until expiration (nil if indefinite or expired)
-    public var remainingTime: TimeInterval? {
-        guard let expiresAt, !isExpired else { return nil }
-        return expiresAt.timeIntervalSinceNow
-    }
 }
 
 // MARK: - Visit Record
@@ -391,21 +369,6 @@ public struct VisitRecord: Codable, Sendable, Identifiable, Equatable {
     public var firstVisitAt: Date
     /// When the last scheduled daily reset occurred (nil = never reset)
     public var lastDailyResetDate: Date?
-
-    private enum CodingKeys: String, CodingKey {
-        case id, patternId, pattern, visitCount, lastVisitAt, firstVisitAt, lastDailyResetDate
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(UUID.self, forKey: .id)
-        patternId = try container.decode(UUID.self, forKey: .patternId)
-        pattern = try container.decode(String.self, forKey: .pattern)
-        visitCount = try container.decode(Int.self, forKey: .visitCount)
-        lastVisitAt = try container.decode(Date.self, forKey: .lastVisitAt)
-        firstVisitAt = try container.decode(Date.self, forKey: .firstVisitAt)
-        lastDailyResetDate = try container.decodeIfPresent(Date.self, forKey: .lastDailyResetDate)
-    }
 
     public init(
         id: UUID = UUID(),
@@ -505,24 +468,6 @@ public struct WillpowerState: Codable, Sendable {
         self.dailyResetMinute = dailyResetMinute
     }
 
-    /// Get all domains currently being blocked (from .block mode active blocks only)
-    public var allBlockedDomains: Set<String> {
-        var domains = Set<String>()
-        for block in activeBlocks where !block.isExpired && block.mode == .block {
-            domains.formUnion(block.domains)
-        }
-        return domains
-    }
-
-    /// Get all domains currently allowed (from .allow mode active blocks)
-    public var allAllowedDomains: Set<String> {
-        var domains = Set<String>()
-        for block in activeBlocks where !block.isExpired && block.mode == .allow {
-            domains.formUnion(block.domains)
-        }
-        return domains
-    }
-
     /// Whether any allow list is currently active
     public var hasActiveAllowList: Bool {
         activeBlocks.contains { !$0.isExpired && $0.mode == .allow }
@@ -543,8 +488,6 @@ public enum DaemonCommand: Codable, Sendable {
     case updateIndependentTriggers([IndependentTrigger])
     /// Delete a specific independent trigger
     case deleteIndependentTrigger(triggerId: UUID)
-    /// Force state sync
-    case forceSync
     /// Report a URL visit from the app (app runs BrowserMonitor since it has user session)
     case reportVisit(patternId: UUID, url: String)
     /// Update the global daily visit counter reset time

@@ -33,23 +33,6 @@ final class UpdaterController {
         updaterController.updater.canCheckForUpdates
     }
 
-    /// Whether automatic update checks are enabled
-    var automaticallyChecksForUpdates: Bool {
-        get { updaterController.updater.automaticallyChecksForUpdates }
-        set { updaterController.updater.automaticallyChecksForUpdates = newValue }
-    }
-
-    /// Whether to automatically download updates
-    var automaticallyDownloadsUpdates: Bool {
-        get { updaterController.updater.automaticallyDownloadsUpdates }
-        set { updaterController.updater.automaticallyDownloadsUpdates = newValue }
-    }
-
-    /// Last update check date
-    var lastUpdateCheckDate: Date? {
-        updaterController.updater.lastUpdateCheckDate
-    }
-
     // MARK: - Initialization
 
     init() {
@@ -134,33 +117,6 @@ struct CheckForUpdatesView: View {
     }
 }
 
-/// Settings view for update preferences
-struct UpdateSettingsView: View {
-    @Environment(UpdaterController.self) private var updaterController
-
-    var body: some View {
-        @Bindable var controller = updaterController
-
-        Form {
-            Toggle("Automatically check for updates", isOn: $controller.automaticallyChecksForUpdates)
-
-            Toggle("Automatically download updates", isOn: $controller.automaticallyDownloadsUpdates)
-                .disabled(!controller.automaticallyChecksForUpdates)
-
-            if let lastCheck = controller.lastUpdateCheckDate {
-                Text("Last checked: \(lastCheck.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Button("Check Now") {
-                controller.checkForUpdates()
-            }
-            .disabled(!controller.canCheckForUpdates)
-        }
-    }
-}
-
 #else
 
 // MARK: - Stub Implementation (when Sparkle is not available)
@@ -172,15 +128,6 @@ struct UpdateSettingsView: View {
 final class UpdaterController {
     var isUpdateAvailable: Bool = false
     var canCheckForUpdates: Bool { false }
-    var automaticallyChecksForUpdates: Bool {
-        get { false }
-        set { }
-    }
-    var automaticallyDownloadsUpdates: Bool {
-        get { false }
-        set { }
-    }
-    var lastUpdateCheckDate: Date? { nil }
 
     init() {
         print("[UpdaterController] Sparkle not available - updates disabled")
@@ -195,13 +142,6 @@ struct CheckForUpdatesView: View {
     var body: some View {
         Button("Check for Updates...") { }
             .disabled(true)
-    }
-}
-
-struct UpdateSettingsView: View {
-    var body: some View {
-        Text("Updates not available in this build")
-            .foregroundStyle(.secondary)
     }
 }
 

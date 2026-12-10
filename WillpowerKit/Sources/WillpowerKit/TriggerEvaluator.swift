@@ -28,50 +28,6 @@ public struct TriggerEvaluator: Sendable {
 
     // MARK: - Public API
 
-    /// Evaluate a blocklist's triggers and determine if it should be active
-    /// - Parameters:
-    ///   - blocklist: The blocklist configuration to evaluate
-    ///   - activeBlock: Existing active block for this blocklist (if any)
-    ///   - visitRecords: Current visit records for URL pattern tracking
-    /// - Returns: Evaluation result indicating if block should be active
-    public func evaluate(
-        blocklist: BlocklistConfig,
-        activeBlock: ActiveBlock?,
-        visitRecords: [VisitRecord]
-    ) -> EvaluationResult {
-        // If there's an existing locked block that hasn't expired, keep it active
-        if let block = activeBlock, block.isLocked && !block.isExpired {
-            return .active(expiresAt: block.expiresAt)
-        }
-
-        // If blocklist is not marked active and no locked block, it's inactive
-        guard blocklist.isActive else {
-            return .inactive
-        }
-
-        // Check each enabled trigger
-        for trigger in blocklist.triggers where trigger.isEnabled {
-            let result = evaluateTrigger(trigger, visitRecords: visitRecords)
-
-            switch result {
-            case .active:
-                return result
-            case .pendingVisitCount:
-                // Return pending state for UI feedback, but continue checking other triggers
-                return result
-            case .inactive:
-                continue
-            }
-        }
-
-        // If blocklist is active but no triggers match, check if it's manually activated
-        if let block = activeBlock, !block.isExpired {
-            return .active(expiresAt: block.expiresAt)
-        }
-
-        return .inactive
-    }
-
     /// Evaluate a single trigger
     /// - Parameters:
     ///   - trigger: The trigger configuration to evaluate
@@ -223,21 +179,5 @@ extension TriggerEvaluator.EvaluationResult {
             return true
         }
         return false
-    }
-
-    /// Get expiration date if active
-    public var expiresAt: Date? {
-        if case .active(let date) = self {
-            return date
-        }
-        return nil
-    }
-
-    /// Get visit count info if pending
-    public var visitCountInfo: (current: Int, threshold: Int)? {
-        if case .pendingVisitCount(let current, let threshold) = self {
-            return (current, threshold)
-        }
-        return nil
     }
 }

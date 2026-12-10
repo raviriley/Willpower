@@ -153,11 +153,6 @@ final class DaemonManager {
         }
     }
 
-    /// Unregister and re-register the daemon to pick up a new binary
-    func update() {
-        reinstall()
-    }
-
     /// Unregister and re-register the daemon. Handles the case where the daemon
     /// is already registered but not running (the common "stuck" state).
     func reinstall() {

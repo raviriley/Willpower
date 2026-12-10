@@ -20,7 +20,6 @@ struct SettingsView: View {
     @Environment(UpdaterController.self) private var updaterController
 
     @State private var isShowingResetConfirmation = false
-    @State private var isShowingExportSheet = false
     @State private var isShowingImportSheet = false
     @State private var launchAtLogin = false
     @State private var dailyResetTime: Date = Calendar.current.date(bySettingHour: 5, minute: 0, second: 0, of: Date()) ?? Date()
@@ -68,7 +67,7 @@ struct SettingsView: View {
                             .foregroundStyle(.orange)
                         Spacer()
                         Button {
-                            daemonManager.update()
+                            daemonManager.reinstall()
                         } label: {
                             if daemonManager.isReinstalling {
                                 ProgressView()

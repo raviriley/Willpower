@@ -80,54 +80,6 @@ public final class PacketFilterManager: Sendable {
         "mask.apple-dns.net"
     ]
 
-    /// Start blocking the given domains using pf firewall
-    /// - Parameter domains: Array of domain names to block
-    public func startBlock(domains: [String]) throws {
-        guard getuid() == 0 else {
-            throw PFError.permissionDenied
-        }
-
-        // Resolve all domains to IP addresses
-        var allIPs = Set<String>()
-        for domain in domains {
-            let ips = resolveHostname(domain)
-            allIPs.formUnion(ips)
-
-            // Also resolve www variant
-            if !domain.hasPrefix("www.") {
-                let wwwIPs = resolveHostname("www.\(domain)")
-                allIPs.formUnion(wwwIPs)
-            }
-        }
-
-        // Also resolve and block iCloud Private Relay infrastructure
-        // This disables Private Relay so Safari respects our blocks
-        logger.info("Blocking iCloud Private Relay to ensure Safari blocking works")
-        for relayDomain in Self.privateRelayDomains {
-            let relayIPs = resolveHostname(relayDomain)
-            allIPs.formUnion(relayIPs)
-        }
-
-        guard !allIPs.isEmpty else {
-            logger.warning("No IPs resolved for domains, skipping pf rules")
-            return
-        }
-
-        // Generate pf rules
-        let rules = generateRules(for: Array(allIPs))
-
-        // Write anchor file
-        try writeAnchorFile(rules: rules)
-
-        // Add anchor reference to pf.conf if not present
-        try ensureAnchorInPfConf()
-
-        // Enable pf and load rules
-        try enablePF()
-
-        logger.info("Started blocking \(allIPs.count) IPs for \(domains.count) domains (+ Private Relay)")
-    }
-
     /// Stop all Willpower pf blocking
     public func stopBlock() throws {
         guard getuid() == 0 else {
@@ -210,30 +162,6 @@ public final class PacketFilterManager: Sendable {
         try enablePF()
 
         logger.info("Applied unified rules: \(blockedIPs.count) blocked IPs, \(allowedIPs.count) allowed IPs, allowList=\(isAllowListActive)")
-    }
-
-    /// Check if Willpower pf rules are currently active
-    public func isBlockActive() -> Bool {
-        let process = Process()
-        let pipe = Pipe()
-
-        process.executableURL = URL(fileURLWithPath: "/sbin/pfctl")
-        process.arguments = ["-a", Self.anchorName, "-sr"]
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-            process.waitUntilExit()
-
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-
-            // If there are rules in the anchor, blocking is active
-            return !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        } catch {
-            return false
-        }
     }
 
     // MARK: - Private Helpers
@@ -352,20 +280,6 @@ public final class PacketFilterManager: Sendable {
         return rules.joined(separator: "\n") + "\n"
     }
 
-    /// Generate pf rules for blocking IPs
-    private func generateRules(for ips: [String]) -> String {
-        var rules: [String] = []
-
-        for ip in ips {
-            // Block both TCP and UDP, return RST/ICMP for cleaner connection failures
-            // "block return" sends RST for TCP and ICMP unreachable for UDP
-            rules.append("block return out proto tcp from any to \(ip)")
-            rules.append("block return out proto udp from any to \(ip)")
-        }
-
-        return rules.joined(separator: "\n") + "\n"
-    }
-
     /// Write rules to the anchor file
     private func writeAnchorFile(rules: String) throws {
         let url = URL(fileURLWithPath: Self.anchorPath)
@@ -453,18 +367,5 @@ public final class PacketFilterManager: Sendable {
 
         try? flushProcess.run()
         flushProcess.waitUntilExit()
-    }
-}
-
-// MARK: - Convenience Extensions
-
-extension PacketFilterManager {
-    /// Update blocking with new domains (stops existing block and starts new one)
-    public func updateBlock(domains: [String]) throws {
-        if domains.isEmpty {
-            try stopBlock()
-        } else {
-            try startBlock(domains: domains)
-        }
     }
 }

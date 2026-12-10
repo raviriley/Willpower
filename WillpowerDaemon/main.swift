@@ -24,43 +24,7 @@ if getuid() != 0 {
     log.warning("Run with sudo or install as LaunchDaemon")
 }
 
-// MARK: - IPC Setup
-
-// Log the IPC directory being used
-// Using /Library/Application Support/Willpower/ipc - accessible by both root and user
 log.info("IPC directory: \(IPCManager.ipcDirectory)")
-
-let fm = FileManager.default
-
-// Ensure IPC directory exists with proper permissions
-// Using /Library/Application Support/Willpower/ipc which is accessible by both root and user
-let ipcDir = IPCManager.ipcDirectory
-let parentDir = "/Library/Application Support/Willpower"
-
-// Admin group ID for file ownership
-let adminGroupID: UInt32 = 80  // 'admin' group on macOS
-
-if !fm.fileExists(atPath: parentDir) {
-    do {
-        try fm.createDirectory(atPath: parentDir, withIntermediateDirectories: true)
-        // 0o750: owner (root) rwx, group (admin) r-x, others ---
-        try fm.setAttributes([.posixPermissions: 0o750, .groupOwnerAccountID: adminGroupID], ofItemAtPath: parentDir)
-        log.info("Created parent directory: \(parentDir)")
-    } catch {
-        log.error("Failed to create parent directory: \(error)")
-    }
-}
-
-if !fm.fileExists(atPath: ipcDir) {
-    do {
-        try fm.createDirectory(atPath: ipcDir, withIntermediateDirectories: true)
-        // 0o770: owner (root) rwx, group (admin) rwx, others ---
-        try fm.setAttributes([.posixPermissions: 0o770, .groupOwnerAccountID: adminGroupID], ofItemAtPath: ipcDir)
-        log.info("Created IPC directory: \(ipcDir)")
-    } catch {
-        log.error("Failed to create IPC directory: \(error)")
-    }
-}
 
 // Initialize components
 let hostsManager = HostsManager()
@@ -242,9 +206,6 @@ func processCommands(
                     }
                 }
             }
-
-        case .forceSync:
-            mutableState.lastUpdated = Date()
 
         case .reportVisit(let patternId, let url):
             // Visit reported from app (which runs BrowserMonitor)
