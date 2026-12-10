@@ -98,6 +98,10 @@ final class WillpowerViewModel {
     private var syncTimer: Timer?
     private let browserMonitor: BrowserMonitor
     private var hasCheckedDaemonVersion = false
+    private var heartbeatWasFresh = false
+    private var savedConfigurationDecoded = true
+    private var blocklistsDecoded = true
+    private var triggersDecoded = true
 
     /// Reference to DaemonManager for auto-updating daemon on app update
     var daemonManager: DaemonManager?
@@ -125,9 +129,6 @@ final class WillpowerViewModel {
         // Load initial state from local storage
         loadLocalState()
 
-        // Sync daily reset time to daemon on startup
-        try? ipcManager.updateDailyResetTime(hour: dailyResetHour, minute: dailyResetMinute)
-
         // Setup browser monitor callback
         Task {
             await setupBrowserMonitorCallback()
@@ -151,13 +152,27 @@ final class WillpowerViewModel {
     // MARK: - Local Storage (Fallback)
 
     private func loadLocalState() {
-        if let data = defaults.data(forKey: localBlocklistsKey),
-           let saved = try? JSONDecoder().decode([BlocklistConfig].self, from: data) {
-            blocklists = saved
+        if let data = defaults.data(forKey: localBlocklistsKey) {
+            do {
+                blocklists = try JSONDecoder().decode([BlocklistConfig].self, from: data)
+                blocklistsDecoded = true
+            } catch {
+                blocklistsDecoded = false
+                logger.error("Saved blocklists could not be decoded: \(error.localizedDescription)")
+            }
         }
-        if let data = defaults.data(forKey: localTriggersKey),
-           let saved = try? JSONDecoder().decode([IndependentTrigger].self, from: data) {
-            independentTriggers = saved
+        if let data = defaults.data(forKey: localTriggersKey) {
+            do {
+                independentTriggers = try JSONDecoder().decode([IndependentTrigger].self, from: data)
+                triggersDecoded = true
+            } catch {
+                triggersDecoded = false
+                logger.error("Saved triggers could not be decoded: \(error.localizedDescription)")
+            }
+        }
+        savedConfigurationDecoded = blocklistsDecoded && triggersDecoded
+        if !savedConfigurationDecoded {
+            errorMessage = "Willpower couldn't load your saved lists or triggers. They are unchanged on disk. Use Report a Bug in Settings to tell us."
         }
         if defaults.object(forKey: localDailyResetHourKey) != nil {
             dailyResetHour = defaults.integer(forKey: localDailyResetHourKey)
@@ -166,10 +181,10 @@ final class WillpowerViewModel {
     }
 
     private func saveLocalState() {
-        if let data = try? JSONEncoder().encode(blocklists) {
+        if blocklistsDecoded, let data = try? JSONEncoder().encode(blocklists) {
             defaults.set(data, forKey: localBlocklistsKey)
         }
-        if let data = try? JSONEncoder().encode(independentTriggers) {
+        if triggersDecoded, let data = try? JSONEncoder().encode(independentTriggers) {
             defaults.set(data, forKey: localTriggersKey)
         }
         defaults.set(dailyResetHour, forKey: localDailyResetHourKey)
@@ -260,7 +275,25 @@ final class WillpowerViewModel {
     func syncState() {
         // Check daemon status
         daemonManager?.refreshStatus()
-        lastDaemonHeartbeat = daemonManager?.lastHeartbeat
+        lastDaemonHeartbeat = ipcManager.lastDaemonHeartbeat()
+        let heartbeatIsFresh = ipcManager.isDaemonAlive()
+        if !heartbeatIsFresh {
+            heartbeatWasFresh = false
+        } else if !heartbeatWasFresh {
+            if savedConfigurationDecoded {
+                do {
+                    try ipcManager.updateBlocklists(blocklists)
+                    try ipcManager.updateIndependentTriggers(independentTriggers)
+                    try ipcManager.updateDailyResetTime(hour: dailyResetHour, minute: dailyResetMinute)
+                    heartbeatWasFresh = true
+                } catch {
+                    logger.error("Could not resend configuration after daemon reconnect: \(error.localizedDescription)")
+                }
+            } else {
+                logger.error("Skipping daemon configuration resend because saved configuration could not be decoded")
+                heartbeatWasFresh = true
+            }
+        }
 
         // Only sync FROM daemon if it's actually running
         if isDaemonRunning {
