@@ -2,6 +2,33 @@
 
 ## Releases
 
+### Unreleased
+- A visit-count trigger that starts an allowlist now starts it as an allowlist, not a blocklist
+- Editing or deleting lists no longer ends a locked block early
+- Deleting your last list or last trigger now reaches the helper
+- Sites removed from a running allowlist lose access at once
+- Allowlists have a setting that decides whether sites added during a block are allowed at once or after the block ends
+- When an allowlist whose last site was removed ends, web access comes back
+- A slow DNS lookup or a stuck system command no longer stalls the helper
+- The app asks you to reinstall the helper when it is registered but not responding
+- Several changes made in quick succession all reach the helper
+- The Activate button is off for an empty blocklist, as it already was for an empty allowlist
+- The app explains why an edit was not saved, such as an empty name or no days selected
+- A trigger shows as active when it started a list
+- The app sends its lists and triggers again when the helper comes back after being stopped
+- An associated domain that is not a valid domain is rejected for a regex URL pattern
+- Importing a backup keeps each trigger linked to the list it starts, and import or export errors are shown
+- Onboarding offers Retry Installation and Set up later when the helper cannot be installed
+- A schedule's "Currently active" label updates when its window opens or closes
+- An invalid regular expression in a trigger is rejected with a message
+- A manual block lasts exactly the whole minutes shown
+- The Update Available badge no longer turns on and off while a release is published
+- Active Blocks on the Status page counts only blocks that have not expired
+- A list with no sites never starts a block, from Activate, a schedule, or a trigger
+- When two triggers start the same list, only the trigger that started a block shows as active
+- If saved lists or triggers can't be loaded, Willpower refuses edits instead of sending a partial set to the helper
+- Importing a backup with two lists of the same name and kind keeps both
+
 ### 1.0.11
 - Make "Update Available" sidebar indicator clickable to trigger Sparkle update
 - Add "Check for Updates" button to Settings
