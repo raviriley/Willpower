@@ -19,39 +19,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
-    private var viewModel: WillpowerViewModel?
+    let viewModel = WillpowerViewModel()
+    let daemonManager = DaemonManager()
     private var mainWindow: NSWindow?
+    var openMainWindow: (() -> Void)?
     private var isWindowVisible = false
     private var iconUpdateTimer: Timer?
+    private var quitShortcutMonitor: Any?
     private lazy var logoIcon: NSImage = createLogoIcon()
 
-    // MARK: - Configuration
-
-    func configure(with viewModel: WillpowerViewModel) {
-        self.viewModel = viewModel
-
-        // Ensure menu bar is set up (may not have happened in applicationDidFinishLaunching with @NSApplicationDelegateAdaptor)
-        if statusItem == nil {
-            setupMenuBarItem()
-            startIconUpdateTimer()
-            logger.info("Menu bar item created in configure()")
-        }
-
-        // Start state sync (idempotent - safe to call multiple times)
-        viewModel.startStateSync()
-
-        // Update icon immediately with current state
-        updateMenuBarIcon()
+    override init() {
+        super.init()
+        viewModel.daemonManager = daemonManager
     }
 
     // MARK: - App Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBarItem()
+        quitShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "q" else {
+                return event
+            }
+            Task { @MainActor [weak self] in
+                logger.info("Command-Q: hiding window and continuing browser monitoring")
+                self?.hideMainWindow()
+            }
+            return nil
+        }
 
-        // Start state sync immediately (not dependent on window)
-        // This ensures browser monitoring runs even if window isn't shown
-        viewModel?.startStateSync()
+        logger.info("Starting state sync and browser monitoring from app lifecycle")
+        viewModel.startStateSync()
 
         // Check if launched at login vs user-initiated
         let launchedAtLogin = isLaunchedAtLogin()
@@ -72,27 +71,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startIconUpdateTimer()
     }
 
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        logger.info("Last window closed; continuing browser monitoring")
+        return false
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Always allow termination - warnings are handled by quitCompletely()
         // This is called when:
         // 1. User uses "Quit Completely" (warning already shown if needed)
         // 2. System requests termination (logout, shutdown - should allow)
         // 3. External force quit (should allow)
+        logger.info("App termination requested")
         return .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        viewModel?.stopStateSync()
+        logger.info("App terminating; browser monitoring will stop")
+        if let quitShortcutMonitor { NSEvent.removeMonitor(quitShortcutMonitor) }
+        quitShortcutMonitor = nil
+        viewModel.stopStateSync()
         iconUpdateTimer?.invalidate()
         iconUpdateTimer = nil
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        // When user clicks dock icon or opens app again, show the window
+        // Let SwiftUI create its singleton if no content view has been mounted yet.
+        if !flag && mainWindow == nil && findMainContentWindow() == nil && openMainWindow == nil {
+            return true
+        }
         if !flag {
             showMainWindow()
         }
-        return true
+        return false // This delegate handled reopening; do not also ask SwiftUI.
     }
 
     // MARK: - Launch Detection
@@ -180,7 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func updateMenuBarIcon() {
         guard let button = statusItem?.button else { return }
 
-        let isBlocking = !(viewModel?.activeBlocks.isEmpty ?? true)
+        let isBlocking = !viewModel.activeBlocks.isEmpty
 
         if isBlocking {
             // Active state: filled shield SF Symbol
@@ -272,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusMenuItem() {
-        guard let menu = statusMenu, let viewModel = viewModel else { return }
+        guard let menu = statusMenu else { return }
 
         // Find status menu item by tag
         if let statusItem = menu.item(withTag: 100) {
@@ -364,11 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Request SwiftUI to create a new window
     private func requestNewWindow() {
-        // Try standard AppKit mechanism to trigger window creation
-        // This triggers the "New Window" menu action in SwiftUI apps
-        if #available(macOS 13.0, *) {
-            NSApp.sendAction(#selector(NSResponder.newWindowForTab(_:)), to: nil, from: nil)
-        }
+        openMainWindow?()
 
         // Check for window after a delay
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
@@ -385,7 +392,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func hideMainWindow() {
         // Hide the window instead of closing it (so we can show it again)
         // orderOut removes from screen but keeps the window object
-        mainWindow?.orderOut(nil)
+        let window = mainWindow ?? findMainContentWindow()
+        window?.orderOut(nil)
 
         // Small delay before changing activation policy to avoid visual glitches
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -393,7 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         isWindowVisible = false
-        logger.debug("Window hidden - running in background")
+        logger.info("Window hidden; continuing browser monitoring")
     }
 
     /// Called by WindowAccessor when window becomes visible
@@ -411,11 +419,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Called from SwiftUI menu or programmatically - quits the app with warning if needed
     func quitCompletely() {
         // Check for visit-based triggers that require background monitoring
-        if let viewModel = viewModel, viewModel.requiresBackgroundMonitoring {
+        if viewModel.requiresBackgroundMonitoring {
             showQuitWarningThenTerminate()
         } else {
             // No warning needed - just quit
-            viewModel?.stopStateSync()
+            viewModel.stopStateSync()
             NSApp.terminate(nil)
         }
     }
@@ -449,7 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Force quit without further warnings (bypasses applicationShouldTerminate)
     private func forceQuit() {
-        viewModel?.stopStateSync()
+        viewModel.stopStateSync()
         iconUpdateTimer?.invalidate()
         iconUpdateTimer = nil
         // Use exit() to bypass applicationShouldTerminate which might show another warning
