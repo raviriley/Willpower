@@ -23,7 +23,7 @@ Whichever process runs first creates the folders. The daemon sets the group to `
 
 Each writer writes to a temporary file whose name starts with `.`, sets its mode, and then renames it into place. Readers skip names that start with `.`.
 
-The daemon deletes the legacy queue file `commands.json` at startup.
+At startup the daemon moves any commands left in the legacy queue file `commands.json` into `commands/`, keeping each command's own timestamp and id, then deletes the file.
 
 ## state.json
 

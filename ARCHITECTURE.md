@@ -46,7 +46,7 @@ The hosts layer stops name lookups. `HostsManager` rewrites the section between 
 
 The PF layer stops connections to addresses a browser already has cached. `PacketFilterManager` looks up each domain and its `www.` form with `dig @8.8.8.8`, which skips `/etc/hosts`. It writes rules to `/etc/pf.anchors/com.willpower`. If `/etc/pf.conf` lacks the anchor, it adds three lines at the end. Before that first change, it saves the old file as `/etc/pf.conf.willpower.backup` unless a backup already exists. Then it runs `pfctl -E -f /etc/pf.conf -F states`. The rules always pass DNS, DHCP, loopback, and private network traffic. They block the addresses of blocked domains and of the iCloud Private Relay servers. While an allowlist runs, they pass the allowed domains and a fixed list of Apple service domains, and they block all other traffic to ports 80 and 443.
 
-DNS lookups can be slow, so PF updates run on their own queue. The loop does not wait for them. If an update is still running, the loop skips PF for that pass and submits the latest targets on the next pass.
+DNS lookups can be slow, so `FirewallWorker` runs PF updates on their own queue, and the loop does not wait for them. Lookups run in parallel. When new targets arrive during an update, the worker applies the newest ones as soon as that update finishes. A failed update is retried with the same targets at most once a minute, because each update flushes the connection table.
 
 ## How a block ends
 
