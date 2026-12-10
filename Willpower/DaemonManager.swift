@@ -33,7 +33,7 @@ final class DaemonManager {
     /// True while a reinstall operation is in progress
     private(set) var isReinstalling: Bool = false
 
-    private let ipcManager = IPCManager()
+    private let ipcManager: IPCManager
     private(set) var health: DaemonHealth = .notInstalled
     private(set) var lastHeartbeat: Date?
 
@@ -64,7 +64,8 @@ final class DaemonManager {
 
     // MARK: - Initialization
 
-    init() {
+    init(ipcManager: IPCManager = IPCManager()) {
+        self.ipcManager = ipcManager
         logger.info("DaemonManager initializing with plist: \(Self.plistName)")
         logBundleInfo()
         refreshStatus()
