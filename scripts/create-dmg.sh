@@ -110,7 +110,14 @@ fi
 # Note: We DON'T use --codesign here because we sign separately after
 # This gives us more control over the signing process
 
-create-dmg "${CREATE_DMG_ARGS[@]}" "$TEMP_DMG_PATH" "$APP_PATH"
+# create-dmg can exit nonzero after it has written a usable image.
+if ! create-dmg "${CREATE_DMG_ARGS[@]}" "$TEMP_DMG_PATH" "$APP_PATH"; then
+    if [ ! -f "$TEMP_DMG_PATH" ]; then
+        log_error "Failed to create DMG"
+        exit 1
+    fi
+    log_warn "create-dmg returned non-zero but DMG was created"
+fi
 
 # Step 2: Sign the DMG
 log_step "Signing DMG with Developer ID..."

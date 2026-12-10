@@ -33,7 +33,12 @@ echo ""
 # Use the tools from the DerivedData path used by release.sh.
 SPARKLE_GENERATE_KEYS="$SPARKLE_BIN/generate_keys"
 if [ ! -x "$SPARKLE_GENERATE_KEYS" ]; then
-    log_error "Sparkle's generate_keys not found at $SPARKLE_GENERATE_KEYS; build this project first."
+    log_step "Downloading Sparkle's tools..."
+    xcodebuild -resolvePackageDependencies -project "$PROJECT_DIR/Willpower.xcodeproj" \
+        -derivedDataPath "$BUILD_DIR/DerivedData" >/dev/null
+fi
+if [ ! -x "$SPARKLE_GENERATE_KEYS" ]; then
+    log_error "Sparkle's generate_keys not found at $SPARKLE_GENERATE_KEYS."
     exit 1
 fi
 

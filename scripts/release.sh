@@ -121,14 +121,6 @@ DAEMON_MAIN="$PROJECT_DIR/WillpowerDaemon/main.swift"
 sed -i '' "s/private let daemonVersion = \"[^\"]*\"/private let daemonVersion = \"$VERSION\"/" "$DAEMON_MAIN"
 log_info "Daemon version = $VERSION"
 
-DMG_PATH="$RELEASE_OUTPUT_DIR/Willpower-${VERSION}.dmg"
-if [ -f "$DMG_PATH" ] &&
-    [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RELEASE_OUTPUT_DIR/Willpower.app/Contents/Info.plist" 2>/dev/null || true)" = "$VERSION" ] &&
-    xcrun stapler validate "$DMG_PATH" >/dev/null 2>&1; then
-    log_info "Validated existing DMG for $VERSION; skipping build and notarization."
-    exit 0
-fi
-
 log_header "Step 1/4: Building Release"
 
 log_step "Cleaning previous builds..."

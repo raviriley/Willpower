@@ -90,7 +90,7 @@ if [ -n "$DOWNLOAD_URL_PREFIX" ]; then
 fi
 
 # Run generate_appcast
-"$GENERATE_APPCAST" "${GENERATE_ARGS[@]}" "$STAGING_DIR" || {
+"$GENERATE_APPCAST" ${GENERATE_ARGS[@]+"${GENERATE_ARGS[@]}"} "$STAGING_DIR" || {
     log_error "generate_appcast failed"
     log_error "This may happen if:"
     log_error "  - DMG files are not properly signed"
