@@ -71,7 +71,7 @@ struct WillpowerApp: App {
                 }
                 // Returning user daemon setup (just step 2)
                 .sheet(isPresented: $showDaemonSetup) {
-                    DaemonSetupView(daemonManager: daemonManager)
+                    DaemonSetupView(daemonManager: daemonManager, daemonIsAlive: viewModel.isDaemonRunning)
                         .interactiveDismissDisabled(!daemonManager.isEnabled)
                 }
         }

@@ -44,8 +44,8 @@ struct SettingsView: View {
                 if !viewModel.isDaemonRunning {
                     HStack {
                         Text(daemonManager.hasStaleRegistration(daemonIsAlive: viewModel.isDaemonRunning)
-                             ? "The background helper is registered but not running, so nothing is being blocked. Reinstall to repair it."
-                             : "The background helper is not running. Website blocking is inactive.")
+                             ? "The background helper is registered but not responding. Reinstall to repair it. Existing blocks may still be active."
+                             : "The daemon is not responding. Existing blocks may still be active.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Spacer()
