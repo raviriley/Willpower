@@ -55,13 +55,15 @@ struct FirewallWorkerTests {
         #expect(received.withLock { $0 } == [a, b])
     }
 
-    @Test func failedTargetsAreRetriedOnNextSubmission() throws {
+    @Test func failedTargetsAreRetriedAfterTheRetryInterval() throws {
         enum ApplyError: Error { case failed }
         let a = targets("a.example")
+        let b = targets("b.example")
+        let clock = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_000))
         let received = OSAllocatedUnfairLock(initialState: [EnforcementTargets]())
         let failed = DispatchSemaphore(value: 0)
         let succeeded = DispatchSemaphore(value: 0)
-        let worker = FirewallWorker(apply: { targets in
+        let worker = FirewallWorker(retryInterval: 60, now: { clock.withLock { $0 } }, apply: { targets in
             let attempt = received.withLock {
                 $0.append(targets)
                 return $0.count
@@ -75,8 +77,38 @@ struct FirewallWorkerTests {
 
         worker.submit(a)
         try #require(failed.wait(timeout: .now() + 5) == .success)
+
+        clock.withLock { $0 = $0.addingTimeInterval(5) }
+        worker.submit(a)
+        #expect(succeeded.wait(timeout: .now() + 0.3) == .timedOut)
+
+        clock.withLock { $0 = $0.addingTimeInterval(60) }
         worker.submit(a)
         try #require(succeeded.wait(timeout: .now() + 5) == .success)
         #expect(received.withLock { $0 } == [a, a])
+
+        worker.submit(b)
+        try #require(succeeded.wait(timeout: .now() + 5) == .success)
+        #expect(received.withLock { $0 } == [a, a, b])
+    }
+
+    @Test func differentTargetsApplyRightAfterAFailure() throws {
+        enum ApplyError: Error { case failed }
+        let a = targets("a.example")
+        let b = targets("b.example")
+        let received = OSAllocatedUnfairLock(initialState: [EnforcementTargets]())
+        let failed = DispatchSemaphore(value: 0)
+        let succeeded = DispatchSemaphore(value: 0)
+        let worker = FirewallWorker(retryInterval: 3_600, apply: { targets in
+            received.withLock { $0.append(targets) }
+            if targets == a { throw ApplyError.failed }
+            succeeded.signal()
+        }, onError: { _ in failed.signal() })
+
+        worker.submit(a)
+        try #require(failed.wait(timeout: .now() + 5) == .success)
+        worker.submit(b)
+        try #require(succeeded.wait(timeout: .now() + 5) == .success)
+        #expect(received.withLock { $0 } == [a, b])
     }
 }
