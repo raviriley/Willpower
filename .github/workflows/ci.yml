@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test WillpowerKit
+        run: swift test --package-path WillpowerKit
+
+      - name: Build app and daemon
+        run: |
+          set -euo pipefail
+          for scheme in Willpower WillpowerDaemon; do
+            xcodebuild build \
+              -project Willpower.xcodeproj \
+              -scheme "$scheme" \
+              -configuration Debug \
+              -destination 'platform=macOS' \
+              CODE_SIGNING_ALLOWED=NO
+          done
