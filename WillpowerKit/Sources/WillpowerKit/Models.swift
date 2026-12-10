@@ -346,9 +346,11 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     }
 
     /// Check if this block has expired
-    public var isExpired: Bool {
+    public var isExpired: Bool { isExpired(at: Date()) }
+
+    public func isExpired(at now: Date) -> Bool {
         guard let expiresAt else { return false }
-        return Date() >= expiresAt
+        return now >= expiresAt
     }
 }
 
@@ -389,22 +391,22 @@ public struct VisitRecord: Codable, Sendable, Identifiable, Equatable {
     }
 
     /// Increment visit count
-    public mutating func recordVisit() {
+    public mutating func recordVisit(at now: Date) {
         visitCount += 1
-        lastVisitAt = Date()
+        lastVisitAt = now
     }
 
     /// Reset the visit count
-    public mutating func reset() {
+    public mutating func reset(at now: Date) {
         visitCount = 0
-        firstVisitAt = Date()
-        lastVisitAt = Date()
+        firstVisitAt = now
+        lastVisitAt = now
     }
 
     /// Reset the visit count as part of a scheduled daily reset
-    public mutating func dailyReset() {
-        reset()
-        lastDailyResetDate = Date()
+    public mutating func dailyReset(at now: Date) {
+        reset(at: now)
+        lastDailyResetDate = now
     }
 }
 

@@ -35,7 +35,9 @@ public struct TriggerEvaluator: Sendable {
     /// - Returns: Evaluation result
     public func evaluateTrigger(
         _ trigger: TriggerConfig,
-        visitRecords: [VisitRecord]
+        visitRecords: [VisitRecord],
+        now: Date = Date(),
+        calendar: Calendar = .current
     ) -> EvaluationResult {
         guard trigger.isEnabled else {
             return .inactive
@@ -43,22 +45,20 @@ public struct TriggerEvaluator: Sendable {
 
         switch trigger.type {
         case .timeBased:
-            return evaluateTimeBased(trigger.timeBased)
+            return evaluateTimeBased(trigger.timeBased, now: now)
 
         case .scheduleBased:
-            return evaluateScheduleBased(trigger.scheduleBased)
+            return evaluateScheduleBased(trigger.scheduleBased, now: now, calendar: calendar)
 
         case .visitCount:
-            return evaluateVisitCount(trigger.visitCount, visitRecords: visitRecords)
+            return evaluateVisitCount(trigger.visitCount, visitRecords: visitRecords, now: now)
         }
     }
 
     // MARK: - Time-Based Evaluation
 
-    private func evaluateTimeBased(_ config: TimeBasedTrigger?) -> EvaluationResult {
+    private func evaluateTimeBased(_ config: TimeBasedTrigger?, now: Date) -> EvaluationResult {
         guard let config else { return .inactive }
-
-        let now = Date()
 
         // Check absolute end time
         if let endTime = config.endTime {
@@ -77,11 +77,9 @@ public struct TriggerEvaluator: Sendable {
 
     // MARK: - Schedule-Based Evaluation
 
-    private func evaluateScheduleBased(_ config: ScheduleBasedTrigger?) -> EvaluationResult {
+    private func evaluateScheduleBased(_ config: ScheduleBasedTrigger?, now: Date, calendar: Calendar) -> EvaluationResult {
         guard let config else { return .inactive }
 
-        let now = Date()
-        let calendar = Calendar.current
         let weekday = calendar.component(.weekday, from: now)
         let hour = calendar.component(.hour, from: now)
         let minute = calendar.component(.minute, from: now)
@@ -105,7 +103,8 @@ public struct TriggerEvaluator: Sendable {
                     var expiresAt = calculateEndTime(
                         hour: window.endHour,
                         minute: window.endMinute,
-                        from: now
+                        from: now,
+                        calendar: calendar
                     )
 
                     // If we're in the evening portion (after start), end time is tomorrow
@@ -124,7 +123,8 @@ public struct TriggerEvaluator: Sendable {
                     let expiresAt = calculateEndTime(
                         hour: window.endHour,
                         minute: window.endMinute,
-                        from: now
+                        from: now,
+                        calendar: calendar
                     )
                     return .active(expiresAt: expiresAt)
                 }
@@ -134,8 +134,7 @@ public struct TriggerEvaluator: Sendable {
         return .inactive
     }
 
-    private func calculateEndTime(hour: Int, minute: Int, from date: Date) -> Date {
-        let calendar = Calendar.current
+    private func calculateEndTime(hour: Int, minute: Int, from date: Date, calendar: Calendar) -> Date {
         var components = calendar.dateComponents([.year, .month, .day], from: date)
         components.hour = hour
         components.minute = minute
@@ -147,7 +146,8 @@ public struct TriggerEvaluator: Sendable {
 
     private func evaluateVisitCount(
         _ config: VisitCountTrigger?,
-        visitRecords: [VisitRecord]
+        visitRecords: [VisitRecord],
+        now: Date
     ) -> EvaluationResult {
         guard let config else { return .inactive }
 
@@ -161,7 +161,7 @@ public struct TriggerEvaluator: Sendable {
         }
 
         if totalVisits >= config.maxVisits {
-            let expiresAt = Date().addingTimeInterval(TimeInterval(config.blockDurationSeconds))
+            let expiresAt = now.addingTimeInterval(TimeInterval(config.blockDurationSeconds))
             return .active(expiresAt: expiresAt)
         }
 
