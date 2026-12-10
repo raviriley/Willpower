@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import os.log
+import os
 
 private let logger = WillpowerLogger.packetFilter
 
@@ -111,39 +111,32 @@ public final class PacketFilterManager: Sendable {
             return
         }
 
-        // Resolve blocked domain IPs
-        var blockedIPs = Set<String>()
-        for domain in blockedDomains {
-            blockedIPs.formUnion(resolveHostname(domain))
-            if !domain.hasPrefix("www.") {
-                blockedIPs.formUnion(resolveHostname("www.\(domain)"))
-            }
+        var blockedHostnames = Set(blockedDomains)
+        for domain in blockedDomains where !domain.hasPrefix("www.") {
+            blockedHostnames.insert("www.\(domain)")
         }
+        blockedHostnames.formUnion(Self.privateRelayDomains)
 
-        // Also resolve and block iCloud Private Relay infrastructure
-        for relayDomain in Self.privateRelayDomains {
-            blockedIPs.formUnion(resolveHostname(relayDomain))
-        }
-
-        // Resolve allowed domain IPs (only if allow list active)
-        var allowedIPs = Set<String>()
+        var allowedHostnames = Set<String>()
         if isAllowListActive {
-            for domain in allowedDomains {
-                allowedIPs.formUnion(resolveHostname(domain))
-                if !domain.hasPrefix("www.") {
-                    allowedIPs.formUnion(resolveHostname("www.\(domain)"))
-                }
+            allowedHostnames.formUnion(allowedDomains)
+            allowedHostnames.formUnion(Self.essentialSystemDomains)
+            for domain in allowedDomains + Self.essentialSystemDomains where !domain.hasPrefix("www.") {
+                allowedHostnames.insert("www.\(domain)")
             }
-
-            // Resolve essential system domain IPs
-            for domain in Self.essentialSystemDomains {
-                allowedIPs.formUnion(resolveHostname(domain))
-                allowedIPs.formUnion(resolveHostname("www.\(domain)"))
-            }
-
-            // Remove any IPs that are in the blocked set (block wins)
-            allowedIPs.subtract(blockedIPs)
         }
+
+        let hostnames = Array(blockedHostnames.union(allowedHostnames))
+        let resolved = OSAllocatedUnfairLock(initialState: [String: [String]]())
+        DispatchQueue.concurrentPerform(iterations: hostnames.count) { index in
+            let hostname = hostnames[index]
+            let ips = resolveHostname(hostname)
+            resolved.withLock { $0[hostname] = ips }
+        }
+        let addresses = resolved.withLock { $0 }
+        let blockedIPs = Set(blockedHostnames.flatMap { addresses[$0] ?? [] })
+        var allowedIPs = Set(allowedHostnames.flatMap { addresses[$0] ?? [] })
+        allowedIPs.subtract(blockedIPs)
 
         // Generate unified ruleset
         let rules = generateUnifiedRules(

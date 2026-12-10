@@ -27,7 +27,16 @@ log.info("IPC directory: \(IPCManager.ipcDirectory)")
 
 // Initialize components
 let hostsManager = HostsManager()
-let firewallWorker = FirewallWorker()
+let packetFilterManager = PacketFilterManager()
+let firewallWorker = FirewallWorker(apply: { targets in
+    try packetFilterManager.applyRules(
+        blockedDomains: Array(targets.blockedDomains),
+        allowedDomains: Array(targets.allowedDomains),
+        isAllowListActive: targets.isAllowListActive
+    )
+}, onError: { error in
+    log.error("Firewall update failed; will retry: \(error)")
+})
 let ipcManager = IPCManager(role: .daemon)  // Use daemon role for tighter permissions
 let triggerEvaluator = TriggerEvaluator()
 
@@ -169,38 +178,5 @@ func applyBlocks(
         previousBlockedDomains = targets.blockedDomains
     } catch {
         log.error("Hosts file update failed; will retry: \(error)")
-    }
-}
-
-/// One firewall update at a time; the next loop submits the latest state.
-/// The lock protects admission; all manager/cache access stays on the worker queue.
-final class FirewallWorker: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "Willpower.firewall", qos: .utility)
-    private let lock = NSLock()
-    private var busy = false
-    private let manager = PacketFilterManager()
-    private var previous: EnforcementTargets?
-
-    func submit(_ targets: EnforcementTargets) {
-        lock.lock()
-        guard !busy else { lock.unlock(); return }
-        busy = true
-        lock.unlock()
-        queue.async { [self] in
-            defer {
-                lock.lock()
-                busy = false
-                lock.unlock()
-            }
-            guard targets != previous else { return }
-            do {
-                try manager.applyRules(blockedDomains: Array(targets.blockedDomains),
-                                       allowedDomains: Array(targets.allowedDomains),
-                                       isAllowListActive: targets.isAllowListActive)
-                previous = targets
-            } catch {
-                log.error("Firewall update failed; will retry: \(error)")
-            }
-        }
     }
 }
