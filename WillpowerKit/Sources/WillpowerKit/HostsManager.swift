@@ -168,30 +168,8 @@ public final class HostsManager: Sendable {
     }
 
     private func generateBlockEntries(for domains: [String]) -> String {
-        // Deduplicate and normalize domains
-        var uniqueDomains = Set<String>()
-
-        for domain in domains {
-            var cleaned = domain.lowercased().trimmingCharacters(in: .whitespaces)
-
-            // Remove protocol if present
-            if cleaned.hasPrefix("http://") {
-                cleaned = String(cleaned.dropFirst(7))
-            } else if cleaned.hasPrefix("https://") {
-                cleaned = String(cleaned.dropFirst(8))
-            }
-
-            // Remove trailing slash and path
-            if let slashIndex = cleaned.firstIndex(of: "/") {
-                cleaned = String(cleaned[..<slashIndex])
-            }
-
-            // Remove www. prefix for the base domain
-            let baseDomain = cleaned.hasPrefix("www.") ? String(cleaned.dropFirst(4)) : cleaned
-
-            guard !baseDomain.isEmpty else { continue }
-            uniqueDomains.insert(baseDomain)
-        }
+        // Stored legacy data may predate parsing at the input boundary.
+        let uniqueDomains = Set(domains.compactMap { DomainParser.legacyDomain($0) })
 
         // Generate entries for each domain
         // Use both 127.0.0.1 and 0.0.0.0 for IPv4 blocking

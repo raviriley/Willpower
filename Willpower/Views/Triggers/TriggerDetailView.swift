@@ -359,46 +359,47 @@ struct TriggerDetailView: View {
     }
 
     private func addPattern() {
-        // For regex, don't clean (preserve regex syntax); for simple patterns, clean
-        let patternString = newPatternIsRegex ? newPattern.trimmingCharacters(in: .whitespaces) : cleanURLPattern(newPattern)
-
-        // Validate the pattern
-        if patternString.isEmpty {
-            patternValidationError = "Please enter a URL pattern"
-            return
-        }
-
-        // For regex patterns, require manual domain entry
+        let patternString: String
+        let domain: String
         if newPatternIsRegex {
-            let cleanedDomain = cleanURLPattern(newPatternDomain)
-            if cleanedDomain.isEmpty {
+            // Regex syntax is deliberately untouched; only its associated domain is parsed.
+            patternString = newPattern.trimmingCharacters(in: .whitespaces)
+            guard !patternString.isEmpty else {
+                patternValidationError = "Please enter a URL pattern"
+                return
+            }
+            switch DomainParser.domain(newPatternDomain) {
+            case .success(let parsed): domain = parsed
+            case .failure(.empty):
                 patternValidationError = "Please enter the domain to block"
+                return
+            case .failure(let error):
+                patternValidationError = error.message()
+                return
+            }
+        } else {
+            switch DomainParser.urlPattern(newPattern) {
+            case .success(let parsed):
+                patternString = parsed.pattern
+                domain = parsed.domain
+            case .failure(let error):
+                patternValidationError = error.message(example: "youtube.com/shorts", pattern: true)
                 return
             }
         }
 
-        // Check for duplicates
         if urlPatterns.contains(where: { $0.pattern == patternString }) {
             patternValidationError = "This pattern is already in the list"
             newPattern = ""
             return
         }
 
-        // Validate pattern format (skip validation for regex patterns)
-        if !newPatternIsRegex, let validationError = validateURLPattern(patternString) {
-            patternValidationError = validationError
-            return
-        }
-
-        // For regex, use manually entered domain; for simple patterns, extract from pattern
-        let domain = newPatternIsRegex ? cleanURLPattern(newPatternDomain) : extractDomain(from: patternString)
         let pattern = URLPattern(
             pattern: patternString,
             isRegex: newPatternIsRegex,
             associatedDomain: domain,
             blockAction: newPatternBlockAction
         )
-
         urlPatterns.append(pattern)
         newPattern = ""
         newPatternIsRegex = false
@@ -458,48 +459,6 @@ struct TriggerDetailView: View {
         count == 1 ? "this \(singular) is" : "these \(plural) are"
     }
 
-    private func validateURLPattern(_ pattern: String) -> String? {
-        if pattern.contains(" ") {
-            return "URL pattern cannot contain spaces"
-        }
-
-        let domainPart: String
-        if let slash = pattern.firstIndex(of: "/") {
-            domainPart = String(pattern[..<slash])
-        } else {
-            domainPart = pattern
-        }
-
-        if !domainPart.contains(".") {
-            return "Invalid URL pattern. Example: youtube.com/shorts"
-        }
-
-        let validDomainCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-."))
-        if domainPart.unicodeScalars.contains(where: { !validDomainCharacters.contains($0) }) {
-            return "Domain contains invalid characters"
-        }
-
-        if domainPart.contains("..") {
-            return "Domain cannot contain consecutive dots"
-        }
-
-        if domainPart.hasPrefix(".") || domainPart.hasSuffix(".") {
-            return "Domain cannot start or end with a dot"
-        }
-
-        if domainPart.hasPrefix("-") || domainPart.hasSuffix("-") {
-            return "Domain cannot start or end with a hyphen"
-        }
-
-        if let lastDot = domainPart.lastIndex(of: ".") {
-            let tld = String(domainPart[domainPart.index(after: lastDot)...])
-            if tld.count < 2 {
-                return "Invalid top-level domain"
-            }
-        }
-
-        return nil
-    }
 }
 
 #Preview {

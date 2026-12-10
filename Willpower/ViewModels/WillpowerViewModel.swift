@@ -356,7 +356,7 @@ final class WillpowerViewModel {
     /// Create a new blocklist
     func createBlocklist(name: String, domains: [String]) {
         guard canChangeConfiguration() else { return }
-        let cleanedDomains = domains.map { cleanDomain($0) }.filter { !$0.isEmpty }
+        let cleanedDomains = domains.compactMap { DomainParser.legacyDomain($0) }
         let newBlocklist = BlocklistConfig(name: name, domains: cleanedDomains)
 
         // Update local state first
@@ -371,7 +371,7 @@ final class WillpowerViewModel {
     /// Create a new allow list
     func createAllowlist(name: String, domains: [String]) {
         guard canChangeConfiguration() else { return }
-        let cleanedDomains = domains.map { cleanDomain($0) }.filter { !$0.isEmpty }
+        let cleanedDomains = domains.compactMap { DomainParser.legacyDomain($0) }
         let newAllowlist = BlocklistConfig(name: name, domains: cleanedDomains, mode: .allow)
 
         // Update local state first
@@ -389,7 +389,7 @@ final class WillpowerViewModel {
         // Create new blocklist with fresh ID but preserve triggers and mode
         var imported = BlocklistConfig(
             name: blocklist.name,
-            domains: blocklist.domains.map { cleanDomain($0) }.filter { !$0.isEmpty },
+            domains: blocklist.domains.compactMap { DomainParser.legacyDomain($0) },
             mode: blocklist.mode
         )
         imported.triggers = blocklist.triggers
