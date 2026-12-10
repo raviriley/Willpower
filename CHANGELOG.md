@@ -12,11 +12,18 @@
 - A slow DNS lookup or a stuck system command no longer stalls the helper
 - The app asks you to reinstall the helper when it is registered but not responding
 - Several changes made in quick succession all reach the helper
-- The Activate button is off for an empty allowlist, as it already was for an empty blocklist
+- The Activate button is off for an empty blocklist, as it already was for an empty allowlist
 - The app explains why an edit was not saved, such as an empty name or no days selected
 - A trigger shows as active when it started a list
 - The app sends its lists and triggers again when the helper comes back after being stopped
 - An associated domain that is not a valid domain is rejected for a regex URL pattern
+- Importing a backup keeps each trigger linked to the list it starts, and import or export errors are shown
+- Onboarding offers Retry Installation and Set up later when the helper cannot be installed
+- A schedule's "Currently active" label updates when its window opens or closes
+- An invalid regular expression in a trigger is rejected with a message
+- A manual block lasts exactly the whole minutes shown
+- The Update Available badge no longer turns on and off while a release is published
+- Active Blocks on the Status page counts only blocks that have not expired
 
 ### 1.0.11
 - Make "Update Available" sidebar indicator clickable to trigger Sparkle update

@@ -25,7 +25,7 @@ Put new daemon rules in `DaemonCore` and test them in `DaemonCoreTests`. The app
 These hold for the `Willpower` target in `Willpower.xcodeproj/project.pbxproj`:
 
 - `ENABLE_APP_SANDBOX = NO`. The app is not sandboxed.
-- `SWIFT_VERSION = 5.0`, with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES`.
+- `SWIFT_VERSION = 6.0` (Swift 6 language mode, with data-race checks), `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES`. The `WillpowerDaemon` target also builds in Swift 6 mode.
 - `ENABLE_HARDENED_RUNTIME = YES`.
 - `MACOSX_DEPLOYMENT_TARGET = 14.0`.
 - No `ARCHS` setting. The released 1.0.11 app and daemon are arm64 only. Check a build with `lipo -archs Willpower.app/Contents/MacOS/Willpower`.
