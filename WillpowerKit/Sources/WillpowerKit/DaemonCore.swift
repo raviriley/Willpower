@@ -31,13 +31,6 @@ public enum DaemonCore {
             mutableState = deactivateBlocklist(blocklistId, state: mutableState, now: now)
 
         case .updateBlocklists(let blocklists):
-            // GUARD: Don't process empty updates if we have existing data
-            // This prevents race conditions from clearing state
-            if blocklists.isEmpty && !mutableState.blocklists.isEmpty {
-                log.debug("SKIPPED: updateBlocklists with empty array (preserving existing \(mutableState.blocklists.count) blocklists)")
-                break
-            }
-
             mutableState.blocklists = blocklists
             mutableState.lastUpdated = now
             configChanged = true  // Blocklists modified - backup needed
@@ -45,19 +38,10 @@ public enum DaemonCore {
             // Clean up orphaned active blocks (blocks for deleted blocklists)
             // NOTE: Skip blocks from independent visit-count triggers - they use pattern.id as blocklistId
             let validBlocklistIds = Set(blocklists.map { $0.id })
-            let orphanedBlocks = mutableState.activeBlocks.filter { block in
-                // Don't consider visit-count trigger blocks as orphaned
-                // They use pattern.id as blocklistId, not an actual blocklist ID
+            mutableState.activeBlocks.removeAll { block in
                 guard block.reason != .visitCountTrigger else { return false }
                 return !validBlocklistIds.contains(block.blocklistId)
-            }
-
-            if !orphanedBlocks.isEmpty {
-                log.info("Cleaning up \(orphanedBlocks.count) orphaned active block(s)")
-                mutableState.activeBlocks.removeAll { block in
-                    guard block.reason != .visitCountTrigger else { return false }
-                    return !validBlocklistIds.contains(block.blocklistId)
-                }
+                    && (!block.isLocked || block.isExpired(at: now))
             }
 
             // Sync NEW domains to active blocks (add-only, never remove)
@@ -110,11 +94,6 @@ public enum DaemonCore {
             mutableState.lastUpdated = now
 
         case .updateIndependentTriggers(let triggers):
-            // GUARD: Don't process empty updates if we have existing data
-            if triggers.isEmpty && !mutableState.independentTriggers.isEmpty {
-                log.debug("SKIPPED: updateIndependentTriggers with empty array (preserving existing \(mutableState.independentTriggers.count) triggers)")
-                break
-            }
             mutableState.independentTriggers = triggers
             mutableState.lastUpdated = now
             configChanged = true  // Triggers modified - backup needed
