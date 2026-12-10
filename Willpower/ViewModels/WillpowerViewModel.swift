@@ -61,7 +61,8 @@ final class WillpowerViewModel {
     var dailyResetMinute: Int = 0
 
     /// Daemon status
-    var isDaemonRunning: Bool = false
+    var daemonHealth: DaemonHealth { daemonManager?.health ?? .notInstalled }
+    var isDaemonRunning: Bool { daemonHealth == .running }
     var lastDaemonHeartbeat: Date?
     var daemonVersion: String?
 
@@ -257,8 +258,8 @@ final class WillpowerViewModel {
     /// Blocklists and triggers are managed locally and pushed TO daemon, never pulled FROM.
     func syncState() {
         // Check daemon status
-        isDaemonRunning = ipcManager.isDaemonAlive(threshold: 15.0)
-        lastDaemonHeartbeat = ipcManager.lastDaemonHeartbeat()
+        daemonManager?.refreshStatus()
+        lastDaemonHeartbeat = daemonManager?.lastHeartbeat
 
         // Only sync FROM daemon if it's actually running
         if isDaemonRunning {
@@ -413,8 +414,9 @@ final class WillpowerViewModel {
 
     /// Activate a blocklist for a duration
     func activateBlocklist(_ blocklist: BlocklistConfig, durationSeconds: Int, isLocked: Bool = true) {
-        guard isDaemonRunning else {
-            errorMessage = "Cannot activate blocklist: Daemon is not running. Start the daemon with sudo first."
+        daemonManager?.refreshStatus()
+        guard daemonHealth == .running else {
+            errorMessage = "Cannot activate blocklist. \(daemonManager?.recoveryMessage ?? "Open Settings to set up the background helper.")"
             return
         }
 
@@ -454,8 +456,9 @@ final class WillpowerViewModel {
 
     /// Deactivate a blocklist (will fail if locked)
     func deactivateBlocklist(_ blocklist: BlocklistConfig) {
-        guard isDaemonRunning else {
-            errorMessage = "Cannot deactivate blocklist: Daemon is not running"
+        daemonManager?.refreshStatus()
+        guard daemonHealth == .running else {
+            errorMessage = "Cannot deactivate blocklist. \(daemonManager?.recoveryMessage ?? "Open Settings to set up the background helper. Existing blocks may still be active.")"
             return
         }
 

@@ -40,20 +40,30 @@ struct SettingsView: View {
                     }
                 }
 
-                if !viewModel.isDaemonRunning {
+                if daemonManager.health != .running {
                     HStack {
-                        Text("The daemon is not running. Website blocking is inactive.")
+                        Text(daemonManager.recoveryMessage)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button {
-                            daemonManager.reinstall()
+                            switch daemonManager.health {
+                            case .notInstalled: daemonManager.register()
+                            case .needsApproval: daemonManager.openSystemSettings()
+                            case .unresponsive: daemonManager.reinstall()
+                            case .running: break
+                            }
                         } label: {
                             if daemonManager.isReinstalling {
                                 ProgressView()
                                     .controlSize(.small)
                             } else {
-                                Text("Reinstall")
+                                switch daemonManager.health {
+                                case .notInstalled: Text("Install")
+                                case .needsApproval: Text("Open System Settings")
+                                case .unresponsive: Text("Reinstall")
+                                case .running: EmptyView()
+                                }
                             }
                         }
                         .buttonStyle(.bordered)
@@ -272,7 +282,7 @@ struct SettingsView: View {
                 return "Blocking \(viewModel.totalDomainsBlocked) domains"
             }
         }
-        return "Not Blocking"
+        return "Not Responding"
     }
 
     private var hasLockedBlocks: Bool {

@@ -31,12 +31,12 @@ struct WillpowerApp: App {
                     // Configure AppDelegate with our viewModel
                     appDelegate.configure(with: viewModel)
                     viewModel.daemonManager = daemonManager
-                    daemonManager.refreshStatus()
+                    viewModel.syncState()
 
                     if !hasCompletedOnboarding {
                         // First-time user: show full onboarding
                         showOnboarding = true
-                    } else if !daemonManager.isEnabled {
+                    } else if daemonManager.health != .running {
                         // Returning user but daemon needs setup: show daemon setup only
                         showDaemonSetup = true
                     }
@@ -61,7 +61,7 @@ struct WillpowerApp: App {
                 // Returning user daemon setup (just step 2)
                 .sheet(isPresented: $showDaemonSetup) {
                     DaemonSetupView(daemonManager: daemonManager)
-                        .interactiveDismissDisabled(!daemonManager.isEnabled)
+                        .interactiveDismissDisabled(daemonManager.health != .running)
                 }
         }
         .windowStyle(.automatic)

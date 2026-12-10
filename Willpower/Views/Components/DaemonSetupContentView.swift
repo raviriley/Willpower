@@ -6,35 +6,32 @@
 //
 
 import SwiftUI
-import ServiceManagement
+import WillpowerKit
 
 // MARK: - Daemon Status Color
 
-/// Get the status color for daemon registration status
-func daemonStatusColor(for status: SMAppService.Status) -> Color {
-    switch status {
-    case .enabled:
+func daemonStatusColor(for health: DaemonHealth) -> Color {
+    switch health {
+    case .running:
         return .green
-    case .requiresApproval:
+    case .needsApproval:
         return .orange
-    case .notRegistered, .notFound:
+    case .notInstalled, .unresponsive:
         return .red
-    @unknown default:
-        return .gray
     }
 }
 
 // MARK: - Status Indicator
 
-/// Status indicator showing daemon registration status
+/// Status indicator showing daemon health.
 struct DaemonStatusIndicatorView: View {
-    let status: SMAppService.Status
+    let health: DaemonHealth
     let statusDescription: String
 
     var body: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(daemonStatusColor(for: status))
+                .fill(daemonStatusColor(for: health))
                 .frame(width: 10, height: 10)
             Text(statusDescription)
                 .font(.headline)

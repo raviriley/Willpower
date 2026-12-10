@@ -198,10 +198,10 @@ struct DaemonSetupStepView: View {
             // Icon
             Image(systemName: "shield.checkered")
                 .font(.system(size: 64))
-                .foregroundStyle(daemonManager.isEnabled ? Color.green : Color.accentColor)
+                .foregroundStyle(daemonManager.health == .running ? Color.green : Color.accentColor)
 
             // Title
-            Text(daemonManager.isEnabled ? "Background Helper Installed" : "Install Background Helper")
+            Text(daemonManager.health == .running ? "Background Helper Installed" : "Install Background Helper")
                 .font(.title2)
                 .fontWeight(.semibold)
 
@@ -213,7 +213,7 @@ struct DaemonSetupStepView: View {
 
             // Status indicator
             DaemonStatusIndicatorView(
-                status: daemonManager.status,
+                health: daemonManager.health,
                 statusDescription: daemonManager.statusDescription
             )
 
@@ -223,7 +223,7 @@ struct DaemonSetupStepView: View {
             }
 
             // Help text for approval
-            if daemonManager.needsApproval {
+            if daemonManager.health == .needsApproval {
                 DaemonApprovalInstructionsView(maxWidth: 350)
             }
 
@@ -231,13 +231,19 @@ struct DaemonSetupStepView: View {
 
             // Action buttons
             HStack(spacing: 16) {
-                if daemonManager.needsInstallation {
+                if daemonManager.health == .unresponsive {
+                    Button(daemonManager.isReinstalling ? "Reinstalling…" : "Reinstall Background Helper") {
+                        daemonManager.reinstall()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                } else if daemonManager.health == .notInstalled {
                     Button("Install Background Helper") {
                         daemonManager.register()
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                } else if daemonManager.needsApproval {
+                } else if daemonManager.health == .needsApproval {
                     Button("Open System Settings") {
                         daemonManager.openSystemSettings()
                     }
@@ -249,7 +255,7 @@ struct DaemonSetupStepView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
-                } else if daemonManager.isEnabled {
+                } else if daemonManager.health == .running {
                     Button("Continue") {
                         onContinue()
                     }
@@ -257,6 +263,7 @@ struct DaemonSetupStepView: View {
                     .controlSize(.large)
                 }
             }
+            .disabled(daemonManager.isReinstalling)
             .padding(.bottom, 32)
         }
         .onAppear {

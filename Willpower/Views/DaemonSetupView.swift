@@ -6,7 +6,7 @@
 //
 
 import SwiftUI
-import ServiceManagement
+import WillpowerKit
 
 struct DaemonSetupView: View {
     @Bindable var daemonManager: DaemonManager
@@ -32,7 +32,7 @@ struct DaemonSetupView: View {
 
             // Status indicator
             DaemonStatusIndicatorView(
-                status: daemonManager.status,
+                health: daemonManager.health,
                 statusDescription: daemonManager.statusDescription
             )
 
@@ -43,9 +43,10 @@ struct DaemonSetupView: View {
 
             // Action buttons based on status
             actionButtons
+                .disabled(daemonManager.isReinstalling)
 
             // Help text
-            if daemonManager.needsApproval {
+            if daemonManager.health == .needsApproval {
                 DaemonApprovalInstructionsView(maxWidth: .infinity)
             }
         }
@@ -59,12 +60,17 @@ struct DaemonSetupView: View {
     @ViewBuilder
     private var actionButtons: some View {
         HStack(spacing: 16) {
-            if daemonManager.needsInstallation {
+            if daemonManager.health == .unresponsive {
+                Button(daemonManager.isReinstalling ? "Reinstalling…" : "Reinstall Background Helper") {
+                    daemonManager.reinstall()
+                }
+                .buttonStyle(.borderedProminent)
+            } else if daemonManager.health == .notInstalled {
                 Button("Install Background Helper") {
                     daemonManager.register()
                 }
                 .buttonStyle(.borderedProminent)
-            } else if daemonManager.needsApproval {
+            } else if daemonManager.health == .needsApproval {
                 Button("Open System Settings") {
                     daemonManager.openSystemSettings()
                 }
@@ -74,7 +80,7 @@ struct DaemonSetupView: View {
                     daemonManager.refreshStatus()
                 }
                 .buttonStyle(.bordered)
-            } else if daemonManager.isEnabled {
+            } else if daemonManager.health == .running {
                 Button("Done") {
                     dismiss()
                 }
