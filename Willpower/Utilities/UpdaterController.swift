@@ -1,11 +1,3 @@
-//
-//  UpdaterController.swift
-//  Willpower
-//
-//  Manages automatic updates using Sparkle framework.
-//  Provides SwiftUI integration for update checking.
-//
-
 import AppKit
 import Foundation
 import SwiftUI
@@ -13,30 +5,20 @@ import SwiftUI
 #if canImport(Sparkle)
 import Sparkle
 
-/// Observable controller for Sparkle updates
-/// Use this to integrate update checking into SwiftUI views
 @MainActor
 @Observable
 final class UpdaterController {
 
-    // MARK: - Properties
-
     private let updaterController: SPUStandardUpdaterController
     private let delegateHandler = UpdaterDelegateHandler()
 
-    /// Sparkle's appcast is authoritative: the badge must offer an installable update.
     var isUpdateAvailable: Bool = false
 
-    /// Whether the updater can check for updates
     var canCheckForUpdates: Bool {
         updaterController.updater.canCheckForUpdates
     }
 
-    // MARK: - Initialization
-
     init() {
-        // Initialize the standard Sparkle updater controller
-        // This handles all the UI for update prompts
         updaterController = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: delegateHandler,
@@ -61,25 +43,19 @@ final class UpdaterController {
     }
 
     private var lastBadgeRefresh: Date = .distantPast
+    private static let badgeRefreshInterval: TimeInterval = 5 * 60
 
-    /// Asks Sparkle whether an update exists without showing any UI, at most every 5 minutes.
     private func refreshUpdateBadge() {
-        guard Date().timeIntervalSince(lastBadgeRefresh) > 300 else { return }
+        guard Date().timeIntervalSince(lastBadgeRefresh) > Self.badgeRefreshInterval else { return }
         lastBadgeRefresh = Date()
         updaterController.updater.checkForUpdateInformation()
     }
 
-    // MARK: - Actions
-
-    /// Manually check for updates
-    /// Shows the update UI if an update is available
     func checkForUpdates() {
         updaterController.checkForUpdates(nil)
     }
 
 }
-
-// MARK: - Sparkle Delegate
 
 private class UpdaterDelegateHandler: NSObject, SPUUpdaterDelegate {
     var onUpdateFound: (() -> Void)?
@@ -94,7 +70,6 @@ private class UpdaterDelegateHandler: NSObject, SPUUpdaterDelegate {
     }
 }
 
-/// SwiftUI view for "Check for Updates" menu item
 struct CheckForUpdatesView: View {
     @Environment(UpdaterController.self) private var updaterController
 
@@ -108,10 +83,6 @@ struct CheckForUpdatesView: View {
 
 #else
 
-// MARK: - Stub Implementation (when Sparkle is not available)
-
-/// Stub controller when Sparkle is not imported
-/// This allows the app to compile without Sparkle during development
 @MainActor
 @Observable
 final class UpdaterController {

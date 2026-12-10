@@ -1,10 +1,3 @@
-//
-//  WillpowerApp.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 import AppKit
@@ -23,7 +16,6 @@ struct WillpowerApp: App {
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var launchSheet: LaunchSheet?
 
-    // AppDelegate adapter for menu bar and lifecycle management
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
@@ -33,21 +25,16 @@ struct WillpowerApp: App {
                 .environment(updaterController)
                 .background(WindowAccessor(appDelegate: appDelegate))
                 .onAppear {
-                    // Configure AppDelegate with our viewModel
                     appDelegate.configure(with: viewModel)
                     viewModel.daemonManager = daemonManager
                     viewModel.syncState()
 
                     if !hasCompletedOnboarding {
-                        // First-time user: show full onboarding
                         launchSheet = .onboarding
                     } else if daemonManager.health != .running {
-                        // Returning user but daemon needs setup: show daemon setup only
                         launchSheet = .daemonSetup
                     }
                 }
-                // NOTE: Removed .onDisappear { viewModel.stopStateSync() }
-                // Browser monitoring now continues in background when window closes
                 .sheet(item: $launchSheet) { sheet in
                     switch sheet {
                     case .onboarding:
@@ -71,7 +58,6 @@ struct WillpowerApp: App {
         .windowStyle(.automatic)
         .defaultSize(width: 1000, height: 700)
         .commands {
-            // Replace default About with navigation to Settings
             CommandGroup(replacing: .appInfo) {
                 Button("About Willpower") {
                     appDelegate.showMainWindow()
@@ -82,7 +68,6 @@ struct WillpowerApp: App {
                     .environment(updaterController)
             }
 
-            // Replace default Quit command - Cmd+Q hides window, keeps app in menu bar
             CommandGroup(replacing: .appTermination) {
                 Button("Close Window") {
                     appDelegate.hideMainWindow()
@@ -100,9 +85,6 @@ struct WillpowerApp: App {
     }
 }
 
-// MARK: - Window Accessor Helper
-
-/// Allows AppDelegate to receive window lifecycle events
 struct WindowAccessor: NSViewRepresentable {
     let appDelegate: AppDelegate
 
@@ -111,7 +93,6 @@ struct WindowAccessor: NSViewRepresentable {
         DispatchQueue.main.async {
             if let window = view.window {
                 window.delegate = context.coordinator
-                // Notify AppDelegate that window is visible
                 appDelegate.windowDidBecomeVisible(window)
             }
         }
@@ -119,7 +100,6 @@ struct WindowAccessor: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        // Update window delegate if window changed
         if let window = nsView.window, window.delegate !== context.coordinator {
             window.delegate = context.coordinator
         }
@@ -136,12 +116,10 @@ struct WindowAccessor: NSViewRepresentable {
             self.appDelegate = appDelegate
         }
 
-        /// Intercept window close (red X button) - hide instead of close
         func windowShouldClose(_ window: NSWindow) -> Bool {
             Task { @MainActor in
                 appDelegate.hideMainWindow()
             }
-            // Return false to prevent actual close - we just hide it
             return false
         }
 

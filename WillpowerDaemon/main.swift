@@ -1,22 +1,15 @@
 import Foundation
 import WillpowerKit
 
-// MARK: - Configuration
-
 private let daemonVersion = "1.0.11"
 private let runLoopInterval: TimeInterval = 5.0
+private let staleCommandAge: TimeInterval = 30
 
-// MARK: - Logging
-
-/// Unified daemon logger using os_log with stdout fallback for launchd
 private let log = DaemonLogger()
-
-// MARK: - Main Entry Point
 
 log.info("Starting v\(daemonVersion)...")
 log.info("PID: \(getpid()), UID: \(getuid())")
 
-// Check if running as root (required for /etc/hosts modification)
 if getuid() != 0 {
     log.warning("Not running as root (UID: \(getuid()))")
     log.warning("/etc/hosts modification will fail without root privileges")
@@ -25,7 +18,6 @@ if getuid() != 0 {
 
 log.info("IPC directory: \(IPCManager.ipcDirectory)")
 
-// Initialize components
 let hostsManager = HostsManager()
 let packetFilterManager = PacketFilterManager()
 let firewallWorker = FirewallWorker(apply: { [packetFilterManager] targets in
@@ -37,21 +29,18 @@ let firewallWorker = FirewallWorker(apply: { [packetFilterManager] targets in
 }, onError: { [log] error in
     log.error("Firewall update failed; will retry: \(error)")
 })
-let ipcManager = IPCManager(role: .daemon)  // Use daemon role for tighter permissions
+let ipcManager = IPCManager(role: .daemon)
 let triggerEvaluator = TriggerEvaluator()
 
 // NOTE: BrowserMonitor runs in the app, not the daemon.
 // The daemon runs as root and doesn't have access to user's GUI session
 // or Automation permissions needed for AppleScript browser monitoring.
-// The app reports visits via IPC using the .reportVisit command.
 
-// Check IPC availability
 guard ipcManager.isAvailable else {
     log.fault("IPC not available - ensure directory permissions are correct")
     exit(1)
 }
 
-// Load initial state or create default
 var state = ipcManager.loadStateOrDefault()
 state.daemonVersion = daemonVersion
 log.info("Loaded state: \(state.blocklists.count) blocklists, \(state.activeBlocks.count) active blocks")
@@ -63,9 +52,7 @@ do {
 }
 ipcManager.updateDaemonHeartbeat()
 
-// Start async operations
 Task {
-    // nil = never synced (force initial sync), empty = synced with no domains
     var previousBlockedDomains: Set<String>?
     log.info("Initialized. Entering run loop...")
 
@@ -73,8 +60,6 @@ Task {
         let now = Date()
         ipcManager.updateDaemonHeartbeat()
 
-        // Process pending commands from app (includes visit reports)
-        // Isolated so failures (e.g. undecodable commands) don't block daily resets or trigger evaluation
         var configChanged = false
         do {
             let (updatedState, changed) = try await processCommands(
@@ -88,10 +73,8 @@ Task {
             log.error("Error processing commands: \(error)")
         }
 
-        // Reset visit counts at configured daily reset time
         state = DaemonCore.performDailyResets(state: state, now: now, calendar: .current)
 
-        // Evaluate triggers and update blocks
         state = DaemonCore.evaluateTriggers(
             state: state,
             triggerEvaluator: triggerEvaluator,
@@ -99,10 +82,8 @@ Task {
             calendar: .current
         )
 
-        // Clean up expired blocks
         state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
 
-        // Apply dual-layer blocking and save state
         applyBlocks(
             state: state,
             hostsManager: hostsManager,
@@ -118,26 +99,19 @@ Task {
             log.error("Error saving state: \(error)")
         }
 
-        // Sleep until next iteration
         try? await Task.sleep(nanoseconds: UInt64(runLoopInterval * 1_000_000_000))
     }
 }
 
-// Keep the process alive
 dispatchMain()
 
-// MARK: - Command Processing
-
-/// Process pending commands and return updated state with config change flag
-/// - Returns: Tuple of (updatedState, configurationChanged)
-///   configurationChanged is true when blocklists or triggers are modified (create/update/delete)
 func processCommands(
     ipcManager: IPCManager,
     state: WillpowerState,
     log: DaemonLogger
 ) async throws -> (WillpowerState, Bool) {
     var mutableState = state
-    var configChanged = false  // Track if blocklists/triggers changed
+    var configChanged = false
     let commands = try ipcManager.loadPendingCommands()
 
     guard !commands.isEmpty else { return (state, false) }
@@ -145,9 +119,8 @@ func processCommands(
     log.info("Processing \(commands.count) command(s)")
 
     for (wrapper, handle) in commands {
-        // Skip stale commands older than 30 seconds to prevent replay of old commands
         let commandAge = Date().timeIntervalSince(wrapper.timestamp)
-        if commandAge > 30 {
+        if commandAge > staleCommandAge {
             log.debug("SKIPPED: Stale command (age: \(Int(commandAge))s) - \(wrapper.command)")
             try ipcManager.markCommandProcessed(handle)
             continue
@@ -162,8 +135,6 @@ func processCommands(
 
     return (mutableState, configChanged)
 }
-
-// MARK: - Dual-Layer Blocking (Hosts + PF Firewall)
 
 func applyBlocks(
     state: WillpowerState,

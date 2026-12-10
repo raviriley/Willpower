@@ -1,10 +1,3 @@
-//
-//  ScheduleDetailView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 1/2/26.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -46,12 +39,10 @@ struct ScheduleDetailView: View {
         )
     }
 
-    /// Get the current schedule from viewModel (always fresh)
     var schedule: (blocklist: BlocklistConfig, trigger: TriggerConfig)? {
         viewModel.selectedSchedule
     }
 
-    /// Check if this is an overnight schedule
     var isOvernightSchedule: Bool {
         let startMinutes = window.startHour * 60 + window.startMinute
         let endMinutes = window.endHour * 60 + window.endMinute
@@ -68,7 +59,6 @@ struct ScheduleDetailView: View {
                         LabeledContent("Domains", value: "\(schedule.blocklist.domains.count)")
                     }
 
-                    // Active schedule indicator
                     if isScheduleActive {
                         Section {
                             HStack(spacing: 12) {
@@ -86,11 +76,9 @@ struct ScheduleDetailView: View {
                         }
                     }
 
-                    // Time Range Section
                     Section("Time Range") {
                         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
                             GridRow {
-                                // Start time
                                 HStack(spacing: 4) {
                                     Picker("Hour", selection: hourBinding(start: true)) {
                                         ForEach(1...12, id: \.self) {
@@ -119,12 +107,10 @@ struct ScheduleDetailView: View {
                                     .frame(width: 55)
                                 }
 
-                                // Arrow
                                 Image(systemName: "arrow.right")
                                     .foregroundStyle(.tertiary)
                                     .font(.title3)
 
-                                // End time
                                 HStack(spacing: 4) {
                                     Picker("Hour", selection: hourBinding(start: false)) {
                                         ForEach(1...12, id: \.self) {
@@ -162,7 +148,6 @@ struct ScheduleDetailView: View {
                         }
                     }
 
-                    // Days Section
                     Section("Days") {
                         WeekdayPicker(selectedDays: $window.weekdays)
                         if let daysError { Text(daysError).font(.caption).foregroundStyle(.red) }
@@ -172,7 +157,6 @@ struct ScheduleDetailView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    // Delete Section
                     Section {
                         Button("Delete Schedule", role: .destructive) {
                             isShowingDeleteConfirmation = true

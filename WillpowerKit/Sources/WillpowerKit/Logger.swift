@@ -1,29 +1,13 @@
-//
-//  Logger.swift
-//  WillpowerKit
-//
-//  Provides unified logging using os_log for all Willpower components.
-//
-
 import Foundation
 import os.log
 
-/// Unified logging for Willpower components
-/// Uses os_log with appropriate subsystems and categories
 public enum WillpowerLogger {
 
-    // MARK: - Subsystems
-
-    /// Subsystem for the main app
     public static let appSubsystem = "com.raviriley.Willpower"
 
-    /// Subsystem for the daemon
     public static let daemonSubsystem = "com.raviriley.WillpowerDaemon"
 
-    /// Subsystem for the shared kit
     public static let kitSubsystem = "com.raviriley.WillpowerKit"
-
-    // MARK: - Categories
 
     public enum Category: String {
         case ipc = "IPC"
@@ -35,51 +19,36 @@ public enum WillpowerLogger {
         case settings = "Settings"
     }
 
-    // MARK: - Logger Factory
-
-    /// Create a logger for the given subsystem and category
-    /// Logger objects are lightweight so no caching needed
     public static func logger(subsystem: String, category: Category) -> Logger {
         Logger(subsystem: subsystem, category: category.rawValue)
     }
 
-    // MARK: - Convenience Loggers
-
-    /// Logger for WillpowerKit IPC operations
     public static var ipc: Logger {
         logger(subsystem: kitSubsystem, category: .ipc)
     }
 
-    /// Logger for WillpowerKit hosts file operations
     public static var hosts: Logger {
         logger(subsystem: kitSubsystem, category: .hosts)
     }
 
-    /// Logger for WillpowerKit packet filter operations
     public static var packetFilter: Logger {
         logger(subsystem: kitSubsystem, category: .packetFilter)
     }
 
-    /// Logger for WillpowerKit browser monitoring
     public static var browser: Logger {
         logger(subsystem: kitSubsystem, category: .browser)
     }
 
-    /// Logger for app ViewModel operations
     public static var viewModel: Logger {
         logger(subsystem: appSubsystem, category: .viewModel)
     }
 
-    /// Logger for app Settings operations
     public static var settings: Logger {
         logger(subsystem: appSubsystem, category: .settings)
     }
 }
 
-// MARK: - Daemon Stdout Logger
-
 /// Special logger for daemon that flushes stdout (needed for launchd logging)
-/// This wraps os_log but also outputs to stdout for launchd capture
 public struct DaemonLogger: Sendable {
     private let osLogger: Logger
     private let prefix: String
@@ -92,34 +61,28 @@ public struct DaemonLogger: Sendable {
         self.prefix = "[WillpowerDaemon]"
     }
 
-    /// Log at info level (also prints to stdout for launchd)
     public func info(_ message: String) {
         osLogger.info("\(message, privacy: .public)")
-        // Also print to stdout and flush for launchd capture
         print("\(prefix) \(message)")
         fflush(stdout)
     }
 
-    /// Log at debug level
     public func debug(_ message: String) {
         osLogger.debug("\(message, privacy: .public)")
     }
 
-    /// Log at warning level (also prints to stdout)
     public func warning(_ message: String) {
         osLogger.warning("\(message, privacy: .public)")
         print("\(prefix) WARNING: \(message)")
         fflush(stdout)
     }
 
-    /// Log at error level (also prints to stdout)
     public func error(_ message: String) {
         osLogger.error("\(message, privacy: .public)")
         print("\(prefix) ERROR: \(message)")
         fflush(stdout)
     }
 
-    /// Log at fault level (critical errors, also prints to stdout)
     public func fault(_ message: String) {
         osLogger.fault("\(message, privacy: .public)")
         print("\(prefix) FATAL: \(message)")

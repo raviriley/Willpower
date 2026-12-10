@@ -1,17 +1,9 @@
-//
-//  ActiveBlocksDetailView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 
 struct ActiveBlocksDetailView: View {
     var viewModel: WillpowerViewModel
 
-    /// Groups visit-count trigger blocks by their parent trigger
     private var groupedTriggerBlocks: [(trigger: IndependentTrigger, blocks: [ActiveBlock])] {
         var result: [(trigger: IndependentTrigger, blocks: [ActiveBlock])] = []
 
@@ -24,7 +16,6 @@ struct ActiveBlocksDetailView: View {
         return result
     }
 
-    /// Blocks not associated with an independent trigger (blocklist-based blocks)
     private var blocklistBlocks: [ActiveBlock] {
         let groupedIds = Set(groupedTriggerBlocks.flatMap { $0.blocks.map(\.id) })
         return viewModel.activeBlocks.filter { !groupedIds.contains($0.id) }
@@ -33,7 +24,6 @@ struct ActiveBlocksDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // Trigger-based blocks (grouped by trigger)
                 ForEach(groupedTriggerBlocks, id: \.trigger.id) { group in
                     TriggerBlockGroupView(
                         trigger: group.trigger,
@@ -41,7 +31,6 @@ struct ActiveBlocksDetailView: View {
                     )
                 }
 
-                // Blocklist-based blocks
                 ForEach(blocklistBlocks) { block in
                     BlocklistBlockView(
                         block: block,
@@ -53,8 +42,6 @@ struct ActiveBlocksDetailView: View {
         }
     }
 }
-
-// MARK: - Trigger Block Group View
 
 struct TriggerBlockGroupView: View {
     let trigger: IndependentTrigger
@@ -74,8 +61,6 @@ struct TriggerBlockGroupView: View {
     }
 }
 
-// MARK: - Blocklist Block View
-
 struct BlocklistBlockView: View {
     let block: ActiveBlock
     let blocklist: BlocklistConfig?
@@ -92,8 +77,6 @@ struct BlocklistBlockView: View {
     }
 }
 
-// MARK: - Active Block Card
-
 struct ActiveBlockCard: View {
     let title: String
     let reason: ActiveBlock.BlockReason
@@ -104,7 +87,6 @@ struct ActiveBlockCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: Title + Reason on left, Badge + Timer on right
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title)
@@ -139,11 +121,9 @@ struct ActiveBlockCard: View {
                 }
             }
 
-            // Divider
             Divider()
                 .padding(.vertical, 10)
 
-            // Domains list
             if isAllowList {
                 Text("\(domains.count) domain\(domains.count == 1 ? "" : "s") allowed")
                     .font(.callout)
@@ -170,8 +150,6 @@ struct ActiveBlockCard: View {
     }
 }
 
-// MARK: - Domains List View
-
 struct DomainsListView: View {
     let domains: [String]
 
@@ -182,14 +160,12 @@ struct DomainsListView: View {
 
     var body: some View {
         if domains.count <= 4 {
-            // Single column for few domains
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(domains, id: \.self) { domain in
                     DomainRow(domain: domain)
                 }
             }
         } else {
-            // Two-column grid for many domains
             LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                 ForEach(domains, id: \.self) { domain in
                     DomainRow(domain: domain)
@@ -214,8 +190,6 @@ struct DomainRow: View {
     }
 }
 
-// MARK: - Reason Badge
-
 struct ReasonBadge: View {
     let reason: ActiveBlock.BlockReason
 
@@ -234,8 +208,6 @@ struct ReasonBadge: View {
         .clipShape(Capsule())
     }
 }
-
-// MARK: - BlockReason Display Properties
 
 
 #Preview {

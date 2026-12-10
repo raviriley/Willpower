@@ -1,28 +1,15 @@
-//
-//  HostsManager.swift
-//  WillpowerKit
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import Foundation
 import os.log
 
 private let logger = WillpowerLogger.hosts
 
-/// Manages reading/writing to /etc/hosts with WILLPOWER markers
 public final class HostsManager: Sendable {
-
-    // MARK: - Constants
 
     public static let hostsPath = "/etc/hosts"
     public static let markerStart = "## WILLPOWER-START"
     public static let markerEnd = "## WILLPOWER-END"
 
-    /// Lock file for concurrent access protection
     private static let lockPath = "/tmp/willpower_hosts.lock"
-
-    // MARK: - Errors
 
     public enum HostsError: Error, LocalizedError {
         case fileNotFound
@@ -50,31 +37,21 @@ public final class HostsManager: Sendable {
         }
     }
 
-    // MARK: - Initialization
-
     public init() {}
 
-    // MARK: - Public API
-
-    /// Applies the given domains to /etc/hosts within WILLPOWER markers
-    /// - Parameter domains: Array of domain names to block (e.g., ["twitter.com", "facebook.com"])
     public func applyBlocklist(domains: [String]) throws {
         try withFileLock {
             var contents = try readHostsFile()
 
-            // Remove existing Willpower block if present
             contents = removeWillpowerBlock(from: contents)
 
-            // If no domains to block, we're done
             guard !domains.isEmpty else {
                 try writeHostsFile(contents)
                 return
             }
 
-            // Generate new block entries
             let blockEntries = generateBlockEntries(for: domains)
 
-            // Append new block with proper spacing
             var newContents = contents.trimmingCharacters(in: .whitespacesAndNewlines)
             if !newContents.isEmpty {
                 newContents += "\n\n"
@@ -101,13 +78,10 @@ public final class HostsManager: Sendable {
         logger.info("DNS cache flushed")
     }
 
-    /// Convenience method to apply domains and flush DNS in one call
     public func applyBlocklistAndFlush(domains: [String]) throws {
         try applyBlocklist(domains: domains)
         try flushDNSCache()
     }
-
-    // MARK: - Private Helpers
 
     private func readHostsFile() throws -> String {
         let url = URL(fileURLWithPath: Self.hostsPath)
@@ -145,13 +119,11 @@ public final class HostsManager: Sendable {
             return contents
         }
 
-        // Include any trailing newline after the end marker
         var removeEnd = endRange.upperBound
         if removeEnd < contents.endIndex && contents[removeEnd] == "\n" {
             removeEnd = contents.index(after: removeEnd)
         }
 
-        // Also remove preceding blank lines to avoid gaps
         var removeStart = startRange.lowerBound
         while removeStart > contents.startIndex {
             let prev = contents.index(before: removeStart)
@@ -168,22 +140,16 @@ public final class HostsManager: Sendable {
     }
 
     private func generateBlockEntries(for domains: [String]) -> String {
-        // Stored legacy data may predate parsing at the input boundary.
         let uniqueDomains = Set(domains.compactMap { DomainParser.legacyDomain($0) })
 
-        // Generate entries for each domain
-        // Use both 127.0.0.1 and 0.0.0.0 for IPv4 blocking
         // Use ::1 and :: for IPv6 blocking (critical - browsers use IPv6!)
-        // Also block www. variants
         var entries: [String] = []
 
         for domain in uniqueDomains.sorted() {
-            // IPv4 blocking
             entries.append("127.0.0.1 \(domain)")
             entries.append("127.0.0.1 www.\(domain)")
             entries.append("0.0.0.0 \(domain)")
             entries.append("0.0.0.0 www.\(domain)")
-            // IPv6 blocking
             entries.append("::1 \(domain)")
             entries.append("::1 www.\(domain)")
             entries.append(":: \(domain)")
@@ -193,17 +159,13 @@ public final class HostsManager: Sendable {
         return entries.joined(separator: "\n") + "\n"
     }
 
-    // MARK: - File Locking
-
     private func withFileLock<T>(_ operation: () throws -> T) throws -> T {
-        // Create lock file if it doesn't exist
         let lockFD = open(Self.lockPath, O_CREAT | O_RDWR, 0o644)
         guard lockFD >= 0 else {
             throw HostsError.lockAcquisitionFailed
         }
         defer { close(lockFD) }
 
-        // Acquire exclusive lock (blocking)
         guard flock(lockFD, LOCK_EX) == 0 else {
             throw HostsError.lockAcquisitionFailed
         }

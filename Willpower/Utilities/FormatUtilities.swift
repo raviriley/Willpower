@@ -1,16 +1,5 @@
-//
-//  FormatUtilities.swift
-//  Willpower
-//
-//  Shared formatting utilities used across multiple views.
-//
-
 import SwiftUI
 
-// MARK: - Duration Formatting
-
-/// Format a duration in seconds to a human-readable string
-/// Examples: "1h 30m", "2 hours", "45 minutes"
 func formatDuration(_ seconds: Int) -> String {
     let hours = seconds / 3600
     let minutes = (seconds % 3600) / 60
@@ -24,13 +13,6 @@ func formatDuration(_ seconds: Int) -> String {
     }
 }
 
-// MARK: - Visit Count Color
-
-/// Get a color based on the ratio of current visits to max visits
-/// - Parameters:
-///   - current: Current visit count
-///   - max: Maximum allowed visits
-/// - Returns: Color indicating severity (green -> yellow -> orange -> red)
 func visitCountColor(current: Int, max: Int) -> Color {
     let ratio = Double(current) / Double(max)
     if ratio >= 1.0 {

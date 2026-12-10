@@ -9,7 +9,6 @@ struct ListPreset: Identifiable {
     var id: String { name }
 }
 
-/// All visible copy, colors, and historically different editing rules for each list mode.
 struct ListMode {
     let mode: BlocklistMode
     let tint: Color

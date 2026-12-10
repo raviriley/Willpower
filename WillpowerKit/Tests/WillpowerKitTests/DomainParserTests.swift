@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import WillpowerKit
 
-// Frozen copies of the app's pre-migration input behavior. Keep these as the comparison oracle.
-private enum PreviousInput {
+private enum PreMigrationOracle {
     static func domain(_ input: String) -> String {
         var cleaned = input.lowercased().trimmingCharacters(in: .whitespaces)
         if cleaned.hasPrefix("http://") { cleaned = String(cleaned.dropFirst(7)) }
@@ -100,31 +99,30 @@ struct DomainParserTests {
     @Test func characterizePreviousBehavior() {
         #expect(Self.corpus.count >= 40)
         for input in Self.corpus {
-            let domain = PreviousInput.domain(input)
-            let pattern = PreviousInput.pattern(input)
-            let extracted = PreviousInput.extracted(pattern)
-            let domainError = PreviousInput.validation(domain, example: "example.com")
-            let patternError = PreviousInput.patternValidation(pattern)
-            let hosts = PreviousInput.hosts([input])
-            let pasted = PreviousInput.paste(input)
-            // A recorded observable tuple for every corpus member, checked against independent invariants.
-            #expect(extracted == PreviousInput.domain(pattern), "\(input)")
+            let domain = PreMigrationOracle.domain(input)
+            let pattern = PreMigrationOracle.pattern(input)
+            let extracted = PreMigrationOracle.extracted(pattern)
+            let domainError = PreMigrationOracle.validation(domain, example: "example.com")
+            let patternError = PreMigrationOracle.patternValidation(pattern)
+            let hosts = PreMigrationOracle.hosts([input])
+            let pasted = PreMigrationOracle.paste(input)
+            #expect(extracted == PreMigrationOracle.domain(pattern), "\(input)")
             #expect(hosts == (domain.isEmpty ? [] : [domain]), "\(input)")
             #expect(!pattern.isEmpty || patternError != nil || input.isEmpty, "\(input)")
             #expect(domainError == nil || !domain.isEmpty || !pasted.new.isEmpty || pasted.error != nil, "\(input)")
         }
-        #expect(PreviousInput.domain("https://www.Example.COM/path") == "example.com")
-        #expect(PreviousInput.pattern("https://www.Example.COM/path") == "example.com/path")
-        #expect(PreviousInput.validation("example..com", example: "example.com") == "Domain cannot contain consecutive dots")
-        #expect(PreviousInput.paste("a.com, invalid\nb.com").new == ["a.com", "b.com"])
+        #expect(PreMigrationOracle.domain("https://www.Example.COM/path") == "example.com")
+        #expect(PreMigrationOracle.pattern("https://www.Example.COM/path") == "example.com/path")
+        #expect(PreMigrationOracle.validation("example..com", example: "example.com") == "Domain cannot contain consecutive dots")
+        #expect(PreMigrationOracle.paste("a.com, invalid\nb.com").new == ["a.com", "b.com"])
     }
 }
 
 extension DomainParserTests {
     @Test func parserMatchesRecordedCorpus() {
         for input in Self.corpus {
-            let oldDomain = PreviousInput.domain(input)
-            let expectedDomainError = oldDomain.isEmpty ? DomainParseError.empty.message() : PreviousInput.validation(oldDomain, example: "example.com")
+            let oldDomain = PreMigrationOracle.domain(input)
+            let expectedDomainError = oldDomain.isEmpty ? DomainParseError.empty.message() : PreMigrationOracle.validation(oldDomain, example: "example.com")
             switch DomainParser.domain(input) {
             case .success(let value):
                 #expect(expectedDomainError == nil, "\(input)")
@@ -133,19 +131,19 @@ extension DomainParserTests {
                 #expect(error.message() == expectedDomainError, "\(input)")
             }
 
-            let oldPattern = PreviousInput.pattern(input)
-            let expectedPatternError = oldPattern.isEmpty ? "Please enter a URL pattern" : PreviousInput.patternValidation(oldPattern)
+            let oldPattern = PreMigrationOracle.pattern(input)
+            let expectedPatternError = oldPattern.isEmpty ? "Please enter a URL pattern" : PreMigrationOracle.patternValidation(oldPattern)
             switch DomainParser.urlPattern(input) {
             case .success(let value):
                 #expect(expectedPatternError == nil, "\(input)")
                 #expect(value.pattern == oldPattern, "\(input)")
-                #expect(value.domain == PreviousInput.extracted(oldPattern), "\(input)")
+                #expect(value.domain == PreMigrationOracle.extracted(oldPattern), "\(input)")
             case .failure(let error):
                 #expect(error.message(example: "youtube.com/shorts", pattern: true) == expectedPatternError, "\(input)")
             }
 
-            #expect(DomainParser.legacyDomain(input).map { [$0] } ?? [] == PreviousInput.hosts([input]), "\(input)")
-            let oldPaste = PreviousInput.paste(input)
+            #expect(DomainParser.legacyDomain(input).map { [$0] } ?? [] == PreMigrationOracle.hosts([input]), "\(input)")
+            let oldPaste = PreMigrationOracle.paste(input)
             let newPaste = DomainParser.paste(input, existing: [], exampleDomain: "example.com")
             #expect(newPaste.newDomains == oldPaste.new, "\(input)")
             #expect(newPaste.remainingInput == oldPaste.remaining, "\(input)")
