@@ -1,0 +1,166 @@
+import Foundation
+import Testing
+import WillpowerKit
+
+struct DaemonCoreTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return calendar
+    }
+
+    private func date(_ day: Int = 5, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 1, day: day, hour: hour, minute: minute))!
+    }
+
+    @Test func activationAndLockedDeactivation() {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "Allowed", domains: ["example.com"], mode: .allow)
+        let trigger = TriggerConfig.timeBased(TimeBasedTrigger(durationSeconds: 600))
+        var state = WillpowerState(blocklists: [list])
+
+        #expect(!DaemonCore.apply(.activateBlocklist(blocklistId: UUID(), trigger: trigger, isLocked: true), to: &state, now: now))
+        #expect(state.activeBlocks.isEmpty)
+        #expect(!DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: trigger, isLocked: true), to: &state, now: now))
+        #expect(state.activeBlocks.count == 1)
+        #expect(state.activeBlocks[0].mode == .allow)
+        #expect(state.activeBlocks[0].expiresAt == now.addingTimeInterval(600))
+        #expect(state.activeBlocks[0].isLocked)
+        #expect(state.blocklists[0].isActive)
+
+        let originalId = state.activeBlocks[0].id
+        _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: nil, isLocked: false), to: &state, now: now)
+        #expect(state.activeBlocks[0].id == originalId)
+        _ = DaemonCore.apply(.deactivateBlocklist(blocklistId: list.id), to: &state, now: now)
+        #expect(state.activeBlocks[0].id == originalId)
+        #expect(state.blocklists[0].isActive)
+
+        state.activeBlocks[0].isLocked = false
+        _ = DaemonCore.apply(.deactivateBlocklist(blocklistId: list.id), to: &state, now: now)
+        #expect(state.activeBlocks.isEmpty)
+        #expect(!state.blocklists[0].isActive)
+    }
+
+    @Test func blocklistUpdatePreservesActiveDomainsAndVisitBlocks() {
+        let now = date(5, 12)
+        let kept = BlocklistConfig(name: "Keep", domains: ["old.com", "removed.com"])
+        let deleted = BlocklistConfig(name: "Delete", domains: ["gone.com"])
+        let patternId = UUID()
+        let keepBlock = ActiveBlock(blocklistId: kept.id, domains: kept.domains, expiresAt: nil, reason: .manualActivation)
+        let deletedBlock = ActiveBlock(blocklistId: deleted.id, domains: deleted.domains, expiresAt: nil, reason: .manualActivation)
+        let visitBlock = ActiveBlock(blocklistId: patternId, domains: ["visit.com"], expiresAt: nil, reason: .visitCountTrigger)
+        var state = WillpowerState(blocklists: [kept, deleted], activeBlocks: [keepBlock, deletedBlock, visitBlock])
+
+        #expect(!DaemonCore.apply(.updateBlocklists([]), to: &state, now: now))
+        #expect(state.blocklists.count == 2)
+        var updated = kept
+        updated.domains = ["old.com", "new.com"]
+        #expect(DaemonCore.apply(.updateBlocklists([updated]), to: &state, now: now))
+        #expect(state.blocklists.map(\.id) == [kept.id])
+        #expect(state.activeBlocks.count == 2)
+        #expect(state.activeBlocks.contains { $0.id == visitBlock.id })
+        #expect(Set(state.activeBlocks.first { $0.id == keepBlock.id }!.domains) == ["old.com", "removed.com", "new.com"])
+    }
+
+    @Test func visitReportsUsePatternAndIncrementExistingRecord() {
+        let now = date(5, 12)
+        let pattern = URLPattern(pattern: "example.com/shorts", associatedDomain: "example.com")
+        let trigger = IndependentTrigger(name: "Videos", urlPatterns: [pattern], maxVisits: 3, blockDurationSeconds: 60)
+        var state = WillpowerState(independentTriggers: [trigger])
+        #expect(!DaemonCore.apply(.reportVisit(patternId: pattern.id, url: "https://example.com/shorts/1"), to: &state, now: now))
+        #expect(state.visitRecords.count == 1)
+        #expect(state.visitRecords[0].pattern == "example.com/shorts")
+        #expect(state.visitRecords[0].visitCount == 1)
+        #expect(state.visitRecords[0].lastVisitAt == now)
+        let later = now.addingTimeInterval(5)
+        _ = DaemonCore.apply(.reportVisit(patternId: pattern.id, url: "another"), to: &state, now: later)
+        #expect(state.visitRecords.count == 1)
+        #expect(state.visitRecords[0].visitCount == 2)
+        #expect(state.visitRecords[0].lastVisitAt == later)
+    }
+
+    @Test func dailyResetOccursOnceAfterConfiguredTime() {
+        let pattern = URLPattern(pattern: "news.com", associatedDomain: "news.com")
+        let trigger = IndependentTrigger(name: "News", urlPatterns: [pattern], maxVisits: 3, blockDurationSeconds: 60)
+        let record = VisitRecord(patternId: pattern.id, pattern: pattern.pattern, visitCount: 2, lastVisitAt: date(5, 4), firstVisitAt: date(5, 4))
+        let initial = WillpowerState(independentTriggers: [trigger], visitRecords: [record], dailyResetHour: 5)
+        let before = DaemonCore.performDailyResets(state: initial, now: date(5, 4, 59), calendar: calendar)
+        #expect(before.visitRecords[0].visitCount == 2)
+        #expect(before.visitRecords[0].lastDailyResetDate == nil)
+        var after = DaemonCore.performDailyResets(state: before, now: date(5, 5), calendar: calendar)
+        #expect(after.visitRecords[0].visitCount == 0)
+        #expect(after.visitRecords[0].lastDailyResetDate == date(5, 5))
+        after.visitRecords[0].recordVisit(at: date(5, 6))
+        let twice = DaemonCore.performDailyResets(state: after, now: date(5, 7), calendar: calendar)
+        #expect(twice.visitRecords[0].visitCount == 1)
+        #expect(twice.visitRecords[0].lastDailyResetDate == date(5, 5))
+    }
+
+    @Test func scheduleWindowCreatesOneLockedBlockAndSkipsOutside() {
+        let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [2])
+        let list = BlocklistConfig(name: "Work", domains: ["social.com"], triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [window]))])
+        let evaluator = TriggerEvaluator()
+        let initial = WillpowerState(blocklists: [list])
+        #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(5, 8), calendar: calendar).activeBlocks.isEmpty)
+        let active = DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(5, 10), calendar: calendar)
+        #expect(active.activeBlocks.count == 1)
+        #expect(active.activeBlocks[0].isLocked)
+        #expect(active.activeBlocks[0].reason == .scheduleBasedTrigger)
+        #expect(active.activeBlocks[0].expiresAt == date(5, 17))
+        let again = DaemonCore.evaluateTriggers(state: active, triggerEvaluator: evaluator, now: date(5, 11), calendar: calendar)
+        #expect(again.activeBlocks.map(\.id) == active.activeBlocks.map(\.id))
+        #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(5, 18), calendar: calendar).activeBlocks.isEmpty)
+    }
+
+    @Test func overnightScheduleSpansEveningAndNextMorning() {
+        let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 22, startMinute: 0, endHour: 6, endMinute: 0, weekdays: [2])
+        let list = BlocklistConfig(name: "Night", domains: ["late.com"], triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [window]))])
+        let initial = WillpowerState(blocklists: [list])
+        let evaluator = TriggerEvaluator()
+        let evening = DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(5, 23), calendar: calendar)
+        let morning = DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(6, 5), calendar: calendar)
+        #expect(evening.activeBlocks.count == 1)
+        #expect(morning.activeBlocks.count == 1)
+        #expect(evening.activeBlocks[0].expiresAt == date(6, 6))
+        #expect(morning.activeBlocks[0].expiresAt == date(6, 6))
+        #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(6, 7), calendar: calendar).activeBlocks.isEmpty)
+    }
+
+    @Test func visitThresholdBlocksPatternDomainAndResetsCount() {
+        let now = date(5, 12)
+        let pattern = URLPattern(pattern: "video.com/shorts", associatedDomain: "video.com")
+        let trigger = IndependentTrigger(name: "Video", urlPatterns: [pattern], maxVisits: 2, blockDurationSeconds: 300)
+        let record = VisitRecord(patternId: pattern.id, pattern: pattern.pattern, visitCount: 2, lastVisitAt: now, firstVisitAt: now)
+        let initial = WillpowerState(independentTriggers: [trigger], visitRecords: [record])
+        let state = DaemonCore.evaluateIndependentTriggers(state: initial, now: now)
+        #expect(state.activeBlocks.count == 1)
+        #expect(state.activeBlocks[0].blocklistId == pattern.id)
+        #expect(state.activeBlocks[0].domains == ["video.com"])
+        #expect(state.activeBlocks[0].expiresAt == now.addingTimeInterval(300))
+        #expect(state.visitRecords[0].visitCount == 0)
+    }
+
+    @Test func expiredBlocksAreRemovedAndListBecomesInactive() {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "Expired", domains: ["example.com"], isActive: true)
+        let expired = ActiveBlock(blocklistId: list.id, domains: list.domains, expiresAt: now, reason: .manualActivation)
+        let initial = WillpowerState(blocklists: [list], activeBlocks: [expired])
+        let state = DaemonCore.cleanupExpiredBlocks(state: initial, now: now)
+        #expect(state.activeBlocks.isEmpty)
+        #expect(!state.blocklists[0].isActive)
+        #expect(state.lastUpdated == now)
+    }
+
+    @Test func enforcementTargetsLowercaseAndBlockWins() {
+        let now = date(5, 12)
+        let blocked = ActiveBlock(blocklistId: UUID(), domains: ["EXAMPLE.com", "News.COM"], expiresAt: nil, reason: .manualActivation)
+        let allowed = ActiveBlock(blocklistId: UUID(), domains: ["Example.COM", "Safe.COM"], mode: .allow, expiresAt: nil, reason: .manualActivation)
+        let expired = ActiveBlock(blocklistId: UUID(), domains: ["OLD.COM"], mode: .allow, expiresAt: now, reason: .manualActivation)
+        let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: [blocked, allowed, expired]), now: now)
+        #expect(targets.blockedDomains == ["example.com", "news.com"])
+        #expect(targets.allowedDomains == ["safe.com"])
+        #expect(targets.isAllowListActive)
+        let expiredOnly = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: [expired]), now: now)
+        #expect(!expiredOnly.isAllowListActive)
+    }
+}
