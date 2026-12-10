@@ -126,6 +126,22 @@ struct DaemonCoreTests {
         #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(6, 7), calendar: calendar).activeBlocks.isEmpty)
     }
 
+    @Test func visitThresholdKeepsActivatedAllowlistMode() throws {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "Allowed", domains: ["safe.com"], mode: .allow)
+        let pattern = URLPattern(pattern: "video.com", associatedDomain: "video.com", blockAction: .activateBlocklist(blocklistId: list.id))
+        let trigger = IndependentTrigger(name: "Video", urlPatterns: [pattern], maxVisits: 2, blockDurationSeconds: 300)
+        var state = WillpowerState(blocklists: [list], independentTriggers: [trigger])
+        for _ in 0..<2 {
+            _ = DaemonCore.apply(.reportVisit(patternId: pattern.id, url: pattern.pattern), to: &state, now: now)
+        }
+        state = DaemonCore.evaluateIndependentTriggers(state: state, now: now)
+        let block = try #require(state.activeBlocks.first)
+        #expect(block.blocklistId == list.id)
+        #expect(block.domains == list.domains)
+        #expect(block.mode == .allow)
+    }
+
     @Test func visitThresholdBlocksPatternDomainAndResetsCount() {
         let now = date(5, 12)
         let pattern = URLPattern(pattern: "video.com/shorts", associatedDomain: "video.com")
