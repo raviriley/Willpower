@@ -199,4 +199,122 @@ struct DaemonCoreTests {
         let expiredOnly = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: [expired]), now: now)
         #expect(!expiredOnly.isAllowListActive)
     }
+
+    @Test func emptiedAllowlistKeepsBlockingUntilItExpires() {
+        let start = date(5, 12)
+        let list = BlocklistConfig(name: "Focus", domains: ["docs.com"], mode: .allow)
+        var state = WillpowerState(blocklists: [list])
+        _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: .timeBased(TimeBasedTrigger(durationSeconds: 600)), isLocked: true), to: &state, now: start)
+        var emptied = list
+        emptied.domains = []
+        _ = DaemonCore.apply(.updateBlocklists([emptied]), to: &state, now: start)
+
+        let during = DaemonCore.enforcementTargets(for: state, now: start)
+        let after = DaemonCore.enforcementTargets(for: state, now: start.addingTimeInterval(600))
+
+        #expect(during.isAllowListActive)
+        #expect(during.allowedDomains.isEmpty)
+        #expect(!after.isAllowListActive)
+        #expect(during != after)
+    }
+}
+
+private struct LegacyBlocklist: Decodable {
+    let id: UUID
+    let name: String
+    let domains: [String]
+    let mode: BlocklistMode?
+    let triggers: [TriggerConfig]
+    let isActive: Bool
+    let createdAt: Date
+    let updatedAt: Date
+}
+
+private struct LegacyActiveBlock: Decodable {
+    let id: UUID
+    let blocklistId: UUID
+    let domains: [String]
+    let mode: BlocklistMode?
+    let startedAt: Date
+    let expiresAt: Date?
+    let reason: ActiveBlock.BlockReason
+    let isLocked: Bool
+}
+
+extension DaemonCoreTests {
+    private func jsonObject<T: Encodable>(_ value: T) throws -> [String: Any] {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
+    }
+
+    private func listWithAdditions(_ allowed: Bool, mode: BlocklistMode) throws -> BlocklistConfig {
+        var json = try jsonObject(BlocklistConfig(name: "List", domains: ["kept.com", "removed.com"], mode: mode))
+        json["allowsAdditionsDuringBlock"] = allowed
+        return try JSONDecoder().decode(BlocklistConfig.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    @Test(arguments: [BlocklistMode.block, .allow], [true, false])
+    func domainUpdatesFollowActivationSnapshot(mode: BlocklistMode, allowsAdditions: Bool) throws {
+        let now = date(5, 12)
+        var list = try listWithAdditions(allowsAdditions, mode: mode)
+        var state = WillpowerState(blocklists: [list])
+        _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: nil, isLocked: true), to: &state, now: now)
+        let original = try #require(state.activeBlocks.first)
+        #expect(try jsonObject(original)["allowsAdditions"] as? Bool == allowsAdditions)
+
+        var json = try jsonObject(list)
+        json["allowsAdditionsDuringBlock"] = !allowsAdditions
+        list = try JSONDecoder().decode(BlocklistConfig.self, from: JSONSerialization.data(withJSONObject: json))
+        list.domains = ["kept.com", "added.com"]
+        list.mode = mode == .block ? .allow : .block
+        _ = DaemonCore.apply(.updateBlocklists([list]), to: &state, now: now)
+        let block = try #require(state.activeBlocks.first)
+        let expected: Set<String> = mode == .block
+            ? ["kept.com", "removed.com", "added.com"]
+            : (allowsAdditions ? ["kept.com", "added.com"] : ["kept.com"])
+        #expect(Set(block.domains) == expected)
+        #expect(block.mode == mode)
+        #expect(block.id == original.id)
+        #expect(try jsonObject(block)["allowsAdditions"] as? Bool == allowsAdditions)
+    }
+
+    @Test func additionsSettingIsCopiedForScheduleAndVisitActivation() throws {
+        let now = date(5, 12)
+        var list = try listWithAdditions(false, mode: .allow)
+        let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [2])
+        list.triggers = [.scheduleBased(ScheduleBasedTrigger(windows: [window]))]
+        let scheduled = DaemonCore.evaluateTriggers(state: WillpowerState(blocklists: [list]), triggerEvaluator: TriggerEvaluator(), now: now, calendar: calendar)
+        #expect(try jsonObject(#require(scheduled.activeBlocks.first))["allowsAdditions"] as? Bool == false)
+        let pattern = URLPattern(pattern: "video.com", associatedDomain: "video.com", blockAction: .activateBlocklist(blocklistId: list.id))
+        let trigger = IndependentTrigger(name: "Video", urlPatterns: [pattern], maxVisits: 1, blockDurationSeconds: 60)
+        let record = VisitRecord(patternId: pattern.id, pattern: pattern.pattern, visitCount: 1)
+        let visited = DaemonCore.evaluateIndependentTriggers(state: WillpowerState(blocklists: [list], independentTriggers: [trigger], visitRecords: [record]), now: now)
+        #expect(try jsonObject(#require(visited.activeBlocks.first))["allowsAdditions"] as? Bool == false)
+    }
+
+    @Test func additionsDefaultsAndLegacyJSONCompatibility() throws {
+        let legacyJSON = Data("""
+        {"id":"00000000-0000-0000-0000-000000000001","name":"Legacy","domains":["safe.com"],"triggers":[],"isActive":false,"createdAt":0,"updatedAt":0}
+        """.utf8)
+        let list = try JSONDecoder().decode(BlocklistConfig.self, from: legacyJSON)
+        #expect(list.mode == .block)
+        #expect(try jsonObject(list)["allowsAdditionsDuringBlock"] as? Bool == true)
+        #expect(try jsonObject(BlocklistConfig(name: "Default", domains: []))["allowsAdditionsDuringBlock"] as? Bool == true)
+        var blockJSON = try jsonObject(ActiveBlock(list: list, reason: .manualActivation, startedAt: date(5, 12), expiresAt: nil, isLocked: true))
+        blockJSON.removeValue(forKey: "allowsAdditions")
+        let block = try JSONDecoder().decode(ActiveBlock.self, from: JSONSerialization.data(withJSONObject: blockJSON))
+        #expect(try jsonObject(block)["allowsAdditions"] as? Bool == true)
+
+        let configured = try listWithAdditions(false, mode: .allow)
+        let encodedList = try JSONEncoder().encode(configured)
+        #expect(try jsonObject(configured)["allowsAdditionsDuringBlock"] as? Bool == false)
+        let legacyList = try JSONDecoder().decode(LegacyBlocklist.self, from: encodedList)
+        #expect(legacyList.id == configured.id)
+        #expect(legacyList.mode == .allow)
+        #expect(legacyList.domains == configured.domains)
+        let active = ActiveBlock(list: configured, reason: .manualActivation, startedAt: date(5, 12), expiresAt: nil, isLocked: true)
+        let legacyBlock = try JSONDecoder().decode(LegacyActiveBlock.self, from: JSONEncoder().encode(active))
+        #expect(legacyBlock.blocklistId == configured.id)
+        #expect(legacyBlock.mode == .allow)
+        #expect(legacyBlock.domains == configured.domains)
+    }
 }
