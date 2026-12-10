@@ -44,17 +44,18 @@ public enum DaemonCore {
                     && (!block.isLocked || block.isExpired(at: now))
             }
 
-            // Sync NEW domains to active blocks (add-only, never remove)
-            // This allows users to add domains to active blocklists
+            // Use the mode and addition policy captured when each block started.
             for (blockIdx, activeBlock) in mutableState.activeBlocks.enumerated() {
                 if let updatedBlocklist = blocklists.first(where: { $0.id == activeBlock.blocklistId }) {
                     let currentDomains = Set(activeBlock.domains)
                     let updatedDomains = Set(updatedBlocklist.domains)
-                    let newDomains = updatedDomains.subtracting(currentDomains)
-
-                    if !newDomains.isEmpty {
-                        log.info("Adding \(newDomains.count) new domain(s) to active block for '\(updatedBlocklist.name)'")
-                        mutableState.activeBlocks[blockIdx].domains.append(contentsOf: newDomains)
+                    switch activeBlock.mode {
+                    case .block:
+                        mutableState.activeBlocks[blockIdx].domains += updatedBlocklist.domains.filter { !currentDomains.contains($0) }
+                    case .allow:
+                        mutableState.activeBlocks[blockIdx].domains = activeBlock.allowsAdditions
+                            ? updatedBlocklist.domains
+                            : activeBlock.domains.filter { updatedDomains.contains($0) }
                     }
                 }
             }

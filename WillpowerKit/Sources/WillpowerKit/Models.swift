@@ -244,6 +244,8 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
     public var domains: [String]
     /// Whether this is a blocklist (.block) or allow list (.allow)
     public var mode: BlocklistMode
+    /// Whether newly added allowlist domains apply to a running block.
+    public var allowsAdditionsDuringBlock: Bool
     /// Triggers that can activate this blocklist
     public var triggers: [TriggerConfig]
     /// Whether this blocklist is currently being enforced
@@ -256,6 +258,7 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         name: String,
         domains: [String],
         mode: BlocklistMode = .block,
+        allowsAdditionsDuringBlock: Bool = true,
         triggers: [TriggerConfig] = [],
         isActive: Bool = false,
         createdAt: Date = Date(),
@@ -265,6 +268,7 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         self.name = name
         self.domains = domains
         self.mode = mode
+        self.allowsAdditionsDuringBlock = allowsAdditionsDuringBlock
         self.triggers = triggers
         self.isActive = isActive
         self.createdAt = createdAt
@@ -278,6 +282,7 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         name = try container.decode(String.self, forKey: .name)
         domains = try container.decode([String].self, forKey: .domains)
         mode = try container.decodeIfPresent(BlocklistMode.self, forKey: .mode) ?? .block
+        allowsAdditionsDuringBlock = try container.decodeIfPresent(Bool.self, forKey: .allowsAdditionsDuringBlock) ?? true
         triggers = try container.decode([TriggerConfig].self, forKey: .triggers)
         isActive = try container.decode(Bool.self, forKey: .isActive)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
@@ -296,6 +301,8 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     public var domains: [String]
     /// Whether this is a block (.block) or allow list (.allow) enforcement
     public var mode: BlocklistMode
+    /// Allowlist addition policy captured when the block starts.
+    public var allowsAdditions: Bool
     /// When the block was activated
     public var startedAt: Date
     /// When the block expires (nil = indefinite, e.g., schedule-based)
@@ -317,6 +324,7 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         blocklistId: UUID,
         domains: [String],
         mode: BlocklistMode,
+        allowsAdditions: Bool = true,
         startedAt: Date = Date(),
         expiresAt: Date?,
         reason: BlockReason,
@@ -326,6 +334,7 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         self.blocklistId = blocklistId
         self.domains = domains
         self.mode = mode
+        self.allowsAdditions = allowsAdditions
         self.startedAt = startedAt
         self.expiresAt = expiresAt
         self.reason = reason
@@ -334,7 +343,7 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
 
     public init(list: BlocklistConfig, reason: BlockReason, startedAt: Date, expiresAt: Date?, isLocked: Bool) {
         self.init(blocklistId: list.id, domains: list.domains, mode: list.mode,
-                  startedAt: startedAt, expiresAt: expiresAt, reason: reason, isLocked: isLocked)
+                  allowsAdditions: list.allowsAdditionsDuringBlock, startedAt: startedAt, expiresAt: expiresAt, reason: reason, isLocked: isLocked)
     }
 
     // Custom Decodable for backward compatibility with existing JSON without mode
@@ -344,6 +353,7 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         blocklistId = try container.decode(UUID.self, forKey: .blocklistId)
         domains = try container.decode([String].self, forKey: .domains)
         mode = try container.decodeIfPresent(BlocklistMode.self, forKey: .mode) ?? .block
+        allowsAdditions = try container.decodeIfPresent(Bool.self, forKey: .allowsAdditions) ?? true
         startedAt = try container.decode(Date.self, forKey: .startedAt)
         expiresAt = try container.decodeIfPresent(Date.self, forKey: .expiresAt)
         reason = try container.decode(BlockReason.self, forKey: .reason)
