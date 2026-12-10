@@ -114,42 +114,38 @@ struct ScheduleRowView: View {
     let blocklist: BlocklistConfig
     let viewModel: WillpowerViewModel
 
-    /// Check if this specific schedule's time window is currently active
-    var isActive: Bool {
-        let evaluator = TriggerEvaluator()
-        let result = evaluator.evaluateTrigger(trigger, visitRecords: [])
-        return result.isActive
-    }
-
     var body: some View {
-        HStack {
-            Image(systemName: isActive ? "clock.badge.checkmark.fill" : "calendar.badge.clock")
-                .foregroundStyle(isActive ? Color.green : (trigger.isEnabled ? Color.accentColor : Color.gray))
-                .font(.title2)
+        TimelineView(.everyMinute) { context in
+            let isActive = TriggerEvaluator().evaluateTrigger(trigger, visitRecords: [], now: context.date).isActive
+            HStack {
+                Image(systemName: isActive ? "clock.badge.checkmark.fill" : "calendar.badge.clock")
+                    .foregroundStyle(isActive ? Color.green : (trigger.isEnabled ? Color.accentColor : Color.gray))
+                    .font(.title2)
 
-            VStack(alignment: .leading, spacing: 4) {
-                if let schedule = trigger.scheduleBased {
-                    ForEach(schedule.windows) { window in
-                        HStack {
-                            Text(window.timeRangeDescription)
-                                .font(.subheadline)
-                            Text(window.weekdaysDescription)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let schedule = trigger.scheduleBased {
+                        ForEach(schedule.windows) { window in
+                            HStack {
+                                Text(window.timeRangeDescription)
+                                    .font(.subheadline)
+                                Text(window.weekdaysDescription)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                    }
+
+                    if isActive {
+                        Text("Currently active")
+                            .font(.caption2)
+                            .foregroundStyle(.green)
                     }
                 }
 
-                if isActive {
-                    Text("Currently active")
-                        .font(.caption2)
-                        .foregroundStyle(.green)
-                }
+                Spacer()
             }
-
-            Spacer()
+            .padding(.vertical, 4)
         }
-        .padding(.vertical, 4)
     }
 }
 

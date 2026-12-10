@@ -13,9 +13,11 @@ struct DaemonSetupView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        DaemonSetupPanel(daemonManager: daemonManager, presentation: .sheet) {
+        DaemonSetupPanel(daemonManager: daemonManager, presentation: .sheet, onFinish: {
             dismiss()
-        }
+        }, onSetUpLater: {
+            dismiss()
+        })
     }
 }
 

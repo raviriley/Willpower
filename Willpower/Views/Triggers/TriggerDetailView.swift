@@ -362,10 +362,16 @@ struct TriggerDetailView: View {
         let patternString: String
         let domain: String
         if newPatternIsRegex {
-            // Regex syntax is deliberately untouched; only its associated domain is parsed.
+            // Preserve regex syntax rather than applying URL normalization.
             patternString = newPattern.trimmingCharacters(in: .whitespaces)
             guard !patternString.isEmpty else {
                 patternValidationError = "Please enter a URL pattern"
+                return
+            }
+            do {
+                _ = try NSRegularExpression(pattern: patternString, options: .caseInsensitive)
+            } catch {
+                patternValidationError = "Invalid regular expression: \(error.localizedDescription)"
                 return
             }
             switch DomainParser.domain(newPatternDomain) {

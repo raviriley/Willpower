@@ -23,9 +23,8 @@ final class UpdaterController {
 
     private let updaterController: SPUStandardUpdaterController
     private let delegateHandler = UpdaterDelegateHandler()
-    private var lastGitHubCheck: Date = .distantPast
 
-    /// Whether a newer version is available
+    /// Sparkle's appcast is authoritative: the badge must offer an installable update.
     var isUpdateAvailable: Bool = false
 
     /// Whether the updater can check for updates
@@ -51,15 +50,23 @@ final class UpdaterController {
             Task { @MainActor in self?.isUpdateAvailable = false }
         }
 
-        Task { await checkLatestVersion() }
-
+        refreshUpdateBadge()
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in await self?.checkLatestVersion() }
+            Task { @MainActor in self?.refreshUpdateBadge() }
         }
+    }
+
+    private var lastBadgeRefresh: Date = .distantPast
+
+    /// Asks Sparkle whether an update exists without showing any UI, at most every 5 minutes.
+    private func refreshUpdateBadge() {
+        guard Date().timeIntervalSince(lastBadgeRefresh) > 300 else { return }
+        lastBadgeRefresh = Date()
+        updaterController.updater.checkForUpdateInformation()
     }
 
     // MARK: - Actions
@@ -70,24 +77,6 @@ final class UpdaterController {
         updaterController.checkForUpdates(nil)
     }
 
-    /// Lightweight GitHub API check as fallback for Sparkle
-    private func checkLatestVersion() async {
-        guard Date().timeIntervalSince(lastGitHubCheck) > 300 else { return }
-        lastGitHubCheck = Date()
-        guard let url = URL(string: "https://api.github.com/repos/raviriley/Willpower/releases/latest") else { return }
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tagName = json["tag_name"] as? String else { return }
-            let remoteVersion = tagName.hasPrefix("v") ? String(tagName.dropFirst()) : tagName
-            let localVersion = Bundle.main.shortVersion
-            if remoteVersion.compare(localVersion, options: .numeric) == .orderedDescending {
-                isUpdateAvailable = true
-            }
-        } catch {
-            // Silently ignore — Sparkle is the primary mechanism
-        }
-    }
 }
 
 // MARK: - Sparkle Delegate

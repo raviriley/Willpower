@@ -10,6 +10,7 @@ struct DaemonSetupPanel: View {
     @Bindable var daemonManager: DaemonManager
     let presentation: Presentation
     let onFinish: () -> Void
+    let onSetUpLater: () -> Void
 
     var body: some View {
         Group {
@@ -22,6 +23,7 @@ struct DaemonSetupPanel: View {
                     if daemonManager.health == .needsApproval {
                         DaemonApprovalInstructionsView(maxWidth: .infinity)
                     }
+                    setUpLater
                 }
                 .padding(32)
                 .frame(width: 450, height: 500)
@@ -33,10 +35,13 @@ struct DaemonSetupPanel: View {
                         DaemonApprovalInstructionsView(maxWidth: 350)
                     }
                     Spacer()
-                    actionButtons
-                        .controlSize(.large)
-                        .disabled(daemonManager.isReinstalling)
-                        .padding(.bottom, 32)
+                    VStack(spacing: 12) {
+                        actionButtons
+                            .controlSize(.large)
+                            .disabled(daemonManager.isReinstalling)
+                        setUpLater
+                    }
+                    .padding(.bottom, 32)
                 }
             }
         }
@@ -68,6 +73,20 @@ struct DaemonSetupPanel: View {
         }
     }
 
+    @ViewBuilder
+    private var setUpLater: some View {
+        if daemonManager.health != .running {
+            VStack(spacing: 8) {
+                Text("New blocks won't be enforced until the helper is running. Finish setup in Settings.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Set up later", action: onSetUpLater)
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+
     private var actionButtons: some View {
         HStack(spacing: 16) {
             if daemonManager.health == .unresponsive {
@@ -76,7 +95,7 @@ struct DaemonSetupPanel: View {
                 }
                 .buttonStyle(.borderedProminent)
             } else if daemonManager.health == .notInstalled {
-                Button("Install Background Helper") {
+                Button(daemonManager.lastError == nil ? "Install Background Helper" : "Retry Installation") {
                     daemonManager.register()
                 }
                 .buttonStyle(.borderedProminent)

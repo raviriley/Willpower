@@ -16,9 +16,9 @@ struct StatusDashboardView: View {
             VStack(alignment: .leading, spacing: 20) {
                 StatCard(
                     title: "Active Blocks",
-                    value: "\(viewModel.activeBlocks.count)",
+                    value: "\(viewModel.liveBlocks.count)",
                     icon: "shield.fill",
-                    color: viewModel.activeBlocks.isEmpty ? .gray : .red
+                    color: viewModel.liveBlocks.isEmpty ? .gray : .red
                 )
                 StatCard(
                     title: "Domains Blocked",

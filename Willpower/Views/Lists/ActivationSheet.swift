@@ -28,19 +28,9 @@ struct ActivationSheet: View {
     private let minDuration: Double = 1
     private let maxDuration: Double = 1440
 
-    var formattedDuration: String {
-        let totalMinutes = Int(durationMinutes)
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
+    private var durationSeconds: Int { Int(durationMinutes) * 60 }
 
-        if hours == 0 {
-            return "\(minutes) minute\(minutes == 1 ? "" : "s")"
-        } else if minutes == 0 {
-            return "\(hours) hour\(hours == 1 ? "" : "s")"
-        } else {
-            return "\(hours)h \(minutes)m"
-        }
-    }
+    var formattedDuration: String { formatDuration(durationSeconds) }
 
     var body: some View {
         Group {
@@ -85,7 +75,7 @@ struct ActivationSheet: View {
 
             // Duration Slider
             VStack(spacing: 12) {
-                Slider(value: $durationMinutes, in: minDuration...maxDuration) {
+                Slider(value: $durationMinutes, in: minDuration...maxDuration, step: 1) {
                     Text("Duration")
                 } minimumValueLabel: {
                     Text("1m")
@@ -170,7 +160,6 @@ struct ActivationSheet: View {
 
     private func activateAndDismiss() {
         guard let blocklist, !blocklist.domains.isEmpty else { return }
-        let durationSeconds = Int(durationMinutes * 60)
         viewModel.activateBlocklist(blocklist, durationSeconds: durationSeconds, isLocked: isLocked)
         dismiss()
     }
