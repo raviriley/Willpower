@@ -37,7 +37,6 @@ public final class IPCManager: @unchecked Sendable {
     // MARK: - Constants
 
     /// IPC subdirectory name
-    private static let ipcSubdirectory = "ipc"
 
     /// Admin group ID for file ownership (used by daemon)
     private static let adminGroupID: UInt32 = 80  // 'admin' group on macOS
@@ -50,14 +49,13 @@ public final class IPCManager: @unchecked Sendable {
     /// by both root (daemon) and user (app) processes.
     ///
     /// Security: Files are restricted to root:admin group with 0o640/0o660 permissions
-    public static var ipcDirectory: String {
-        return "/Library/Application Support/Willpower/\(ipcSubdirectory)"
-    }
+    public static let ipcDirectory = "/Library/Application Support/Willpower/ipc"
 
-    public static var stateFile: String { ipcDirectory + "/state.json" }
-    public static var stateBackupFile: String { ipcDirectory + "/state.json.backup" }
-    public static var commandsFile: String { ipcDirectory + "/commands.json" }
-    public static var heartbeatFile: String { ipcDirectory + "/heartbeat" }
+    public let baseDirectory: String
+    private var stateFile: String { baseDirectory + "/state.json" }
+    private var stateBackupFile: String { baseDirectory + "/state.json.backup" }
+    private var commandsFile: String { baseDirectory + "/commands.json" }
+    private var heartbeatFile: String { baseDirectory + "/heartbeat" }
 
     // MARK: - Properties
 
@@ -68,16 +66,17 @@ public final class IPCManager: @unchecked Sendable {
 
     /// Whether IPC is available (directory exists or can be created)
     public var isAvailable: Bool {
-        return fileManager.fileExists(atPath: Self.ipcDirectory) ||
-               fileManager.isWritableFile(atPath: "/Library/Application Support/Willpower")
+        return fileManager.fileExists(atPath: baseDirectory) ||
+               fileManager.isWritableFile(atPath: (baseDirectory as NSString).deletingLastPathComponent)
     }
 
     // MARK: - Initialization
 
     /// Initialize IPCManager with specified role
     /// - Parameter role: The role of this process (.app or .daemon)
-    public init(role: IPCRole = .app) {
+    public init(role: IPCRole = .app, baseDirectory: String = IPCManager.ipcDirectory) {
         self.role = role
+        self.baseDirectory = baseDirectory
         self.encoder = JSONEncoder()
         self.decoder = JSONDecoder()
 
@@ -93,10 +92,10 @@ public final class IPCManager: @unchecked Sendable {
     /// Uses /Library/Application Support which both root and user can access
     /// Permissions: root:admin ownership, 0o750 (parent) / 0o770 (ipc dir)
     private func ensureIPCDirectory() {
-        let path = Self.ipcDirectory
+        let path = baseDirectory
 
         // Also ensure parent directory exists
-        let parentPath = "/Library/Application Support/Willpower"
+        let parentPath = (path as NSString).deletingLastPathComponent
         if !fileManager.fileExists(atPath: parentPath) {
             try? fileManager.createDirectory(atPath: parentPath, withIntermediateDirectories: true)
             // 0o750: owner (root) rwx, group (admin) r-x, others ---
@@ -122,7 +121,7 @@ public final class IPCManager: @unchecked Sendable {
 
     /// Publish only after permissions are ready, so readers never see a root-only file.
     private func publish(_ data: Data, to path: String, permissions: Int) throws {
-        let temporaryPath = Self.ipcDirectory + "/." + UUID().uuidString
+        let temporaryPath = baseDirectory + "/." + UUID().uuidString
         defer { try? fileManager.removeItem(atPath: temporaryPath) }
         try data.write(to: URL(fileURLWithPath: temporaryPath), options: .withoutOverwriting)
         var attributes: [FileAttributeKey: Any] = [.posixPermissions: permissions]
@@ -150,17 +149,17 @@ public final class IPCManager: @unchecked Sendable {
             backupCurrentState()
         }
 
-        try publish(data, to: Self.stateFile, permissions: 0o640)
+        try publish(data, to: stateFile, permissions: 0o640)
     }
 
     /// Backup current state.json to state.json.backup
     /// Called before configuration changes to ensure blocklist/trigger configs are never lost
     private func backupCurrentState() {
-        guard fileManager.fileExists(atPath: Self.stateFile) else { return }
+        guard fileManager.fileExists(atPath: stateFile) else { return }
 
         do {
-            let data = try Data(contentsOf: URL(fileURLWithPath: Self.stateFile))
-            try publish(data, to: Self.stateBackupFile, permissions: 0o640)
+            let data = try Data(contentsOf: URL(fileURLWithPath: stateFile))
+            try publish(data, to: stateBackupFile, permissions: 0o640)
         } catch {
             logger.warning("Failed to backup state: \(error.localizedDescription)")
         }
@@ -170,14 +169,14 @@ public final class IPCManager: @unchecked Sendable {
     /// Falls back to backup file if main state file is corrupted
     public func loadState() throws -> WillpowerState? {
         // Try loading main state file
-        if let state = try? loadStateFromFile(Self.stateFile) {
+        if let state = try? loadStateFromFile(stateFile) {
             return state
         }
 
         // Main file failed, try backup
-        if fileManager.fileExists(atPath: Self.stateBackupFile) {
+        if fileManager.fileExists(atPath: stateBackupFile) {
             logger.warning("Main state file corrupted or missing, attempting recovery from backup")
-            if let backupState = try? loadStateFromFile(Self.stateBackupFile) {
+            if let backupState = try? loadStateFromFile(stateBackupFile) {
                 logger.info("Successfully recovered state from backup")
                 // Restore backup to main file
                 if role == .daemon { try? restoreFromBackup() }
@@ -201,10 +200,10 @@ public final class IPCManager: @unchecked Sendable {
 
     /// Restore state.json from backup file
     private func restoreFromBackup() throws {
-        guard fileManager.fileExists(atPath: Self.stateBackupFile) else { return }
+        guard fileManager.fileExists(atPath: stateBackupFile) else { return }
 
-        let data = try Data(contentsOf: URL(fileURLWithPath: Self.stateBackupFile))
-        try publish(data, to: Self.stateFile, permissions: 0o640)
+        let data = try Data(contentsOf: URL(fileURLWithPath: stateBackupFile))
+        try publish(data, to: stateFile, permissions: 0o640)
         logger.info("Restored state.json from backup")
     }
 
@@ -258,13 +257,13 @@ public final class IPCManager: @unchecked Sendable {
         // Save to file
         let data = try encoder.encode(commands)
         ensureIPCDirectory()
-        try publish(data, to: Self.commandsFile, permissions: 0o660)
+        try publish(data, to: commandsFile, permissions: 0o660)
     }
 
     /// Load pending commands (called by daemon)
     public func loadPendingCommands() throws -> [CommandWrapper] {
-        let url = URL(fileURLWithPath: Self.commandsFile)
-        if fileManager.fileExists(atPath: Self.commandsFile),
+        let url = URL(fileURLWithPath: commandsFile)
+        if fileManager.fileExists(atPath: commandsFile),
            let data = try? Data(contentsOf: url) {
             return try decoder.decode([CommandWrapper].self, from: data)
         }
@@ -277,10 +276,10 @@ public final class IPCManager: @unchecked Sendable {
         commands.removeAll { $0.id == commandId }
 
         if commands.isEmpty {
-            try? fileManager.removeItem(atPath: Self.commandsFile)
+            try? fileManager.removeItem(atPath: commandsFile)
         } else {
             let data = try encoder.encode(commands)
-            try publish(data, to: Self.commandsFile, permissions: 0o660)
+            try publish(data, to: commandsFile, permissions: 0o660)
         }
     }
 
@@ -293,7 +292,7 @@ public final class IPCManager: @unchecked Sendable {
         ensureIPCDirectory()
         let timestampString = String(timestamp)
         do {
-            try publish(Data(timestampString.utf8), to: Self.heartbeatFile, permissions: 0o640)
+            try publish(Data(timestampString.utf8), to: heartbeatFile, permissions: 0o640)
         } catch {
             logger.error("Cannot write heartbeat: \(error.localizedDescription)")
         }
@@ -301,8 +300,8 @@ public final class IPCManager: @unchecked Sendable {
 
     /// Check if daemon is alive (heartbeat within threshold)
     public func isDaemonAlive(threshold: TimeInterval = 15.0) -> Bool {
-        if fileManager.fileExists(atPath: Self.heartbeatFile),
-           let contents = try? String(contentsOfFile: Self.heartbeatFile, encoding: .utf8),
+        if fileManager.fileExists(atPath: heartbeatFile),
+           let contents = try? String(contentsOfFile: heartbeatFile, encoding: .utf8),
            let timestamp = TimeInterval(contents) {
             return Date().timeIntervalSince1970 - timestamp < threshold
         }
@@ -311,8 +310,8 @@ public final class IPCManager: @unchecked Sendable {
 
     /// Get last daemon heartbeat time
     public func lastDaemonHeartbeat() -> Date? {
-        if fileManager.fileExists(atPath: Self.heartbeatFile),
-           let contents = try? String(contentsOfFile: Self.heartbeatFile, encoding: .utf8),
+        if fileManager.fileExists(atPath: heartbeatFile),
+           let contents = try? String(contentsOfFile: heartbeatFile, encoding: .utf8),
            let timestamp = TimeInterval(contents) {
             return Date(timeIntervalSince1970: timestamp)
         }

@@ -113,11 +113,13 @@ final class WillpowerViewModel {
     /// Tracks blocklist IDs with pending optimistic blocks (not yet confirmed by daemon)
     /// Used to prevent syncState() from overwriting optimistic updates before daemon processes them
     private var pendingOptimisticBlockIds: Set<UUID> = []
+    private let defaults: UserDefaults
 
     // MARK: - Initialization
 
-    init(ipcManager: IPCManager = IPCManager(role: .app)) {
+    init(ipcManager: IPCManager = IPCManager(role: .app), defaults: UserDefaults = .standard) {
         self.ipcManager = ipcManager
+        self.defaults = defaults
         self.browserMonitor = BrowserMonitor()
 
         // Load initial state from local storage
@@ -149,15 +151,14 @@ final class WillpowerViewModel {
     // MARK: - Local Storage (Fallback)
 
     private func loadLocalState() {
-        if let data = UserDefaults.standard.data(forKey: localBlocklistsKey),
+        if let data = defaults.data(forKey: localBlocklistsKey),
            let saved = try? JSONDecoder().decode([BlocklistConfig].self, from: data) {
             blocklists = saved
         }
-        if let data = UserDefaults.standard.data(forKey: localTriggersKey),
+        if let data = defaults.data(forKey: localTriggersKey),
            let saved = try? JSONDecoder().decode([IndependentTrigger].self, from: data) {
             independentTriggers = saved
         }
-        let defaults = UserDefaults.standard
         if defaults.object(forKey: localDailyResetHourKey) != nil {
             dailyResetHour = defaults.integer(forKey: localDailyResetHourKey)
             dailyResetMinute = defaults.integer(forKey: localDailyResetMinuteKey)
@@ -166,13 +167,13 @@ final class WillpowerViewModel {
 
     private func saveLocalState() {
         if let data = try? JSONEncoder().encode(blocklists) {
-            UserDefaults.standard.set(data, forKey: localBlocklistsKey)
+            defaults.set(data, forKey: localBlocklistsKey)
         }
         if let data = try? JSONEncoder().encode(independentTriggers) {
-            UserDefaults.standard.set(data, forKey: localTriggersKey)
+            defaults.set(data, forKey: localTriggersKey)
         }
-        UserDefaults.standard.set(dailyResetHour, forKey: localDailyResetHourKey)
-        UserDefaults.standard.set(dailyResetMinute, forKey: localDailyResetMinuteKey)
+        defaults.set(dailyResetHour, forKey: localDailyResetHourKey)
+        defaults.set(dailyResetMinute, forKey: localDailyResetMinuteKey)
     }
 
     // MARK: - State Synchronization
