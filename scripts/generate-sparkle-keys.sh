@@ -18,7 +18,7 @@
 #   - Build the project once so Sparkle tools are available
 #
 
-set -e
+set -euo pipefail
 
 # Load shared configuration
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,37 +30,10 @@ echo -e "${BLUE}  Sparkle EdDSA Key Generator${NC}"
 echo -e "${BLUE}════════════════════════════════════════════════════════════${NC}"
 echo ""
 
-# Find Sparkle's generate_keys tool
-SPARKLE_GENERATE_KEYS=""
-
-# Check common locations for Sparkle's generate_keys
-POSSIBLE_PATHS=(
-    "$HOME/Library/Developer/Xcode/DerivedData/*/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys"
-    "/usr/local/bin/generate_keys"
-    "$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/bin/generate_keys"
-)
-
-for pattern in "${POSSIBLE_PATHS[@]}"; do
-    found=$(find $pattern 2>/dev/null | head -1)
-    if [ -n "$found" ] && [ -x "$found" ]; then
-        SPARKLE_GENERATE_KEYS="$found"
-        break
-    fi
-done
-
-if [ -z "$SPARKLE_GENERATE_KEYS" ]; then
-    log_error "Sparkle's generate_keys tool not found"
-    echo ""
-    echo "This tool is included with Sparkle. To use it:"
-    echo ""
-    echo "  1. Add Sparkle to your Xcode project:"
-    echo "     File → Add Package Dependencies → https://github.com/sparkle-project/Sparkle"
-    echo ""
-    echo "  2. Build the project once (Cmd+B)"
-    echo "     This downloads Sparkle and its tools"
-    echo ""
-    echo "  3. Run this script again"
-    echo ""
+# Use the tools from the DerivedData path used by release.sh.
+SPARKLE_GENERATE_KEYS="$SPARKLE_BIN/generate_keys"
+if [ ! -x "$SPARKLE_GENERATE_KEYS" ]; then
+    log_error "Sparkle's generate_keys not found at $SPARKLE_GENERATE_KEYS; build this project first."
     exit 1
 fi
 
@@ -73,7 +46,7 @@ KEY_OUTPUT=$("$SPARKLE_GENERATE_KEYS" 2>&1)
 
 # Extract public key from output
 # Look for the base64 key in <string>...</string> tags
-PUBLIC_KEY=$(echo "$KEY_OUTPUT" | grep -o '<string>[^<]*</string>' | sed 's/<string>//;s/<\/string>//' | tr -d '[:space:]')
+PUBLIC_KEY=$(echo "$KEY_OUTPUT" | grep -o '<string>[^<]*</string>' | sed 's/<string>//;s/<\/string>//' | tr -d '[:space:]') || PUBLIC_KEY=""
 
 if [ -z "$PUBLIC_KEY" ]; then
     log_error "Could not extract public key from generate_keys output"
