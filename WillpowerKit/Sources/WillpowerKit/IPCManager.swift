@@ -19,6 +19,11 @@ public enum IPCRole: String, Sendable {
     case daemon
 }
 
+/// Identifies a published command without exposing its file path.
+public struct CommandHandle: Sendable {
+    fileprivate let filename: String
+}
+
 /// Manages IPC between Willpower app and daemon
 /// Uses file-based IPC at /Library/Application Support/Willpower/ipc/
 /// with role-based permissions (admin group only)
@@ -30,8 +35,8 @@ public enum IPCRole: String, Sendable {
 /// Thread Safety: Marked `@unchecked Sendable` because thread safety is guaranteed by:
 /// - Immutable properties after initialization (encoder, decoder, role)
 /// - FileManager operations are thread-safe
-/// - File-level locking for state modifications (see `queueCommand`)
-/// - No shared mutable state between method calls
+/// - Commands are published independently with atomic renames
+/// - The command filename clock is protected by a lock
 public final class IPCManager: @unchecked Sendable {
 
     // MARK: - Constants
@@ -54,7 +59,7 @@ public final class IPCManager: @unchecked Sendable {
     public let baseDirectory: String
     private var stateFile: String { baseDirectory + "/state.json" }
     private var stateBackupFile: String { baseDirectory + "/state.json.backup" }
-    private var commandsFile: String { baseDirectory + "/commands.json" }
+    private var commandsDirectory: String { baseDirectory + "/commands" }
     private var heartbeatFile: String { baseDirectory + "/heartbeat" }
 
     // MARK: - Properties
@@ -63,6 +68,8 @@ public final class IPCManager: @unchecked Sendable {
     private let decoder: JSONDecoder
     private let fileManager = FileManager.default
     private let role: IPCRole
+    private let commandClockLock = NSLock()
+    private var lastCommandMilliseconds: Int64 = 0
 
     /// Whether IPC is available (directory exists or can be created)
     public var isAvailable: Bool {
@@ -86,6 +93,39 @@ public final class IPCManager: @unchecked Sendable {
 
         // Ensure IPC directory exists
         ensureIPCDirectory()
+        do {
+            try ensureCommandsDirectory()
+            if role == .daemon {
+                let legacyPath = baseDirectory + "/commands.json"
+                if fileManager.fileExists(atPath: legacyPath) {
+                    let data = try Data(contentsOf: URL(fileURLWithPath: legacyPath))
+                    let wrappers: [CommandWrapper]
+                    do {
+                        wrappers = try decoder.decode([CommandWrapper].self, from: data)
+                    } catch is DecodingError {
+                        logger.error("Removing undecodable legacy command queue")
+                        wrappers = []
+                    }
+                    var lastMilliseconds: Int64 = 0
+                    let ordered = wrappers.enumerated()
+                        .sorted { ($0.element.timestamp, $0.offset) < ($1.element.timestamp, $1.offset) }
+                        .map(\.element)
+                    for wrapper in ordered {
+                        let milliseconds = max(Int64(wrapper.timestamp.timeIntervalSince1970 * 1_000),
+                                               lastMilliseconds + 1)
+                        lastMilliseconds = milliseconds
+                        let filename = "\(milliseconds)-\(wrapper.id.uuidString).json"
+                        try publish(encoder.encode(wrapper), to: commandsDirectory + "/" + filename,
+                                    permissions: 0o660)
+                    }
+                    if unlink(legacyPath) != 0 && errno != ENOENT {
+                        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    }
+                }
+            }
+        } catch {
+            logger.error("Cannot initialize command queue: \(error.localizedDescription)")
+        }
     }
 
     /// Ensure the IPC directory exists with appropriate permissions
@@ -109,7 +149,7 @@ public final class IPCManager: @unchecked Sendable {
         if !fileManager.fileExists(atPath: path) {
             try? fileManager.createDirectory(atPath: path, withIntermediateDirectories: true)
             // 0o770: owner (root) rwx, group (admin) rwx, others ---
-            // Group needs write for app to create/modify commands.json
+            // Group needs write for app to publish commands
             try? fileManager.setAttributes([.posixPermissions: 0o770], ofItemAtPath: path)
             // Set group to admin if we're running as daemon (root)
             if role == .daemon {
@@ -119,9 +159,19 @@ public final class IPCManager: @unchecked Sendable {
         }
     }
 
+    private func ensureCommandsDirectory() throws {
+        try fileManager.createDirectory(atPath: commandsDirectory, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o770])
+        if role == .daemon {
+            try fileManager.setAttributes([.posixPermissions: 0o770,
+                                           .groupOwnerAccountID: Self.adminGroupID],
+                                          ofItemAtPath: commandsDirectory)
+        }
+    }
+
     /// Publish only after permissions are ready, so readers never see a root-only file.
     private func publish(_ data: Data, to path: String, permissions: Int) throws {
-        let temporaryPath = baseDirectory + "/." + UUID().uuidString
+        let temporaryPath = (path as NSString).deletingLastPathComponent + "/." + UUID().uuidString
         defer { try? fileManager.removeItem(atPath: temporaryPath) }
         try data.write(to: URL(fileURLWithPath: temporaryPath), options: .withoutOverwriting)
         var attributes: [FileAttributeKey: Any] = [.posixPermissions: permissions]
@@ -220,66 +270,47 @@ public final class IPCManager: @unchecked Sendable {
 
     // MARK: - Commands (App -> Daemon)
 
-    /// Queue a command for the daemon to process
+    /// Queue a command for the daemon to process.
     public func queueCommand(_ command: DaemonCommand) throws {
-        // Load existing commands
-        var commands = (try? loadPendingCommands()) ?? []
-
-        // DEDUPLICATION: For updateBlocklists, remove any existing updateBlocklists commands
-        // since we only care about the latest blocklist state
-        if case .updateBlocklists = command {
-            let beforeCount = commands.count
-            commands.removeAll { wrapper in
-                if case .updateBlocklists = wrapper.command { return true }
-                return false
-            }
-            if beforeCount != commands.count {
-                logger.debug("Deduplicated \(beforeCount - commands.count) stale updateBlocklists command(s)")
-            }
-        }
-
-        // DEDUPLICATION: For updateIndependentTriggers, remove any existing commands
-        if case .updateIndependentTriggers = command {
-            let beforeCount = commands.count
-            commands.removeAll { wrapper in
-                if case .updateIndependentTriggers = wrapper.command { return true }
-                return false
-            }
-            if beforeCount != commands.count {
-                logger.debug("Deduplicated \(beforeCount - commands.count) stale updateIndependentTriggers command(s)")
-            }
-        }
-
-        // Add new command with wrapper
         let wrapper = CommandWrapper(command: command)
-        commands.append(wrapper)
-
-        // Save to file
-        let data = try encoder.encode(commands)
-        ensureIPCDirectory()
-        try publish(data, to: commandsFile, permissions: 0o660)
-    }
-
-    /// Load pending commands (called by daemon)
-    public func loadPendingCommands() throws -> [CommandWrapper] {
-        let url = URL(fileURLWithPath: commandsFile)
-        if fileManager.fileExists(atPath: commandsFile),
-           let data = try? Data(contentsOf: url) {
-            return try decoder.decode([CommandWrapper].self, from: data)
+        let data = try encoder.encode(wrapper)
+        try ensureCommandsDirectory()
+        // Keep sequential calls ordered even within one millisecond or after a clock adjustment.
+        let milliseconds = commandClockLock.withLock {
+            lastCommandMilliseconds = max(Int64(Date().timeIntervalSince1970 * 1_000),
+                                          lastCommandMilliseconds + 1)
+            return lastCommandMilliseconds
         }
-        return []
+        let filename = "\(milliseconds)-\(wrapper.id.uuidString).json"
+        try publish(data, to: commandsDirectory + "/" + filename, permissions: 0o660)
     }
 
-    /// Mark a specific command as processed by removing it
-    public func markCommandProcessed(_ commandId: UUID) throws {
-        var commands = try loadPendingCommands()
-        commands.removeAll { $0.id == commandId }
+    /// Load each published command independently. The daemon is the sole consumer.
+    public func loadPendingCommands() throws -> [(wrapper: CommandWrapper, handle: CommandHandle)] {
+        let filenames = try fileManager.contentsOfDirectory(atPath: commandsDirectory)
+            .filter { !$0.hasPrefix(".") }.sorted()
+        var pending: [(wrapper: CommandWrapper, handle: CommandHandle)] = []
+        for filename in filenames {
+            let handle = CommandHandle(filename: filename)
+            do {
+                let data = try Data(contentsOf: URL(fileURLWithPath: commandsDirectory + "/" + filename))
+                let wrapper = try decoder.decode(CommandWrapper.self, from: data)
+                pending.append((wrapper, handle))
+            } catch is DecodingError {
+                logger.error("Removing undecodable command: \(filename)")
+                try markCommandProcessed(handle)
+            } catch {
+                logger.error("Cannot read command \(filename): \(error.localizedDescription)")
+            }
+        }
+        return pending
+    }
 
-        if commands.isEmpty {
-            try? fileManager.removeItem(atPath: commandsFile)
-        } else {
-            let data = try encoder.encode(commands)
-            try publish(data, to: commandsFile, permissions: 0o660)
+    /// Remove only this command. Repeated acknowledgements are harmless.
+    public func markCommandProcessed(_ handle: CommandHandle) throws {
+        let path = commandsDirectory + "/" + handle.filename
+        if unlink(path) != 0 && errno != ENOENT {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 

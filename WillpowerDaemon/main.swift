@@ -142,12 +142,12 @@ func processCommands(
 
     log.info("Processing \(commands.count) command(s)")
 
-    for wrapper in commands {
+    for (wrapper, handle) in commands {
         // Skip stale commands older than 30 seconds to prevent replay of old commands
         let commandAge = Date().timeIntervalSince(wrapper.timestamp)
         if commandAge > 30 {
             log.debug("SKIPPED: Stale command (age: \(Int(commandAge))s) - \(wrapper.command)")
-            try ipcManager.markCommandProcessed(wrapper.id)
+            try ipcManager.markCommandProcessed(handle)
             continue
         }
 
@@ -155,7 +155,7 @@ func processCommands(
 
         configChanged = DaemonCore.apply(wrapper.command, to: &mutableState, now: Date()) || configChanged
 
-        try ipcManager.markCommandProcessed(wrapper.id)
+        try ipcManager.markCommandProcessed(handle)
     }
 
     return (mutableState, configChanged)
