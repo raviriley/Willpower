@@ -101,6 +101,22 @@ struct IPCCommandQueueTests {
         }
     }
 
+    @Test func sameSecondLegacyCommandsKeepTheirQueueOrder() async throws {
+        try await withQueue { path, _, _ in
+            let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")
+            let second = Date(timeIntervalSince1970: 1_700_000_000)
+            let wrappers = (0..<5).map { _ in
+                CommandWrapper(command: .deactivateBlocklist(blocklistId: UUID()), timestamp: second)
+            }
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(wrappers).write(to: legacy)
+
+            let daemon = IPCManager(role: .daemon, baseDirectory: path)
+            #expect(try daemon.loadPendingCommands().map { $0.wrapper.id } == wrappers.map(\.id))
+        }
+    }
+
     @Test func daemonStartupRemovesUndecodableLegacyQueue() async throws {
         try await withQueue { path, app, _ in
             let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")

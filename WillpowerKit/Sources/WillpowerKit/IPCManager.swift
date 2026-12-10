@@ -106,8 +106,14 @@ public final class IPCManager: @unchecked Sendable {
                         logger.error("Removing undecodable legacy command queue")
                         wrappers = []
                     }
-                    for wrapper in wrappers {
-                        let milliseconds = Int64(wrapper.timestamp.timeIntervalSince1970 * 1_000)
+                    var lastMilliseconds: Int64 = 0
+                    let ordered = wrappers.enumerated()
+                        .sorted { ($0.element.timestamp, $0.offset) < ($1.element.timestamp, $1.offset) }
+                        .map(\.element)
+                    for wrapper in ordered {
+                        let milliseconds = max(Int64(wrapper.timestamp.timeIntervalSince1970 * 1_000),
+                                               lastMilliseconds + 1)
+                        lastMilliseconds = milliseconds
                         let filename = "\(milliseconds)-\(wrapper.id.uuidString).json"
                         try publish(encoder.encode(wrapper), to: commandsDirectory + "/" + filename,
                                     permissions: 0o660)
