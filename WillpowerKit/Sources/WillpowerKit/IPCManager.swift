@@ -71,7 +71,7 @@ public final class IPCManager: @unchecked Sendable {
                                                lastMilliseconds + 1)
                         lastMilliseconds = milliseconds
                         let filename = "\(milliseconds)-\(wrapper.id.uuidString).json"
-                        try publish(encoder.encode(wrapper), to: commandsDirectory + "/" + filename,
+                        try writeAtomically(encoder.encode(wrapper), to: commandsDirectory + "/" + filename,
                                     permissions: 0o660)
                     }
                     if unlink(legacyPath) != 0 && errno != ENOENT {
@@ -116,7 +116,7 @@ public final class IPCManager: @unchecked Sendable {
         }
     }
 
-    private func publish(_ data: Data, to path: String, permissions: Int) throws {
+    private func writeAtomically(_ data: Data, to path: String, permissions: Int) throws {
         let temporaryPath = (path as NSString).deletingLastPathComponent + "/." + UUID().uuidString
         defer { try? fileManager.removeItem(atPath: temporaryPath) }
         try data.write(to: URL(fileURLWithPath: temporaryPath), options: .withoutOverwriting)
@@ -137,7 +137,7 @@ public final class IPCManager: @unchecked Sendable {
             backupCurrentState()
         }
 
-        try publish(data, to: stateFile, permissions: 0o640)
+        try writeAtomically(data, to: stateFile, permissions: 0o640)
     }
 
     private func backupCurrentState() {
@@ -145,7 +145,7 @@ public final class IPCManager: @unchecked Sendable {
 
         do {
             let data = try Data(contentsOf: URL(fileURLWithPath: stateFile))
-            try publish(data, to: stateBackupFile, permissions: 0o640)
+            try writeAtomically(data, to: stateBackupFile, permissions: 0o640)
         } catch {
             logger.warning("Failed to backup state: \(error.localizedDescription)")
         }
@@ -183,7 +183,7 @@ public final class IPCManager: @unchecked Sendable {
         guard fileManager.fileExists(atPath: stateBackupFile) else { return }
 
         let data = try Data(contentsOf: URL(fileURLWithPath: stateBackupFile))
-        try publish(data, to: stateFile, permissions: 0o640)
+        try writeAtomically(data, to: stateFile, permissions: 0o640)
         logger.info("Restored state.json from backup")
     }
 
@@ -207,7 +207,7 @@ public final class IPCManager: @unchecked Sendable {
             return lastCommandMilliseconds
         }
         let filename = "\(milliseconds)-\(wrapper.id.uuidString).json"
-        try publish(data, to: commandsDirectory + "/" + filename, permissions: 0o660)
+        try writeAtomically(data, to: commandsDirectory + "/" + filename, permissions: 0o660)
     }
 
     /// Load each published command independently. The daemon is the sole consumer.
@@ -245,7 +245,7 @@ public final class IPCManager: @unchecked Sendable {
         ensureIPCDirectory()
         let timestampString = String(timestamp)
         do {
-            try publish(Data(timestampString.utf8), to: heartbeatFile, permissions: 0o640)
+            try writeAtomically(Data(timestampString.utf8), to: heartbeatFile, permissions: 0o640)
         } catch {
             logger.error("Cannot write heartbeat: \(error.localizedDescription)")
         }

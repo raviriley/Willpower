@@ -3,6 +3,7 @@ import WillpowerKit
 
 private let daemonVersion = "1.0.11"
 private let runLoopInterval: TimeInterval = 5.0
+private let staleCommandAge: TimeInterval = 30
 
 private let log = DaemonLogger()
 
@@ -119,7 +120,7 @@ func processCommands(
 
     for (wrapper, handle) in commands {
         let commandAge = Date().timeIntervalSince(wrapper.timestamp)
-        if commandAge > 30 {
+        if commandAge > staleCommandAge {
             log.debug("SKIPPED: Stale command (age: \(Int(commandAge))s) - \(wrapper.command)")
             try ipcManager.markCommandProcessed(handle)
             continue
