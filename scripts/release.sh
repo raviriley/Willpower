@@ -14,11 +14,11 @@
 # Prerequisites:
 #   - Xcode Command Line Tools
 #   - Developer ID Application certificate installed
-#   - Notary credentials stored: xcrun notarytool store-credentials "willpower-notary"
+#   - Notary credentials stored under NOTARY_PROFILE in config.sh
 #   - brew install create-dmg
 #
 
-set -e
+set -euo pipefail
 
 # Load shared configuration
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,14 +29,14 @@ SCHEME="Willpower"
 CONFIGURATION="Release"
 
 # Validate arguments
-VERSION="$1"
+VERSION="${1:-}"
 if [ -z "$VERSION" ]; then
     echo "Usage: $0 <version>"
     echo ""
     echo "Complete release workflow for Willpower."
     echo ""
     echo "Arguments:"
-    echo "  version    Version string (e.g., 1.0.0, 1.2.3-beta)"
+    echo "  version    Version string (e.g., 1.0.0, 1.2.3)"
     echo ""
     echo "Example:"
     echo "  $0 1.0.0"
@@ -45,8 +45,13 @@ if [ -z "$VERSION" ]; then
     echo "  - Xcode Command Line Tools installed"
     echo "  - Developer ID Application certificate in Keychain"
     echo "  - Notary credentials stored:"
-    echo "      xcrun notarytool store-credentials \"willpower-notary\""
+    echo "      xcrun notarytool store-credentials \"$NOTARY_PROFILE\""
     echo "  - create-dmg installed: brew install create-dmg"
+    exit 1
+fi
+
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Use a version in X.Y.Z format with digits only." >&2
     exit 1
 fi
 
@@ -58,7 +63,8 @@ if ! xcodebuild -version &>/dev/null; then
     log_error "Xcode Command Line Tools not found"
     exit 1
 fi
-XCODE_VERSION=$(xcodebuild -version | head -1)
+XCODE_VERSION=$(xcodebuild -version)
+XCODE_VERSION=${XCODE_VERSION%%$'\n'*}
 log_info "Xcode: $XCODE_VERSION"
 
 # Check signing identity (from config.sh)
@@ -69,10 +75,11 @@ fi
 log_info "Signing identity: Found"
 
 # Check notary credentials
-if ! xcrun notarytool history --keychain-profile "willpower-notary" &>/dev/null; then
-    log_warn "Could not verify notary credentials (this is normal if no prior submissions)"
+if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" &>/dev/null; then
+    log_error "Notary profile $NOTARY_PROFILE is unavailable; configure it before releasing."
+    exit 1
 fi
-log_info "Notary profile: willpower-notary"
+log_info "Notary profile: $NOTARY_PROFILE"
 
 # Check create-dmg
 if ! command -v create-dmg &>/dev/null; then
@@ -92,9 +99,13 @@ log_header "Updating Version Numbers"
 
 PBXPROJ="$PROJECT_DIR/Willpower.xcodeproj/project.pbxproj"
 
-# Get current build number and increment
+# Only advance the build number when changing the marketing version.
 CURRENT_BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PBXPROJ" | sed 's/.*= \([0-9]*\);/\1/')
-NEW_BUILD=$((CURRENT_BUILD + 1))
+CURRENT_VERSION=$(grep -m1 'MARKETING_VERSION = ' "$PBXPROJ" | sed 's/.*= \([^;]*\);/\1/')
+NEW_BUILD="$CURRENT_BUILD"
+if [ "$CURRENT_VERSION" != "$VERSION" ]; then
+    NEW_BUILD=$((CURRENT_BUILD + 1))
+fi
 
 # Update MARKETING_VERSION (appears twice - Debug and Release configs)
 sed -i '' "s/MARKETING_VERSION = [^;]*;/MARKETING_VERSION = $VERSION;/g" "$PBXPROJ"
@@ -109,6 +120,14 @@ log_info "CURRENT_PROJECT_VERSION = $NEW_BUILD (was $CURRENT_BUILD)"
 DAEMON_MAIN="$PROJECT_DIR/WillpowerDaemon/main.swift"
 sed -i '' "s/private let daemonVersion = \"[^\"]*\"/private let daemonVersion = \"$VERSION\"/" "$DAEMON_MAIN"
 log_info "Daemon version = $VERSION"
+
+DMG_PATH="$RELEASE_OUTPUT_DIR/Willpower-${VERSION}.dmg"
+if [ -f "$DMG_PATH" ] &&
+    [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RELEASE_OUTPUT_DIR/Willpower.app/Contents/Info.plist" 2>/dev/null || true)" = "$VERSION" ] &&
+    xcrun stapler validate "$DMG_PATH" >/dev/null 2>&1; then
+    log_info "Validated existing DMG for $VERSION; skipping build and notarization."
+    exit 0
+fi
 
 log_header "Step 1/4: Building Release"
 
@@ -125,10 +144,16 @@ xcodebuild -project "$PROJECT_DIR/Willpower.xcodeproj" \
     CODE_SIGN_IDENTITY="-" \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGNING_ALLOWED=NO \
-    | grep -E "(Building|Compiling|Linking|Build succeeded|error:|warning:)" || true
+    2>&1 | tee "$BUILD_DIR/xcodebuild.log" || {
+        statuses=("${PIPESTATUS[@]}")
+        status=${statuses[0]}
+        if [ "$status" -eq 0 ]; then status=1; fi
+        log_error "xcodebuild failed (status $status); see $BUILD_DIR/xcodebuild.log"
+        exit "$status"
+    }
 
 # Find the built app
-APP_PATH=$(find "$BUILD_DIR/DerivedData" -name "Willpower.app" -type d | head -1)
+APP_PATH=$(find "$BUILD_DIR/DerivedData/Build/Products/Release" -maxdepth 1 -name "Willpower.app" -type d -print -quit)
 if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
     log_error "Build failed - Willpower.app not found"
     log_error "Check Xcode for build errors"
@@ -152,15 +177,14 @@ log_header "Step 3/4: Notarization"
 
 log_header "Step 4/4: Creating DMG"
 
-# Move to release directory for DMG creation
-cd "$RELEASE_OUTPUT_DIR"
-
 "$SCRIPTS_DIR/create-dmg.sh" "$RELEASE_APP_PATH" "$VERSION"
 
-# Move DMG to release directory
-if [ -f "$BUILD_DIR/Willpower-${VERSION}.dmg" ]; then
-    mv "$BUILD_DIR/Willpower-${VERSION}.dmg" "$RELEASE_OUTPUT_DIR/"
+# Move the validated DMG to the release directory.
+if [ ! -f "$BUILD_DIR/Willpower-${VERSION}.dmg" ]; then
+    log_error "Validated DMG not found in $BUILD_DIR."
+    exit 1
 fi
+mv "$BUILD_DIR/Willpower-${VERSION}.dmg" "$RELEASE_OUTPUT_DIR/"
 
 DMG_PATH="$RELEASE_OUTPUT_DIR/Willpower-${VERSION}.dmg"
 
@@ -178,10 +202,3 @@ if [ -f "$DMG_PATH" ]; then
     DMG_SIZE=$(du -h "$DMG_PATH" | cut -f1)
     log_info "  - Willpower-${VERSION}.dmg ($DMG_SIZE)"
 fi
-
-log_info ""
-log_info "Next steps:"
-log_info "  1. Test the DMG on a clean Mac (without Xcode)"
-log_info "  2. Upload to your distribution server"
-log_info "  3. Update appcast.xml (if using Sparkle)"
-log_info "  4. Create GitHub release (if applicable)"
