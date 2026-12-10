@@ -1,2 +1,4 @@
 build/
 releases/
+xcuserdata/
+.DS_Store
