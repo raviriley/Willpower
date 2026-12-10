@@ -47,7 +47,8 @@ struct OnboardingView: View {
                 case .daemonSetup:
                     DaemonSetupStepView(
                         daemonManager: daemonManager,
-                        onContinue: { currentStep = .createBlocklist }
+                        onContinue: { currentStep = .createBlocklist },
+                        onSetUpLater: onComplete
                     )
                 case .createBlocklist:
                     CreateBlocklistStepView(
@@ -190,9 +191,10 @@ struct FeatureRow: View {
 struct DaemonSetupStepView: View {
     @Bindable var daemonManager: DaemonManager
     let onContinue: () -> Void
+    let onSetUpLater: () -> Void
 
     var body: some View {
-        DaemonSetupPanel(daemonManager: daemonManager, presentation: .onboarding, onFinish: onContinue)
+        DaemonSetupPanel(daemonManager: daemonManager, presentation: .onboarding, onFinish: onContinue, onSetUpLater: onSetUpLater)
     }
 }
 
