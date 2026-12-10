@@ -75,14 +75,41 @@ struct IPCCommandQueueTests {
         }
     }
 
-    @Test func daemonStartupRemovesLegacyQueue() async throws {
+    @Test func daemonStartupMigratesLegacyQueue() async throws {
         try await withQueue { path, _, _ in
             let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")
-            try Data("[]".utf8).write(to: legacy)
+            let ids = [UUID(), UUID()]
+            let oldest = CommandWrapper(command: .deactivateBlocklist(blocklistId: ids[0]),
+                                        timestamp: Date(timeIntervalSince1970: 1_700_000_000))
+            let newest = CommandWrapper(command: .deactivateBlocklist(blocklistId: ids[1]),
+                                        timestamp: Date(timeIntervalSince1970: 1_700_000_010))
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode([newest, oldest]).write(to: legacy)
             _ = IPCManager(role: .app, baseDirectory: path)
             #expect(FileManager.default.fileExists(atPath: legacy.path))
-            _ = IPCManager(role: .daemon, baseDirectory: path)
+
+            let daemon = IPCManager(role: .daemon, baseDirectory: path)
+            let pending = try daemon.loadPendingCommands()
+            #expect(try pending.map { try commandID($0.wrapper) } == ids)
+            #expect(pending.map { $0.wrapper.id } == [oldest.id, newest.id])
+            #expect(pending.map { $0.wrapper.timestamp } == [oldest.timestamp, newest.timestamp])
             #expect(!FileManager.default.fileExists(atPath: legacy.path))
+
+            let restarted = IPCManager(role: .daemon, baseDirectory: path)
+            #expect(try restarted.loadPendingCommands().map { $0.wrapper.id } == [oldest.id, newest.id])
+        }
+    }
+
+    @Test func daemonStartupRemovesUndecodableLegacyQueue() async throws {
+        try await withQueue { path, app, _ in
+            let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")
+            try Data("not JSON".utf8).write(to: legacy)
+            let daemon = IPCManager(role: .daemon, baseDirectory: path)
+            #expect(!FileManager.default.fileExists(atPath: legacy.path))
+            let id = UUID()
+            try app.queueCommand(.deactivateBlocklist(blocklistId: id))
+            #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == [id])
         }
     }
 
