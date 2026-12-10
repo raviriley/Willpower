@@ -297,6 +297,8 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     public var id: UUID
     /// Reference to the BlocklistConfig that created this block
     public var blocklistId: UUID
+    /// Independent trigger that started this block; nil for older state or other activation paths.
+    public var triggerId: UUID?
     /// Domains being blocked or allowed (snapshot at activation time)
     public var domains: [String]
     /// Whether this is a block (.block) or allow list (.allow) enforcement
@@ -328,10 +330,12 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         startedAt: Date = Date(),
         expiresAt: Date?,
         reason: BlockReason,
-        isLocked: Bool = true
+        isLocked: Bool = true,
+        triggerId: UUID? = nil
     ) {
         self.id = id
         self.blocklistId = blocklistId
+        self.triggerId = triggerId
         self.domains = domains
         self.mode = mode
         self.allowsAdditions = allowsAdditions
@@ -341,9 +345,9 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         self.isLocked = isLocked
     }
 
-    public init(list: BlocklistConfig, reason: BlockReason, startedAt: Date, expiresAt: Date?, isLocked: Bool) {
+    public init(list: BlocklistConfig, reason: BlockReason, startedAt: Date, expiresAt: Date?, isLocked: Bool, triggerId: UUID? = nil) {
         self.init(blocklistId: list.id, domains: list.domains, mode: list.mode,
-                  allowsAdditions: list.allowsAdditionsDuringBlock, startedAt: startedAt, expiresAt: expiresAt, reason: reason, isLocked: isLocked)
+                  allowsAdditions: list.allowsAdditionsDuringBlock, startedAt: startedAt, expiresAt: expiresAt, reason: reason, isLocked: isLocked, triggerId: triggerId)
     }
 
     // Custom Decodable for backward compatibility with existing JSON without mode
@@ -351,6 +355,7 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         blocklistId = try container.decode(UUID.self, forKey: .blocklistId)
+        triggerId = try container.decodeIfPresent(UUID.self, forKey: .triggerId)
         domains = try container.decode([String].self, forKey: .domains)
         mode = try container.decodeIfPresent(BlocklistMode.self, forKey: .mode) ?? .block
         allowsAdditions = try container.decodeIfPresent(Bool.self, forKey: .allowsAdditions) ?? true

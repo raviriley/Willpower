@@ -146,6 +146,28 @@ struct DaemonCoreTests {
         #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(6, 7), calendar: calendar).activeBlocks.isEmpty)
     }
 
+    @Test func visitBlocksRecordTheirOriginatingTrigger() throws {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "Allowed", domains: ["safe.com"], mode: .allow)
+        let domain = URLPattern(pattern: "video.com", associatedDomain: "video.com")
+        let activation = URLPattern(pattern: "news.com", associatedDomain: "news.com", blockAction: .activateBlocklist(blocklistId: list.id))
+        let trigger = IndependentTrigger(name: "Visits", urlPatterns: [domain, activation], maxVisits: 1, blockDurationSeconds: 300)
+        var state = WillpowerState(blocklists: [list], independentTriggers: [trigger])
+        _ = DaemonCore.apply(.reportVisit(patternId: domain.id, url: domain.pattern), to: &state, now: now)
+        state = DaemonCore.evaluateIndependentTriggers(state: state, now: now)
+        #expect(state.activeBlocks.count == 2)
+        for block in state.activeBlocks {
+            let data = try JSONEncoder().encode(block)
+            let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(json["triggerId"] as? String == trigger.id.uuidString)
+            #expect(try JSONDecoder().decode(ActiveBlock.self, from: data) == block)
+            var legacy = json
+            legacy.removeValue(forKey: "triggerId")
+            let legacyBlock = try JSONDecoder().decode(ActiveBlock.self, from: JSONSerialization.data(withJSONObject: legacy))
+            #expect(legacyBlock.triggerId == nil)
+        }
+    }
+
     @Test func visitThresholdKeepsActivatedAllowlistMode() throws {
         let now = date(5, 12)
         let list = BlocklistConfig(name: "Allowed", domains: ["safe.com"], mode: .allow)

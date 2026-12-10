@@ -716,7 +716,8 @@ final class WillpowerViewModel {
             }
         })
         return activeBlocks.filter {
-            !$0.isExpired && $0.reason == .visitCountTrigger && ids.contains($0.blocklistId)
+            !$0.isExpired && $0.reason == .visitCountTrigger &&
+                ($0.triggerId.map { $0 == trigger.id } ?? ids.contains($0.blocklistId))
         }
     }
 

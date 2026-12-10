@@ -352,7 +352,8 @@ public enum DaemonCore {
                         startedAt: now,
                         expiresAt: expiresAt,
                         reason: .visitCountTrigger,
-                        isLocked: true
+                        isLocked: true,
+                        triggerId: trigger.id
                     )
 
                     mutableState.activeBlocks.append(block)
@@ -374,7 +375,8 @@ public enum DaemonCore {
                                 reason: .visitCountTrigger,
                                 startedAt: now,
                                 expiresAt: expiresAt,
-                                isLocked: true
+                                isLocked: true,
+                                triggerId: trigger.id
                             )
 
                             mutableState.activeBlocks.append(block)
