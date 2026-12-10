@@ -253,16 +253,16 @@ struct ScheduleDetailView: View {
     }
 
     private func saveIfValid() {
-        guard let schedule else { return }
-        daysError = selectedWeekdays.isEmpty ? "Select at least one day. The previous schedule was kept." : nil
-        guard !selectedWeekdays.isEmpty else { return }
+        guard let schedule,
+              let savedWindow = schedule.trigger.scheduleBased?.windows.first else { return }
+        daysError = selectedWeekdays.isEmpty ? "Select at least one day. The previous days were kept." : nil
 
         let window = ScheduleBasedTrigger.ScheduleWindow(
             startHour: startHour,
             startMinute: startMinute,
             endHour: endHour,
             endMinute: endMinute,
-            weekdays: selectedWeekdays
+            weekdays: selectedWeekdays.isEmpty ? savedWindow.weekdays : selectedWeekdays
         )
         let newSchedule = ScheduleBasedTrigger(windows: [window])
 
