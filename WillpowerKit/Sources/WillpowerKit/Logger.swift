@@ -80,7 +80,7 @@ public enum WillpowerLogger {
 
 /// Special logger for daemon that flushes stdout (needed for launchd logging)
 /// This wraps os_log but also outputs to stdout for launchd capture
-public struct DaemonLogger {
+public struct DaemonLogger: Sendable {
     private let osLogger: Logger
     private let prefix: String
 

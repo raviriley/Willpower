@@ -28,21 +28,17 @@ log.info("IPC directory: \(IPCManager.ipcDirectory)")
 // Initialize components
 let hostsManager = HostsManager()
 let packetFilterManager = PacketFilterManager()
-let firewallWorker = FirewallWorker(apply: { targets in
+let firewallWorker = FirewallWorker(apply: { [packetFilterManager] targets in
     try packetFilterManager.applyRules(
         blockedDomains: Array(targets.blockedDomains),
         allowedDomains: Array(targets.allowedDomains),
         isAllowListActive: targets.isAllowListActive
     )
-}, onError: { error in
+}, onError: { [log] error in
     log.error("Firewall update failed; will retry: \(error)")
 })
 let ipcManager = IPCManager(role: .daemon)  // Use daemon role for tighter permissions
 let triggerEvaluator = TriggerEvaluator()
-
-/// Track previous blocked/allowed domains to detect changes (must be before dispatchMain)
-/// nil = never synced (force initial sync), empty = synced with no domains
-var previousBlockedDomains: Set<String>?
 
 // NOTE: BrowserMonitor runs in the app, not the daemon.
 // The daemon runs as root and doesn't have access to user's GUI session
@@ -69,6 +65,8 @@ ipcManager.updateDaemonHeartbeat()
 
 // Start async operations
 Task {
+    // nil = never synced (force initial sync), empty = synced with no domains
+    var previousBlockedDomains: Set<String>?
     log.info("Initialized. Entering run loop...")
 
     while true {
@@ -81,7 +79,8 @@ Task {
         do {
             let (updatedState, changed) = try await processCommands(
                 ipcManager: ipcManager,
-                state: state
+                state: state,
+                log: log
             )
             state = updatedState
             configChanged = changed
@@ -108,6 +107,8 @@ Task {
             state: state,
             hostsManager: hostsManager,
             firewallWorker: firewallWorker,
+            previousBlockedDomains: &previousBlockedDomains,
+            log: log,
             now: now
         )
 
@@ -132,7 +133,8 @@ dispatchMain()
 ///   configurationChanged is true when blocklists or triggers are modified (create/update/delete)
 func processCommands(
     ipcManager: IPCManager,
-    state: WillpowerState
+    state: WillpowerState,
+    log: DaemonLogger
 ) async throws -> (WillpowerState, Bool) {
     var mutableState = state
     var configChanged = false  // Track if blocklists/triggers changed
@@ -167,6 +169,8 @@ func applyBlocks(
     state: WillpowerState,
     hostsManager: HostsManager,
     firewallWorker: FirewallWorker,
+    previousBlockedDomains: inout Set<String>?,
+    log: DaemonLogger,
     now: Date
 ) {
     let targets = DaemonCore.enforcementTargets(for: state, now: now)
