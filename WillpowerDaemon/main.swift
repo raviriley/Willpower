@@ -5,7 +5,6 @@ import WillpowerKit
 
 private let daemonVersion = "1.0.11"
 private let runLoopInterval: TimeInterval = 5.0
-private let heartbeatInterval: TimeInterval = 5.0
 
 // MARK: - Logging
 
@@ -28,13 +27,13 @@ log.info("IPC directory: \(IPCManager.ipcDirectory)")
 
 // Initialize components
 let hostsManager = HostsManager()
-let packetFilterManager = PacketFilterManager()
+let firewallWorker = FirewallWorker()
 let ipcManager = IPCManager(role: .daemon)  // Use daemon role for tighter permissions
 let triggerEvaluator = TriggerEvaluator()
 
 /// Track previous blocked/allowed domains to detect changes (must be before dispatchMain)
 /// nil = never synced (force initial sync), empty = synced with no domains
-var previousTargets: EnforcementTargets?
+var previousBlockedDomains: Set<String>?
 
 // NOTE: BrowserMonitor runs in the app, not the daemon.
 // The daemon runs as root and doesn't have access to user's GUI session
@@ -52,21 +51,20 @@ var state = ipcManager.loadStateOrDefault()
 state.daemonVersion = daemonVersion
 log.info("Loaded state: \(state.blocklists.count) blocklists, \(state.activeBlocks.count) active blocks")
 
+do {
+    try ipcManager.saveState(state)
+} catch {
+    log.error("Error saving state: \(error)")
+}
+ipcManager.updateDaemonHeartbeat()
+
 // Start async operations
 Task {
     log.info("Initialized. Entering run loop...")
 
-    // Main run loop
-    var lastHeartbeat = Date()
-
     while true {
         let now = Date()
-
-        // Update heartbeat periodically
-        if now.timeIntervalSince(lastHeartbeat) >= heartbeatInterval {
-            ipcManager.updateDaemonHeartbeat()
-            lastHeartbeat = now
-        }
+        ipcManager.updateDaemonHeartbeat()
 
         // Process pending commands from app (includes visit reports)
         // Isolated so failures (e.g. undecodable commands) don't block daily resets or trigger evaluation
@@ -97,18 +95,17 @@ Task {
         state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
 
         // Apply dual-layer blocking and save state
-        do {
-            try applyBlocks(
-                state: state,
-                hostsManager: hostsManager,
-                packetFilterManager: packetFilterManager,
-                now: now
-            )
+        applyBlocks(
+            state: state,
+            hostsManager: hostsManager,
+            firewallWorker: firewallWorker,
+            now: now
+        )
 
-            // Save state (backup only when config changed to preserve blocklist/trigger data)
+        do {
             try ipcManager.saveState(state, backupFirst: configChanged)
         } catch {
-            log.error("Error in run loop: \(error)")
+            log.error("Error saving state: \(error)")
         }
 
         // Sleep until next iteration
@@ -160,53 +157,50 @@ func processCommands(
 func applyBlocks(
     state: WillpowerState,
     hostsManager: HostsManager,
-    packetFilterManager: PacketFilterManager,
+    firewallWorker: FirewallWorker,
     now: Date
-) throws {
+) {
     let targets = DaemonCore.enforcementTargets(for: state, now: now)
-    let blockedDomains = targets.blockedDomains
-    let allowedDomains = targets.allowedDomains
-    let isAllowListActive = targets.isAllowListActive
+    firewallWorker.submit(targets)
 
-    guard targets != previousTargets else { return }
-
-    log.info("Block state changed. Blocking \(blockedDomains.count) domain(s), allowing \(allowedDomains.count) domain(s), allowList=\(isAllowListActive)")
-
-    // Track success of each layer so we can retry on next iteration if either fails
-    var allLayersSucceeded = true
-
-    // LAYER 1: Hosts file blocking (block-mode domains only — allow list handled by PF)
+    guard previousBlockedDomains != targets.blockedDomains else { return }
     do {
-        try hostsManager.applyBlocklistAndFlush(domains: Array(blockedDomains))
-        log.info("Layer 1: Hosts file updated")
-    } catch HostsManager.HostsError.permissionDenied {
-        log.error("Layer 1: Hosts file - permission denied (not running as root)")
-        allLayersSucceeded = false
+        try hostsManager.applyBlocklistAndFlush(domains: Array(targets.blockedDomains))
+        previousBlockedDomains = targets.blockedDomains
     } catch {
-        log.error("Layer 1: Hosts file error - \(error)")
-        allLayersSucceeded = false
+        log.error("Hosts file update failed; will retry: \(error)")
     }
+}
 
-    // LAYER 2: PF firewall (unified rules for both block and allow modes)
-    do {
-        try packetFilterManager.applyRules(
-            blockedDomains: Array(blockedDomains),
-            allowedDomains: Array(allowedDomains),
-            isAllowListActive: isAllowListActive
-        )
-        log.info("Layer 2: PF firewall rules applied")
-    } catch PacketFilterManager.PFError.permissionDenied {
-        log.error("Layer 2: PF firewall - permission denied (not running as root)")
-        allLayersSucceeded = false
-    } catch {
-        log.error("Layer 2: PF firewall error - \(error)")
-        allLayersSucceeded = false
-    }
+/// One firewall update at a time; the next loop submits the latest state.
+/// The lock protects admission; all manager/cache access stays on the worker queue.
+final class FirewallWorker: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "Willpower.firewall", qos: .utility)
+    private let lock = NSLock()
+    private var busy = false
+    private let manager = PacketFilterManager()
+    private var previous: EnforcementTargets?
 
-    // Only update tracking if both layers succeeded.
-    // If either failed, leave tracking stale so the next iteration
-    // re-enters this function and retries both layers.
-    if allLayersSucceeded {
-        previousTargets = targets
+    func submit(_ targets: EnforcementTargets) {
+        lock.lock()
+        guard !busy else { lock.unlock(); return }
+        busy = true
+        lock.unlock()
+        queue.async { [self] in
+            defer {
+                lock.lock()
+                busy = false
+                lock.unlock()
+            }
+            guard targets != previous else { return }
+            do {
+                try manager.applyRules(blockedDomains: Array(targets.blockedDomains),
+                                       allowedDomains: Array(targets.allowedDomains),
+                                       isAllowListActive: targets.isAllowListActive)
+                previous = targets
+            } catch {
+                log.error("Firewall update failed; will retry: \(error)")
+            }
+        }
     }
 }

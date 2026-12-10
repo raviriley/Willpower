@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Darwin
 import os.log
 
 private let logger = WillpowerLogger.ipc
@@ -119,6 +120,19 @@ public final class IPCManager: @unchecked Sendable {
         }
     }
 
+    /// Publish only after permissions are ready, so readers never see a root-only file.
+    private func publish(_ data: Data, to path: String, permissions: Int) throws {
+        let temporaryPath = Self.ipcDirectory + "/." + UUID().uuidString
+        defer { try? fileManager.removeItem(atPath: temporaryPath) }
+        try data.write(to: URL(fileURLWithPath: temporaryPath), options: .withoutOverwriting)
+        var attributes: [FileAttributeKey: Any] = [.posixPermissions: permissions]
+        if role == .daemon { attributes[.groupOwnerAccountID] = Self.adminGroupID }
+        try fileManager.setAttributes(attributes, ofItemAtPath: temporaryPath)
+        guard rename(temporaryPath, path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
     // MARK: - State Management
 
     /// Save the current Willpower state (typically called by daemon)
@@ -136,14 +150,7 @@ public final class IPCManager: @unchecked Sendable {
             backupCurrentState()
         }
 
-        let url = URL(fileURLWithPath: Self.stateFile)
-        try data.write(to: url, options: .atomic)
-        // 0o640: owner (root) rw-, group (admin) r--, others ---
-        // Daemon writes, app (in admin group) reads
-        try? fileManager.setAttributes([.posixPermissions: 0o640], ofItemAtPath: Self.stateFile)
-        if role == .daemon {
-            try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: Self.stateFile)
-        }
+        try publish(data, to: Self.stateFile, permissions: 0o640)
     }
 
     /// Backup current state.json to state.json.backup
@@ -152,17 +159,8 @@ public final class IPCManager: @unchecked Sendable {
         guard fileManager.fileExists(atPath: Self.stateFile) else { return }
 
         do {
-            // Remove old backup if it exists
-            if fileManager.fileExists(atPath: Self.stateBackupFile) {
-                try fileManager.removeItem(atPath: Self.stateBackupFile)
-            }
-            // Copy current state to backup
-            try fileManager.copyItem(atPath: Self.stateFile, toPath: Self.stateBackupFile)
-            // Set same permissions on backup
-            try? fileManager.setAttributes([.posixPermissions: 0o640], ofItemAtPath: Self.stateBackupFile)
-            if role == .daemon {
-                try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: Self.stateBackupFile)
-            }
+            let data = try Data(contentsOf: URL(fileURLWithPath: Self.stateFile))
+            try publish(data, to: Self.stateBackupFile, permissions: 0o640)
         } catch {
             logger.warning("Failed to backup state: \(error.localizedDescription)")
         }
@@ -182,7 +180,7 @@ public final class IPCManager: @unchecked Sendable {
             if let backupState = try? loadStateFromFile(Self.stateBackupFile) {
                 logger.info("Successfully recovered state from backup")
                 // Restore backup to main file
-                try? restoreFromBackup()
+                if role == .daemon { try? restoreFromBackup() }
                 return backupState
             }
             logger.error("Backup file also corrupted, state recovery failed")
@@ -205,17 +203,8 @@ public final class IPCManager: @unchecked Sendable {
     private func restoreFromBackup() throws {
         guard fileManager.fileExists(atPath: Self.stateBackupFile) else { return }
 
-        // Remove corrupted main file
-        if fileManager.fileExists(atPath: Self.stateFile) {
-            try fileManager.removeItem(atPath: Self.stateFile)
-        }
-        // Copy backup to main
-        try fileManager.copyItem(atPath: Self.stateBackupFile, toPath: Self.stateFile)
-        // Set permissions
-        try? fileManager.setAttributes([.posixPermissions: 0o640], ofItemAtPath: Self.stateFile)
-        if role == .daemon {
-            try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: Self.stateFile)
-        }
+        let data = try Data(contentsOf: URL(fileURLWithPath: Self.stateBackupFile))
+        try publish(data, to: Self.stateFile, permissions: 0o640)
         logger.info("Restored state.json from backup")
     }
 
@@ -269,14 +258,7 @@ public final class IPCManager: @unchecked Sendable {
         // Save to file
         let data = try encoder.encode(commands)
         ensureIPCDirectory()
-        let url = URL(fileURLWithPath: Self.commandsFile)
-        try data.write(to: url, options: .atomic)
-        // 0o660: owner (root) rw-, group (admin) rw-, others ---
-        // Both daemon and app (in admin group) need read/write
-        try? fileManager.setAttributes([.posixPermissions: 0o660], ofItemAtPath: Self.commandsFile)
-        if role == .daemon {
-            try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: Self.commandsFile)
-        }
+        try publish(data, to: Self.commandsFile, permissions: 0o660)
     }
 
     /// Load pending commands (called by daemon)
@@ -298,13 +280,7 @@ public final class IPCManager: @unchecked Sendable {
             try? fileManager.removeItem(atPath: Self.commandsFile)
         } else {
             let data = try encoder.encode(commands)
-            let url = URL(fileURLWithPath: Self.commandsFile)
-            try data.write(to: url, options: .atomic)
-            // 0o660 permissions
-            try? fileManager.setAttributes([.posixPermissions: 0o660], ofItemAtPath: Self.commandsFile)
-            if role == .daemon {
-                try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: Self.commandsFile)
-            }
+            try publish(data, to: Self.commandsFile, permissions: 0o660)
         }
     }
 
@@ -316,12 +292,10 @@ public final class IPCManager: @unchecked Sendable {
 
         ensureIPCDirectory()
         let timestampString = String(timestamp)
-        try? timestampString.write(toFile: Self.heartbeatFile, atomically: true, encoding: .utf8)
-        // 0o640: owner (root) rw-, group (admin) r--, others ---
-        // Daemon writes, app (in admin group) reads
-        try? fileManager.setAttributes([.posixPermissions: 0o640], ofItemAtPath: Self.heartbeatFile)
-        if role == .daemon {
-            try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: Self.heartbeatFile)
+        do {
+            try publish(Data(timestampString.utf8), to: Self.heartbeatFile, permissions: 0o640)
+        } catch {
+            logger.error("Cannot write heartbeat: \(error.localizedDescription)")
         }
     }
 
