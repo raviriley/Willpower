@@ -13,8 +13,8 @@ struct ListsView: View {
     }
     private var selection: Binding<UUID?> {
         Binding(
-            get: { viewModel.selectedListId },
-            set: { viewModel.selection = mode == .block ? .blocklists($0) : .allowlists($0) }
+            get: { viewModel.selectedListId(for: mode) },
+            set: { viewModel.selectList($0, mode: mode) }
         )
     }
 

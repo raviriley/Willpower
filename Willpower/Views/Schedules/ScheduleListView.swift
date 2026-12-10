@@ -14,7 +14,7 @@ struct ScheduleListView: View {
     var body: some View {
         List(selection: Binding(
             get: { viewModel.selectedScheduleId },
-            set: { viewModel.selection = .schedules($0) }
+            set: { viewModel.selectedScheduleId = $0 }
         )) {
             ForEach(viewModel.blocklists) { blocklist in
                 let schedules = viewModel.scheduleTriggers(for: blocklist)
@@ -103,7 +103,7 @@ struct ScheduleListView: View {
         )
         let schedule = ScheduleBasedTrigger(windows: [defaultWindow])
         let triggerId = viewModel.addSchedule(to: blocklist, schedule: schedule)
-        viewModel.selection = .schedules(ScheduleSelection(blocklistId: blocklist.id, triggerId: triggerId))
+        viewModel.selectedScheduleId = ScheduleSelection(blocklistId: blocklist.id, triggerId: triggerId)
     }
 }
 

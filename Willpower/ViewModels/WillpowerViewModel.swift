@@ -46,14 +46,6 @@ struct ActivationTarget: Identifiable {
     var id: UUID { listId }
 }
 
-enum AppSelection: Equatable {
-    case status
-    case blocklists(UUID?)
-    case allowlists(UUID?)
-    case schedules(ScheduleSelection?)
-    case triggers(UUID?)
-    case settings
-}
 
 /// Central ViewModel managing all app state
 /// Uses IPC when daemon is running, falls back to local storage otherwise
@@ -93,42 +85,28 @@ final class WillpowerViewModel {
 
     // MARK: - UI State
 
-    var selection: AppSelection = .status
-    var selectedCategory: SidebarCategory {
-        get {
-            switch selection {
-            case .status: .status
-            case .blocklists: .blocklists
-            case .allowlists: .allowlists
-            case .schedules: .schedules
-            case .triggers: .triggers
-            case .settings: .settings
-            }
-        }
-        set {
-            switch newValue {
-            case .status: selection = .status
-            case .blocklists: selection = .blocklists(nil)
-            case .allowlists: selection = .allowlists(nil)
-            case .schedules: selection = .schedules(nil)
-            case .triggers: selection = .triggers(nil)
-            case .settings: selection = .settings
-            }
-        }
+    var selectedCategory: SidebarCategory = .status
+    var selectedBlocklistId: UUID?
+    var selectedAllowlistId: UUID?
+    var selectedScheduleId: ScheduleSelection?
+    var selectedTriggerId: UUID?
+
+    func selectedListId(for mode: BlocklistMode) -> UUID? {
+        mode == .block ? selectedBlocklistId : selectedAllowlistId
     }
-    var selectedListId: UUID? {
-        switch selection {
-        case .blocklists(let id), .allowlists(let id): id
-        default: nil
-        }
+
+    func selectList(_ id: UUID?, mode: BlocklistMode) {
+        if mode == .block { selectedBlocklistId = id } else { selectedAllowlistId = id }
     }
-    var selectedScheduleId: ScheduleSelection? {
-        if case .schedules(let ids) = selection { return ids }
-        return nil
+
+    func showSchedule(_ schedule: ScheduleSelection) {
+        selectedScheduleId = schedule
+        selectedCategory = .schedules
     }
-    var selectedTriggerId: UUID? {
-        if case .triggers(let id) = selection { return id }
-        return nil
+
+    func showTrigger(_ id: UUID) {
+        selectedTriggerId = id
+        selectedCategory = .triggers
     }
     var activationTarget: ActivationTarget?
     var errorMessage: String?
@@ -402,7 +380,7 @@ final class WillpowerViewModel {
 
         // Update local state first
         blocklists.append(newBlocklist)
-        selection = .blocklists(newBlocklist.id)
+        selectedBlocklistId = newBlocklist.id
         saveLocalState()
 
         // Try to sync to IPC (best effort)
@@ -417,7 +395,7 @@ final class WillpowerViewModel {
 
         // Update local state first
         blocklists.append(newAllowlist)
-        selection = .allowlists(newAllowlist.id)
+        selectedAllowlistId = newAllowlist.id
         saveLocalState()
 
         // Try to sync to IPC (best effort)
@@ -471,11 +449,8 @@ final class WillpowerViewModel {
 
         // Update local state first
         blocklists.removeAll { $0.id == blocklist.id }
-        switch selection {
-        case .blocklists(blocklist.id): selection = .blocklists(nil)
-        case .allowlists(blocklist.id): selection = .allowlists(nil)
-        default: break
-        }
+        if selectedBlocklistId == blocklist.id { selectedBlocklistId = nil }
+        if selectedAllowlistId == blocklist.id { selectedAllowlistId = nil }
         saveLocalState()
 
         // Try to sync to IPC

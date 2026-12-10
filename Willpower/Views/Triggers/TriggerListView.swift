@@ -17,7 +17,7 @@ struct TriggerListView: View {
     var body: some View {
         List(selection: Binding(
             get: { viewModel.selectedTriggerId },
-            set: { viewModel.selection = .triggers($0) }
+            set: { viewModel.selectedTriggerId = $0 }
         )) {
             ForEach(viewModel.independentTriggers) { trigger in
                 TriggerRowView(trigger: trigger, viewModel: viewModel)
@@ -87,7 +87,7 @@ struct TriggerListView: View {
             blockDurationSeconds: 3600
         )
         viewModel.createIndependentTrigger(newTrigger)
-        viewModel.selection = .triggers(newTrigger.id)
+        viewModel.selectedTriggerId = newTrigger.id
     }
 }
 

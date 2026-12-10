@@ -428,7 +428,7 @@ struct TriggerDetailView: View {
     private func deleteTrigger() {
         guard let trigger else { return }
         viewModel.deleteIndependentTrigger(trigger)
-        viewModel.selection = .triggers(nil)
+        viewModel.selectedTriggerId = nil
     }
 
     private func compactBlockActionDescription(for pattern: URLPattern) -> String {
