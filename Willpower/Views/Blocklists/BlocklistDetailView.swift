@@ -421,7 +421,7 @@ struct BlocklistDetailView: View {
 
     /// Add the domain, or pasted list of domains, in the field. Invalid entries stay in the field.
     private func addDomain() {
-        let result = parseDomainInput(newDomain, existing: domains)
+        let result = parseDomainInput(newDomain, existing: domains, exampleDomain: "youtube.com")
         domains.append(contentsOf: result.newDomains)
         newDomain = result.remainingInput
         domainError = result.error.map { ($0, result.remainingInput) }

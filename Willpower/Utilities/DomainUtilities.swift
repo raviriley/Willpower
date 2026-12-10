@@ -20,11 +20,13 @@ func cleanDomain(_ input: String) -> String {
 }
 
 /// Validate a cleaned domain
-/// - Parameter domain: Domain already passed through `cleanDomain`
+/// - Parameters:
+///   - domain: Domain already passed through `cleanDomain`
+///   - exampleDomain: Valid domain to suggest when the format is wrong
 /// - Returns: A user-facing error message, or nil if the domain is valid
-func validateDomainFormat(_ domain: String) -> String? {
+func validateDomainFormat(_ domain: String, exampleDomain: String) -> String? {
     if !domain.contains(".") {
-        return "Invalid domain format. Example: example.com"
+        return "Invalid domain format. Example: \(exampleDomain)"
     }
 
     let validCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-."))
@@ -67,7 +69,8 @@ struct DomainInputResult {
 /// - Parameters:
 ///   - input: Raw text from the field
 ///   - existing: Domains already in the list, which are skipped
-func parseDomainInput(_ input: String, existing: [String]) -> DomainInputResult {
+///   - exampleDomain: Valid domain to suggest when the format is wrong
+func parseDomainInput(_ input: String, existing: [String], exampleDomain: String) -> DomainInputResult {
     let separators = CharacterSet(charactersIn: ",;\"'").union(.whitespacesAndNewlines)
     let entries = input.components(separatedBy: separators).map(cleanDomain).filter { !$0.isEmpty }
     var result = DomainInputResult()
@@ -79,7 +82,7 @@ func parseDomainInput(_ input: String, existing: [String]) -> DomainInputResult 
     var seen = Set(existing)
     var rejected: [String] = []
     for entry in entries where seen.insert(entry).inserted {
-        if let error = validateDomainFormat(entry) {
+        if let error = validateDomainFormat(entry, exampleDomain: exampleDomain) {
             rejected.append(entry)
             if rejected.count == 1 { result.error = error }
         } else {
