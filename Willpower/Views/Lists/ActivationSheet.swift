@@ -1,5 +1,5 @@
 //
-//  ManualActivationSheet.swift
+//  ActivationSheet.swift
 //  Willpower
 //
 //  Created by Ravi Riley on 12/29/25.
@@ -8,9 +8,11 @@
 import SwiftUI
 import WillpowerKit
 
-struct ManualActivationSheet: View {
+struct ActivationSheet: View {
     @Bindable var viewModel: WillpowerViewModel
-    let blocklistId: UUID
+    let listId: UUID
+    let mode: BlocklistMode
+    private var style: ListMode { .forMode(mode) }
 
     @Environment(\.dismiss) private var dismiss
 
@@ -19,7 +21,7 @@ struct ManualActivationSheet: View {
 
     /// Get the current blocklist from viewModel (always fresh)
     var blocklist: BlocklistConfig? {
-        viewModel.blocklists.first { $0.id == blocklistId }
+        viewModel.blocklists.first { $0.id == listId }
     }
 
     // Slider range: 1 minute to 24 hours (1440 minutes)
@@ -46,9 +48,9 @@ struct ManualActivationSheet: View {
                 activationContent(blocklist: blocklist)
             } else {
                 ContentUnavailableView(
-                    "Blocklist Not Found",
+                    style.missingTitle,
                     systemImage: "exclamationmark.triangle",
-                    description: Text("This blocklist may have been deleted")
+                    description: Text(style.missingDescription)
                 )
             }
         }
@@ -60,15 +62,15 @@ struct ManualActivationSheet: View {
         VStack(spacing: 20) {
             // Header
             VStack(spacing: 8) {
-                Image(systemName: "shield.fill")
+                Image(systemName: mode == .block ? "shield.fill" : "checkmark.shield.fill")
                     .font(.system(size: 40))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(mode == .block ? Color.red : style.tint)
 
                 Text("Activate \(blocklist.name)")
                     .font(.title2)
                     .fontWeight(.semibold)
 
-                Text("\(blocklist.domains.count) domain\(blocklist.domains.count == 1 ? "" : "s") will be blocked")
+                Text("\(blocklist.domains.count) domain\(blocklist.domains.count == 1 ? "" : "s") will be \(style.activationVerb)")
                     .foregroundStyle(.secondary)
             }
 
@@ -94,6 +96,7 @@ struct ManualActivationSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .tint(mode == .allow ? style.tint : nil)
 
                 // Quick presets
                 HStack(spacing: 8) {
@@ -104,7 +107,7 @@ struct ManualActivationSheet: View {
                             }
                         }
                         .buttonStyle(.bordered)
-                        .tint(Int(durationMinutes) == minutes ? .accentColor : .secondary)
+                        .tint(Int(durationMinutes) == minutes ? style.tint : .secondary)
                         .controlSize(.small)
                     }
                 }
@@ -117,8 +120,8 @@ struct ManualActivationSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Image(systemName: isLocked ? "lock.fill" : "lock.open")
-                                .foregroundStyle(isLocked ? .red : .secondary)
-                            Text("Lock Block")
+                                .foregroundStyle(isLocked ? style.lockedTint : .secondary)
+                            Text(style.lockLabel)
                                 .font(.headline)
                         }
                         Text(isLocked ? "Cannot be disabled until time expires" : "Can be disabled at any time")
@@ -128,10 +131,10 @@ struct ManualActivationSheet: View {
                 }
                 .toggleStyle(.switch)
             }
-            .backgroundStyle(isLocked ? Color.red.opacity(0.1) : Color.clear)
+            .backgroundStyle(isLocked ? style.lockedTint.opacity(0.1) : Color.clear)
 
             if isLocked {
-                Label("This block cannot be cancelled once started", systemImage: "exclamationmark.triangle.fill")
+                Label(style.lockWarning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange.opacity(0.8))
             }
@@ -146,12 +149,13 @@ struct ManualActivationSheet: View {
                 .keyboardShortcut(.escape)
                 .buttonStyle(.bordered)
 
-                Button("Start Block") {
+                Button(style.startLabel) {
                     activateAndDismiss()
                 }
                 .keyboardShortcut(.return)
                 .buttonStyle(.borderedProminent)
-                .tint(isLocked ? .red : .accentColor)
+                .tint(mode == .block ? (isLocked ? .red : .accentColor) : style.tint)
+                .disabled(!style.allowEmptyActivation && blocklist.domains.isEmpty)
             }
         }
         .padding(24)
@@ -165,7 +169,7 @@ struct ManualActivationSheet: View {
     }
 
     private func activateAndDismiss() {
-        guard let blocklist else { return }
+        guard let blocklist, style.allowEmptyActivation || !blocklist.domains.isEmpty else { return }
         let durationSeconds = Int(durationMinutes * 60)
         viewModel.activateBlocklist(blocklist, durationSeconds: durationSeconds, isLocked: isLocked)
         dismiss()
@@ -180,8 +184,9 @@ struct ManualActivationSheet: View {
     )
     viewModel.blocklists.append(blocklist)
 
-    return ManualActivationSheet(
+    return ActivationSheet(
         viewModel: viewModel,
-        blocklistId: blocklist.id
+        listId: blocklist.id,
+        mode: .block
     )
 }

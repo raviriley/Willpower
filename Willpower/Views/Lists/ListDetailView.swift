@@ -1,5 +1,5 @@
 //
-//  BlocklistDetailView.swift
+//  ListDetailView.swift
 //  Willpower
 //
 //  Created by Ravi Riley on 12/29/25.
@@ -8,70 +8,12 @@
 import SwiftUI
 import WillpowerKit
 
-// MARK: - Blocklist Presets
 
-enum BlocklistPreset: String, CaseIterable, Identifiable {
-    case socialMedia = "Social Media"
-    case news = "News & Reddit"
-    case video = "Videos & Streaming"
-    case gaming = "Gaming"
-
-    var id: String { rawValue }
-
-    var icon: String {
-        switch self {
-        case .socialMedia: return "bubble.left.and.bubble.right"
-        case .news: return "newspaper"
-        case .video: return "play.rectangle"
-        case .gaming: return "gamecontroller"
-        }
-    }
-
-    var domains: [String] {
-        switch self {
-        case .socialMedia:
-            return [
-                "twitter.com", "x.com", "facebook.com", "instagram.com",
-                "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"
-            ]
-        case .news:
-            return [
-                "reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com",
-                "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"
-            ]
-        case .video:
-            return [
-                "youtube.com", "netflix.com", "hulu.com", "disneyplus.com",
-                "primevideo.com", "hbomax.com", "peacocktv.com",
-                "twitch.tv", "rumble.com", "kick.com", "parti.com"
-            ]
-        case .gaming:
-            return [
-                "steampowered.com", "discord.com", "twitch.tv",
-                "epicgames.com", "roblox.com", "ea.com", "battle.net"
-            ]
-        }
-    }
-
-    var description: String {
-        switch self {
-        case .socialMedia:
-            return "Block social media platforms"
-        case .news:
-            return "Block news sites and Reddit"
-        case .video:
-            return "Block video streaming services"
-        case .gaming:
-            return "Block gaming platforms"
-        }
-    }
-}
-
-// MARK: - BlocklistDetailView
-
-struct BlocklistDetailView: View {
+struct ListDetailView: View {
     @Bindable var viewModel: WillpowerViewModel
-    let blocklistId: UUID
+    let listId: UUID
+    let mode: BlocklistMode
+    private var style: ListMode { .forMode(mode) }
 
     @State private var isShowingDeactivateConfirmation = false
     @State private var isShowingDeleteConfirmation = false
@@ -86,7 +28,7 @@ struct BlocklistDetailView: View {
 
     /// Get the current blocklist from viewModel (always fresh)
     var blocklist: BlocklistConfig? {
-        viewModel.blocklists.first { $0.id == blocklistId }
+        viewModel.blocklists.first { $0.id == listId }
     }
 
     var activeBlock: ActiveBlock? {
@@ -102,7 +44,10 @@ struct BlocklistDetailView: View {
     /// Check if a domain can be deleted (only new domains when active)
     func canDeleteDomain(_ domain: String) -> Bool {
         if !isBlocklistActive { return true }
-        return !originalDomains.contains(domain)
+        switch style.domainLockSource {
+        case .originalDomains: return !originalDomains.contains(domain)
+        case .activeSnapshot: return !(activeBlock?.domains.contains(domain) ?? true)
+        }
     }
 
     /// Independent triggers that target this blocklist
@@ -122,9 +67,22 @@ struct BlocklistDetailView: View {
         Group {
             if let blocklist {
                 Form {
+                    if let caution = style.caution {
+                        Section {
+                            HStack(spacing: 12) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                    .font(.title3)
+                                Text(.init(caution))
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
                     // Name Section
                     Section("Name") {
-                        TextField("Blocklist Name", text: $name)
+                        TextField(style.namePlaceholder, text: $name)
                             .textFieldStyle(.plain)
                             .onChange(of: name) { _, newValue in
                                 saveIfValid()
@@ -140,8 +98,11 @@ struct BlocklistDetailView: View {
                                     HStack(spacing: 8) {
                                         StatusBadge(
                                             text: activeBlock.isLocked ? "LOCKED" : "ACTIVE",
-                                            color: activeBlock.isLocked ? .red : .orange
+                                            color: activeBlock.isLocked ? style.lockedTint : style.activeTint
                                         )
+                                        if mode == .allow {
+                                            StatusBadge(text: "ALLOW LIST", color: .green)
+                                        }
                                         Text(activeBlock.reason.displayName)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
@@ -163,21 +124,21 @@ struct BlocklistDetailView: View {
                                 if activeBlock.isLocked {
                                     Image(systemName: "lock.fill")
                                         .font(.title2)
-                                        .foregroundStyle(.red)
+                                        .foregroundStyle(style.lockedTint)
                                 }
                             }
                             .padding(.vertical, 4)
 
                             if activeBlock.isLocked {
                                 Label {
-                                    Text("This block cannot be deactivated until it expires")
+                                    Text(style.lockedDescription)
                                         .font(.callout)
                                 } icon: {
                                     Image(systemName: "info.circle")
                                 }
                                 .foregroundStyle(.secondary)
                             } else {
-                                Button("Deactivate Block", role: .destructive) {
+                                Button(style.deactivateLabel, role: .destructive) {
                                     isShowingDeactivateConfirmation = true
                                 }
                             }
@@ -188,7 +149,7 @@ struct BlocklistDetailView: View {
                                     Text("Inactive")
                                         .font(.headline)
                                         .foregroundStyle(.primary)
-                                    Text("This blocklist is not currently blocking any domains")
+                                    Text(style.inactiveDescription)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -197,16 +158,19 @@ struct BlocklistDetailView: View {
                             .padding(.vertical, 4)
 
                             Button {
-                                viewModel.isShowingActivationSheet = true
+                                if mode == .block { viewModel.isShowingActivationSheet = true }
+                                else { viewModel.isShowingAllowlistActivationSheet = true }
                             } label: {
                                 HStack {
-                                    Image(systemName: "play.fill")
+                                    Image(systemName: style.activationIcon)
                                     Text("Activate Now")
                                 }
                                 .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                            .tint(mode == .allow ? style.tint : nil)
                             .controlSize(.large)
+                            .disabled(!style.allowEmptyActivation && domains.isEmpty)
                         }
                     }
 
@@ -220,7 +184,7 @@ struct BlocklistDetailView: View {
                                     Text("No triggers configured")
                                         .foregroundStyle(.secondary)
                                 }
-                                Text("Triggers automatically activate this blocklist based on schedules or visit counts.")
+                                Text(style.triggerDescription)
                                     .font(.caption)
                                     .foregroundStyle(.tertiary)
                             }
@@ -250,12 +214,12 @@ struct BlocklistDetailView: View {
                     if isBlocklistActive {
                         Section {
                             HStack(spacing: 12) {
-                                Image(systemName: "lock.fill")
-                                    .foregroundStyle(.orange)
+                                Image(systemName: mode == .block ? "lock.fill" : "checkmark.shield.fill")
+                                    .foregroundStyle(mode == .block ? Color.orange : style.tint)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Blocklist is Active")
+                                    Text(style.activeTitle)
                                         .font(.headline)
-                                    Text("You can add new domains but cannot remove existing ones until the block expires.")
+                                    Text(style.activeDescription)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -267,24 +231,24 @@ struct BlocklistDetailView: View {
                     // Preset templates (only show when no domains yet)
                     if domains.isEmpty && !isBlocklistActive {
                         Section("Start from Template") {
-                            ForEach(BlocklistPreset.allCases) { preset in
+                            ForEach(style.presets) { preset in
                                 Button {
                                     applyPreset(preset)
                                 } label: {
                                     HStack {
                                         Image(systemName: preset.icon)
-                                            .foregroundStyle(Color.accentColor)
+                                            .foregroundStyle(style.tint)
                                             .frame(width: 24)
                                         VStack(alignment: .leading) {
-                                            Text(preset.rawValue)
+                                            Text(preset.name)
                                                 .foregroundStyle(.primary)
-                                            Text("\(preset.domains.count) sites")
+                                            Text("\(preset.domains.count) sites\(preset.subtitle.map { " - \($0)" } ?? "")")
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                         Image(systemName: "plus.circle")
-                                            .foregroundStyle(Color.accentColor)
+                                            .foregroundStyle(style.tint)
                                     }
                                 }
                                 .buttonStyle(.plain)
@@ -313,7 +277,7 @@ struct BlocklistDetailView: View {
                                 } else {
                                     Image(systemName: "lock.fill")
                                         .foregroundStyle(.secondary)
-                                        .help("Cannot remove while blocklist is active")
+                                        .help(style.domainHelp)
                                 }
                             }
                         }
@@ -342,7 +306,7 @@ struct BlocklistDetailView: View {
                                     Image(systemName: "plus.circle.fill")
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(newDomain.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : Color.accentColor)
+                                .foregroundStyle(newDomain.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : style.tint)
                                 .disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
                             }
 
@@ -353,39 +317,39 @@ struct BlocklistDetailView: View {
                             }
                         }
                     } header: {
-                        Text("Blocked Domains (\(domains.count))")
+                        Text("\(style.domainTitle) (\(domains.count))")
                     } footer: {
-                        if isBlocklistActive {
-                            Text("New domains will be blocked immediately.")
+                        if isBlocklistActive && style.activeDomainFooter != nil {
+                            Text(style.activeDomainFooter ?? style.domainFooter)
                                 .foregroundStyle(.orange.opacity(0.8))
                         } else {
-                            Text("Paste a URL or a list of domains (separated by commas, spaces or new lines) to add them right away.")
+                            Text(style.domainFooter)
                                 .foregroundStyle(.secondary)
                         }
                     }
 
                     // Delete Section
                     Section {
-                        Button("Delete Blocklist", role: .destructive) {
+                        Button(style.deleteLabel, role: .destructive) {
                             isShowingDeleteConfirmation = true
                         }
                         .disabled(isBlocklistActive && activeBlock?.isLocked == true)
                     }
                 }
                 .formStyle(.grouped)
-                .navigationTitle("Blocklist")
-                .sheet(isPresented: $viewModel.isShowingActivationSheet) {
-                    ManualActivationSheet(viewModel: viewModel, blocklistId: blocklistId)
+                .navigationTitle(style.navigationTitle)
+                .sheet(isPresented: mode == .block ? $viewModel.isShowingActivationSheet : $viewModel.isShowingAllowlistActivationSheet) {
+                    ActivationSheet(viewModel: viewModel, listId: listId, mode: mode)
                 }
-                .alert("Deactivate Block?", isPresented: $isShowingDeactivateConfirmation) {
+                .alert(style.deactivateTitle, isPresented: $isShowingDeactivateConfirmation) {
                     Button("Cancel", role: .cancel) { }
                     Button("Deactivate", role: .destructive) {
                         viewModel.deactivateBlocklist(blocklist)
                     }
                 } message: {
-                    Text("This will immediately unblock all domains in \"\(blocklist.name)\". Are you sure?")
+                    Text(style.deactivateMessage(blocklist.name))
                 }
-                .alert("Delete Blocklist?", isPresented: $isShowingDeleteConfirmation) {
+                .alert(style.deleteTitle, isPresented: $isShowingDeleteConfirmation) {
                     Button("Cancel", role: .cancel) { }
                     Button("Delete", role: .destructive) {
                         viewModel.deleteBlocklist(blocklist)
@@ -395,13 +359,13 @@ struct BlocklistDetailView: View {
                 }
             } else {
                 ContentUnavailableView(
-                    "Select a Blocklist",
-                    systemImage: "list.bullet.rectangle",
-                    description: Text("Choose a blocklist from the list to view details")
+                    style.selectTitle,
+                    systemImage: mode == .block ? "list.bullet.rectangle" : "checkmark.shield",
+                    description: Text(style.selectDescription)
                 )
             }
         }
-        .onChange(of: blocklistId) { _, _ in
+        .onChange(of: listId) { _, _ in
             loadBlocklistData()
         }
         .onAppear {
@@ -421,7 +385,7 @@ struct BlocklistDetailView: View {
 
     /// Add the domain, or pasted list of domains, in the field. Invalid entries stay in the field.
     private func addDomain() {
-        let result = parseDomainInput(newDomain, existing: domains, exampleDomain: "youtube.com")
+        let result = parseDomainInput(newDomain, existing: domains, exampleDomain: style.domainExample)
         domains.append(contentsOf: result.newDomains)
         newDomain = result.remainingInput
         domainError = result.error.map { ($0, result.remainingInput) }
@@ -435,17 +399,17 @@ struct BlocklistDetailView: View {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
 
         // Only save if name is valid and domains exist
-        guard !trimmedName.isEmpty, !domains.isEmpty else { return }
+        guard !trimmedName.isEmpty, style.allowEmptySave || !domains.isEmpty else { return }
 
         updated.name = trimmedName
         updated.domains = domains
         viewModel.updateBlocklist(updated)
     }
 
-    private func applyPreset(_ preset: BlocklistPreset) {
+    private func applyPreset(_ preset: ListPreset) {
         // Set name from preset if still default
-        if name == "New Blocklist" || name.isEmpty {
-            name = preset.rawValue
+        if name == style.defaultName || name.isEmpty {
+            name = preset.name
         }
         // Add all preset domains (avoiding duplicates)
         for domain in preset.domains {
@@ -627,8 +591,9 @@ struct IndependentTriggerSummaryRow: View {
     viewModel.blocklists.append(blocklist)
     viewModel.selectedBlocklistId = blocklist.id
 
-    return BlocklistDetailView(
+    return ListDetailView(
         viewModel: viewModel,
-        blocklistId: blocklist.id
+        listId: blocklist.id,
+        mode: .block
     )
 }
