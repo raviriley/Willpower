@@ -275,14 +275,20 @@ struct SettingsView: View {
     }
 
     private var blockingStatusText: String {
-        if viewModel.isDaemonRunning {
+        switch daemonManager.health {
+        case .running:
             if viewModel.activeBlocks.isEmpty {
                 return "Ready"
             } else {
                 return "Blocking \(viewModel.totalDomainsBlocked) domains"
             }
+        case .notInstalled:
+            return "Not Installed"
+        case .needsApproval:
+            return "Needs Approval"
+        case .unresponsive:
+            return "Not Responding"
         }
-        return "Not Responding"
     }
 
     private var hasLockedBlocks: Bool {

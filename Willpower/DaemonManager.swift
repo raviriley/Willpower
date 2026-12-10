@@ -108,6 +108,9 @@ final class DaemonManager {
         lastHeartbeat = ipcManager.lastDaemonHeartbeat()
         let previousHealth = health
         health = DaemonHealth.derive(status: status, heartbeat: lastHeartbeat)
+        if health == .running {
+            lastError = nil
+        }
         if health != previousHealth {
             logger.info("Daemon status: \(self.statusDescription) (raw: \(String(describing: self.status)))")
         }
