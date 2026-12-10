@@ -40,20 +40,30 @@ struct SettingsView: View {
                     }
                 }
 
-                if !viewModel.isDaemonRunning {
+                if daemonManager.health != .running {
                     HStack {
-                        Text("The daemon is not running. Website blocking is inactive.")
+                        Text(daemonManager.recoveryMessage)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button {
-                            daemonManager.reinstall()
+                            switch daemonManager.health {
+                            case .notInstalled: daemonManager.register()
+                            case .needsApproval: daemonManager.openSystemSettings()
+                            case .unresponsive: daemonManager.reinstall()
+                            case .running: break
+                            }
                         } label: {
                             if daemonManager.isReinstalling {
                                 ProgressView()
                                     .controlSize(.small)
                             } else {
-                                Text("Reinstall")
+                                switch daemonManager.health {
+                                case .notInstalled: Text("Install")
+                                case .needsApproval: Text("Open System Settings")
+                                case .unresponsive: Text("Reinstall")
+                                case .running: EmptyView()
+                                }
                             }
                         }
                         .buttonStyle(.bordered)
@@ -265,14 +275,20 @@ struct SettingsView: View {
     }
 
     private var blockingStatusText: String {
-        if viewModel.isDaemonRunning {
+        switch daemonManager.health {
+        case .running:
             if viewModel.activeBlocks.isEmpty {
                 return "Ready"
             } else {
                 return "Blocking \(viewModel.totalDomainsBlocked) domains"
             }
+        case .notInstalled:
+            return "Not Installed"
+        case .needsApproval:
+            return "Needs Approval"
+        case .unresponsive:
+            return "Not Responding"
         }
-        return "Not Blocking"
     }
 
     private var hasLockedBlocks: Bool {

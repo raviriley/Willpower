@@ -8,6 +8,7 @@
 
 import Foundation
 import ServiceManagement
+import WillpowerKit
 import AppKit
 import os.log
 
@@ -32,36 +33,32 @@ final class DaemonManager {
     /// True while a reinstall operation is in progress
     private(set) var isReinstalling: Bool = false
 
+    private let ipcManager = IPCManager()
+    private(set) var health: DaemonHealth = .notInstalled
+    private(set) var lastHeartbeat: Date?
+
     // MARK: - Computed Properties
-
-    /// True if daemon is registered but user hasn't enabled it in System Settings
-    var needsApproval: Bool {
-        status == .requiresApproval
-    }
-
-    /// True if daemon is fully enabled and running
-    var isEnabled: Bool {
-        status == .enabled
-    }
-
-    /// True if daemon needs to be registered
-    var needsInstallation: Bool {
-        status == .notRegistered || status == .notFound
-    }
 
     /// Human-readable status description
     var statusDescription: String {
-        switch status {
-        case .notRegistered:
-            return "Not Installed"
-        case .enabled:
-            return "Running"
-        case .requiresApproval:
-            return "Needs Approval"
-        case .notFound:
-            return "Not Found"
-        @unknown default:
-            return "Unknown"
+        switch health {
+        case .notInstalled: return "Not Installed"
+        case .needsApproval: return "Needs Approval"
+        case .running: return "Running"
+        case .unresponsive: return "Not Responding"
+        }
+    }
+
+    var recoveryMessage: String {
+        switch health {
+        case .notInstalled:
+            return "Install the background helper in Settings. Existing blocks may still be active."
+        case .needsApproval:
+            return "Enable Willpower in System Settings > General > Login Items. Existing blocks may still be active."
+        case .unresponsive:
+            return "The background helper is registered but not responding. Reinstall to repair it. Existing blocks may still be active."
+        case .running:
+            return "The background helper is responding."
         }
     }
 
@@ -108,17 +105,21 @@ final class DaemonManager {
     func refreshStatus() {
         let service = SMAppService.daemon(plistName: Self.plistName)
         status = service.status
-        logger.info("Daemon status: \(self.statusDescription) (raw: \(String(describing: self.status)))")
-
-        // Clear any previous error if daemon is now successfully running
-        if status == .enabled {
+        lastHeartbeat = ipcManager.lastDaemonHeartbeat()
+        let previousHealth = health
+        health = DaemonHealth.derive(status: status, heartbeat: lastHeartbeat)
+        if health == .running {
             lastError = nil
+        }
+        if health != previousHealth {
+            logger.info("Daemon status: \(self.statusDescription) (raw: \(String(describing: self.status)))")
         }
     }
 
     /// Register the daemon with launchd
     /// After registration, user must enable in System Settings
     func register() {
+        guard !isReinstalling else { return }
         lastError = nil
         logger.info("Attempting to register daemon...")
 
@@ -153,51 +154,70 @@ final class DaemonManager {
         }
     }
 
-    /// Unregister and re-register the daemon. Handles the case where the daemon
-    /// is already registered but not running (the common "stuck" state).
     func reinstall() {
         guard !isReinstalling else { return }
         lastError = nil
         isReinstalling = true
         logger.info("Reinstalling daemon (unregister + re-register)...")
 
-        let service = SMAppService.daemon(plistName: Self.plistName)
-
-        // Step 1: Unregister first (best-effort — may not be registered)
-        do {
-            try service.unregister()
-            logger.info("Daemon unregistered for reinstall")
-        } catch {
-            logger.warning("Unregister failed (may not be registered): \(error.localizedDescription)")
-        }
-
-        // Step 2: Register
-        do {
-            try service.register()
-            logger.info("Daemon re-registered successfully")
-            isReinstalling = false
-            refreshStatus()
-        } catch {
-            logger.warning("First register attempt failed: \(error.localizedDescription), retrying...")
-            // Retry once after a brief delay to let launchd finish cleanup
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(500))
-                do {
-                    try service.register()
-                    logger.info("Daemon re-registered on retry")
-                    self.lastError = nil
-                } catch {
-                    logger.error("Daemon re-registration failed: \(error.localizedDescription)")
-                    self.lastError = error.localizedDescription
+        Task { @MainActor in
+            defer {
+                isReinstalling = false
+                refreshStatus()
+            }
+            let service = SMAppService.daemon(plistName: Self.plistName)
+            do {
+                if service.status != .notRegistered && service.status != .notFound {
+                    try await service.unregister()
                 }
-                self.isReinstalling = false
-                self.refreshStatus()
+                let previousHeartbeat = ipcManager.lastDaemonHeartbeat()
+                var registrationError: Error?
+                for attempt in 0..<4 {
+                    do {
+                        try service.register()
+                        registrationError = nil
+                        break
+                    } catch {
+                        registrationError = error
+                        if attempt < 3 {
+                            try await Task.sleep(for: .seconds(attempt + 1))
+                        }
+                    }
+                }
+                if let registrationError { throw registrationError }
+
+                for attempt in 0...30 {
+                    refreshStatus()
+                    if health == .running, let heartbeat = lastHeartbeat,
+                       heartbeat > (previousHeartbeat ?? .distantPast) {
+                        lastError = nil
+                        return
+                    }
+                    if health == .needsApproval {
+                        openSystemSettings()
+                        return
+                    }
+                    if attempt < 30 {
+                        try await Task.sleep(for: .seconds(1))
+                    }
+                }
+                lastError = "The daemon is registered but did not respond within 30 seconds. Check that Willpower is allowed in System Settings > General > Login Items."
+            } catch {
+                logger.error("Daemon reinstall failed: \(error.localizedDescription)")
+                refreshStatus()
+                if health == .needsApproval {
+                    lastError = "Enable Willpower in System Settings > General > Login Items, then refresh status."
+                    openSystemSettings()
+                } else {
+                    lastError = error.localizedDescription
+                }
             }
         }
     }
 
     /// Unregister the daemon from launchd
     func unregister() {
+        guard !isReinstalling else { return }
         lastError = nil
         logger.info("Attempting to unregister daemon...")
 
