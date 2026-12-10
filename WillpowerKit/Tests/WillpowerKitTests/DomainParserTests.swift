@@ -119,3 +119,37 @@ struct DomainParserTests {
         #expect(PreviousInput.paste("a.com, invalid\nb.com").new == ["a.com", "b.com"])
     }
 }
+
+extension DomainParserTests {
+    @Test func parserMatchesRecordedCorpus() {
+        for input in Self.corpus {
+            let oldDomain = PreviousInput.domain(input)
+            let expectedDomainError = oldDomain.isEmpty ? DomainParseError.empty.message() : PreviousInput.validation(oldDomain, example: "example.com")
+            switch DomainParser.domain(input) {
+            case .success(let value):
+                #expect(expectedDomainError == nil, "\(input)")
+                #expect(value == oldDomain, "\(input)")
+            case .failure(let error):
+                #expect(error.message() == expectedDomainError, "\(input)")
+            }
+
+            let oldPattern = PreviousInput.pattern(input)
+            let expectedPatternError = oldPattern.isEmpty ? "Please enter a URL pattern" : PreviousInput.patternValidation(oldPattern)
+            switch DomainParser.urlPattern(input) {
+            case .success(let value):
+                #expect(expectedPatternError == nil, "\(input)")
+                #expect(value.pattern == oldPattern, "\(input)")
+                #expect(value.domain == PreviousInput.extracted(oldPattern), "\(input)")
+            case .failure(let error):
+                #expect(error.message(example: "youtube.com/shorts", pattern: true) == expectedPatternError, "\(input)")
+            }
+
+            #expect(DomainParser.legacyDomain(input).map { [$0] } ?? [] == PreviousInput.hosts([input]), "\(input)")
+            let oldPaste = PreviousInput.paste(input)
+            let newPaste = DomainParser.paste(input, existing: [], exampleDomain: "example.com")
+            #expect(newPaste.newDomains == oldPaste.new, "\(input)")
+            #expect(newPaste.remainingInput == oldPaste.remaining, "\(input)")
+            #expect(newPaste.error == oldPaste.error, "\(input)")
+        }
+    }
+}
