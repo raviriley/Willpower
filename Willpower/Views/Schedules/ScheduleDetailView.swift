@@ -51,14 +51,6 @@ struct ScheduleDetailView: View {
         viewModel.selectedSchedule
     }
 
-    /// Check if this schedule's time window is currently active
-    var isScheduleActive: Bool {
-        guard let trigger = schedule?.trigger else { return false }
-        let evaluator = TriggerEvaluator()
-        let result = evaluator.evaluateTrigger(trigger, visitRecords: [])
-        return result.isActive
-    }
-
     /// Check if this is an overnight schedule
     var isOvernightSchedule: Bool {
         let startMinutes = window.startHour * 60 + window.startMinute
@@ -67,8 +59,9 @@ struct ScheduleDetailView: View {
     }
 
     var body: some View {
-        Group {
+        TimelineView(.everyMinute) { context in
             if let schedule {
+                let isScheduleActive = TriggerEvaluator().evaluateTrigger(schedule.trigger, visitRecords: [], now: context.date).isActive
                 Form {
                     Section(schedule.blocklist.mode == .allow ? "Allowlist" : "Blocklist") {
                         LabeledContent("Name", value: schedule.blocklist.name)
