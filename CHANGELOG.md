@@ -24,6 +24,10 @@
 - A manual block lasts exactly the whole minutes shown
 - The Update Available badge no longer turns on and off while a release is published
 - Active Blocks on the Status page counts only blocks that have not expired
+- A list with no sites never starts a block, from Activate, a schedule, or a trigger
+- When two triggers start the same list, only the trigger that started a block shows as active
+- If saved lists or triggers can't be loaded, Willpower refuses edits instead of sending a partial set to the helper
+- Importing a backup with two lists of the same name and kind keeps both
 
 ### 1.0.11
 - Make "Update Available" sidebar indicator clickable to trigger Sparkle update

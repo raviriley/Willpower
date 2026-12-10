@@ -36,7 +36,7 @@ A block starts in one of three ways.
 - **Schedule.** When a list's schedule window is active and the list has no running block, the daemon starts a locked block that ends with the window.
 - **Visit count.** `BrowserMonitor` checks the active tab of each running browser every second. It reports a match at most once every 30 seconds per pattern. When the visits for a trigger's patterns reach its limit, the daemon starts a locked block for the trigger's duration and resets the counts. The block covers either one domain or a whole list, depending on the pattern's action.
 
-A block that starts from a list copies the list's domains, its mode, and its allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended.
+A block that starts from a list copies the list's domains, its mode, and its allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended. It also never starts a block from a list with no domains, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
 
 ## How the daemon enforces blocks
 
