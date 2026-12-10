@@ -2,6 +2,22 @@
 
 ## Releases
 
+### Unreleased
+- A visit-count trigger that starts an allowlist now starts it as an allowlist, not a blocklist
+- Editing or deleting lists no longer ends a locked block early
+- Deleting your last list or last trigger now reaches the helper
+- Sites removed from a running allowlist lose access at once
+- Allowlists have a setting that decides whether sites added during a block are allowed at once or after the block ends
+- When an allowlist whose last site was removed ends, web access comes back
+- A slow DNS lookup or a stuck system command no longer stalls the helper
+- The app asks you to reinstall the helper when it is registered but not responding
+- Several changes made in quick succession all reach the helper
+- The Activate button is off for an empty allowlist, as it already was for an empty blocklist
+- The app explains why an edit was not saved, such as an empty name or no days selected
+- A trigger shows as active when it started a list
+- The app sends its lists and triggers again when the helper comes back after being stopped
+- An associated domain that is not a valid domain is rejected for a regex URL pattern
+
 ### 1.0.11
 - Make "Update Available" sidebar indicator clickable to trigger Sparkle update
 - Add "Check for Updates" button to Settings
