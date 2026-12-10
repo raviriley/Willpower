@@ -23,7 +23,7 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for instructions on building from source an
 - **Blocklists**: Block distracting sites. Pick from presets or create your own.
 - **Allowlists**: Allow only the sites you need and block everything else.
 - Schedule-based and manual activation of blocklists and allowlists
-- Browser URL monitoring for visit-count triggers, including Safari, Chrome, Chromium, Arc, Ardia, Brave, and Edge. Allow Willpower to control your browser when macOS prompts for Automation permission.
+- Browser URL monitoring for visit-count triggers, including Safari, Chrome, Chromium, Arc, Ardia, Brave, Edge, and Firefox. Allow Willpower to control your browser when macOS prompts for Automation permission.
 - Unbreakable blocking: you won't be able to access blocked sites even if you restart your computer or delete the app.
 
 ## Known Limitations
