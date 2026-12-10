@@ -137,6 +137,7 @@ public enum DaemonCore {
         }
 
         let blocklist = mutableState.blocklists[blocklistIdx]
+        guard !blocklist.domains.isEmpty else { return state }
 
         // Check if already has an active locked block
         if let existingBlock = mutableState.activeBlocks.first(where: { $0.blocklistId == blocklistId }),
@@ -271,6 +272,7 @@ public enum DaemonCore {
 
         // PART 2: Evaluate blocklist schedule triggers (legacy, still useful)
         for (idx, blocklist) in mutableState.blocklists.enumerated() {
+            guard !blocklist.domains.isEmpty else { continue }
             // Only handle schedule-based triggers here (visit-count now independent)
             let hasScheduleTrigger = blocklist.triggers.contains { $0.type == .scheduleBased && $0.isEnabled }
             guard hasScheduleTrigger else { continue }
@@ -352,7 +354,8 @@ public enum DaemonCore {
                         startedAt: now,
                         expiresAt: expiresAt,
                         reason: .visitCountTrigger,
-                        isLocked: true
+                        isLocked: true,
+                        triggerId: trigger.id
                     )
 
                     mutableState.activeBlocks.append(block)
@@ -361,6 +364,7 @@ public enum DaemonCore {
                 case .activateBlocklist(let blocklistId):
                     // Activate the specified blocklist
                     if let blocklist = mutableState.blocklists.first(where: { $0.id == blocklistId }) {
+                        guard !blocklist.domains.isEmpty else { continue }
                         // Check if blocklist already has an active block
                         let existingBlocklistBlock = mutableState.activeBlocks.first {
                             $0.blocklistId == blocklistId && !$0.isExpired(at: now)
@@ -374,7 +378,8 @@ public enum DaemonCore {
                                 reason: .visitCountTrigger,
                                 startedAt: now,
                                 expiresAt: expiresAt,
-                                isLocked: true
+                                isLocked: true,
+                                triggerId: trigger.id
                             )
 
                             mutableState.activeBlocks.append(block)

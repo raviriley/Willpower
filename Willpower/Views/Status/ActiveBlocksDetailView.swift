@@ -16,10 +16,7 @@ struct ActiveBlocksDetailView: View {
         var result: [(trigger: IndependentTrigger, blocks: [ActiveBlock])] = []
 
         for trigger in viewModel.independentTriggers {
-            let patternIds = Set(trigger.urlPatterns.map(\.id))
-            let matchingBlocks = viewModel.activeBlocks.filter { block in
-                block.reason == .visitCountTrigger && patternIds.contains(block.blocklistId)
-            }
+            let matchingBlocks = viewModel.activeBlocks(for: trigger)
             if !matchingBlocks.isEmpty {
                 result.append((trigger: trigger, blocks: matchingBlocks))
             }
@@ -29,10 +26,8 @@ struct ActiveBlocksDetailView: View {
 
     /// Blocks not associated with an independent trigger (blocklist-based blocks)
     private var blocklistBlocks: [ActiveBlock] {
-        let triggerPatternIds = Set(viewModel.independentTriggers.flatMap { $0.urlPatterns.map(\.id) })
-        return viewModel.activeBlocks.filter { block in
-            block.reason != .visitCountTrigger || !triggerPatternIds.contains(block.blocklistId)
-        }
+        let groupedIds = Set(groupedTriggerBlocks.flatMap { $0.blocks.map(\.id) })
+        return viewModel.activeBlocks.filter { !groupedIds.contains($0.id) }
     }
 
     var body: some View {
@@ -65,22 +60,17 @@ struct TriggerBlockGroupView: View {
     let trigger: IndependentTrigger
     let blocks: [ActiveBlock]
 
-    private var blockedDomains: [String] {
-        blocks.flatMap(\.domains)
-    }
-
-    private var firstBlock: ActiveBlock? {
-        blocks.first
-    }
-
     var body: some View {
-        ActiveBlockCard(
-            title: trigger.name,
-            reason: .visitCountTrigger,
-            domains: blockedDomains,
-            expiresAt: firstBlock?.expiresAt,
-            isLocked: firstBlock?.isLocked ?? false
-        )
+        ForEach(blocks) { block in
+            ActiveBlockCard(
+                title: trigger.name,
+                reason: .visitCountTrigger,
+                domains: block.domains,
+                expiresAt: block.expiresAt,
+                isLocked: block.isLocked,
+                isAllowList: block.mode == .allow
+            )
+        }
     }
 }
 

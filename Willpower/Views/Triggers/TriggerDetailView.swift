@@ -12,6 +12,8 @@ struct TriggerDetailView: View {
     @Bindable var viewModel: WillpowerViewModel
 
     @State private var triggerName: String = ""
+    @State private var nameError: String?
+    @State private var patternsError: String?
     @State private var urlPatterns: [URLPattern] = []
     @State private var maxVisits: Int = 5
     @State private var blockDurationMinutes: Int = 60
@@ -32,12 +34,7 @@ struct TriggerDetailView: View {
     /// Check if this trigger has caused an active block right now
     var isTriggerActive: Bool {
         guard let trigger else { return false }
-        for pattern in trigger.urlPatterns {
-            if viewModel.activeBlocks.contains(where: { $0.blocklistId == pattern.id && !$0.isExpired }) {
-                return true
-            }
-        }
-        return false
+        return !viewModel.activeBlocks(for: trigger).isEmpty
     }
 
     /// Total visits for this trigger
@@ -105,6 +102,7 @@ struct TriggerDetailView: View {
                     // Trigger Name
                     Section("Trigger Name") {
                         TextField("", text: $triggerName, prompt: Text("Limit Doomscrolling"))
+                        if let nameError { Text(nameError).font(.caption).foregroundStyle(.red) }
                     }
 
                     // Status Section
@@ -149,6 +147,7 @@ struct TriggerDetailView: View {
 
                     // URL Patterns Section
                     Section("URL Patterns to Monitor") {
+                        if let patternsError { Text(patternsError).font(.caption).foregroundStyle(.red) }
                         ForEach(urlPatterns) { pattern in
                             HStack(alignment: .center) {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -347,6 +346,8 @@ struct TriggerDetailView: View {
     private func loadTriggerData() {
         if let trigger {
             triggerName = trigger.name
+            nameError = nil
+            patternsError = nil
             urlPatterns = trigger.urlPatterns
             maxVisits = trigger.maxVisits
             blockDurationMinutes = trigger.blockDurationSeconds / 60
@@ -411,12 +412,12 @@ struct TriggerDetailView: View {
         guard let existingTrigger = trigger else { return }
 
         let name = triggerName.trimmingCharacters(in: .whitespaces)
-        // Only save if name is valid and patterns exist
-        guard !name.isEmpty, !urlPatterns.isEmpty else { return }
+        nameError = name.isEmpty ? "Name cannot be empty. The previous name was kept." : nil
+        patternsError = urlPatterns.isEmpty ? "Add a URL pattern. The previous patterns were kept." : nil
 
         var updated = existingTrigger
-        updated.name = name
-        updated.urlPatterns = urlPatterns
+        if !name.isEmpty { updated.name = name }
+        if !urlPatterns.isEmpty { updated.urlPatterns = urlPatterns }
         updated.maxVisits = maxVisits
         updated.blockDurationSeconds = blockDurationMinutes * 60
 

@@ -28,7 +28,7 @@ struct ListsView: View {
                         if mode == .block { viewModel.isShowingActivationSheet = true }
                         else { viewModel.isShowingAllowlistActivationSheet = true }
                     }
-                    .disabled(viewModel.isBlocklistActive(list) || (!style.allowEmptyActivation && list.domains.isEmpty))
+                    .disabled(viewModel.isBlocklistActive(list) || list.domains.isEmpty)
                     Divider()
                     Button("Delete", role: .destructive) {
                         listToDelete = list

@@ -13,6 +13,57 @@ struct DaemonCoreTests {
         calendar.date(from: DateComponents(year: 2026, month: 1, day: day, hour: hour, minute: minute))!
     }
 
+    @Test(arguments: [BlocklistMode.block, .allow])
+    func manualActivationRequiresDomains(mode: BlocklistMode) {
+        let now = date(5, 12)
+        for domains in [[], ["example.com"]] {
+            let list = BlocklistConfig(name: "List", domains: domains, mode: mode)
+            let state = DaemonCore.activateBlocklist(list.id, trigger: nil, isLocked: true, state: WillpowerState(blocklists: [list]), now: now)
+            #expect(state.activeBlocks.count == (domains.isEmpty ? 0 : 1))
+            #expect(state.blocklists[0].isActive == !domains.isEmpty)
+        }
+    }
+
+    @Test(arguments: [BlocklistMode.block, .allow])
+    func scheduledActivationRequiresDomains(mode: BlocklistMode) {
+        let now = date(5, 12)
+        let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [2])
+        for domains in [[], ["example.com"]] {
+            let list = BlocklistConfig(name: "List", domains: domains, mode: mode, triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [window]))])
+            let state = DaemonCore.evaluateTriggers(state: WillpowerState(blocklists: [list]), triggerEvaluator: TriggerEvaluator(), now: now, calendar: calendar)
+            #expect(state.activeBlocks.count == (domains.isEmpty ? 0 : 1))
+            #expect(state.blocklists[0].isActive == !domains.isEmpty)
+        }
+    }
+
+    @Test(arguments: [BlocklistMode.block, .allow])
+    func visitActivationRequiresDomains(mode: BlocklistMode) {
+        let now = date(5, 12)
+        for domains in [[], ["example.com"]] {
+            let list = BlocklistConfig(name: "List", domains: domains, mode: mode)
+            let pattern = URLPattern(pattern: "video.com", associatedDomain: "video.com", blockAction: .activateBlocklist(blocklistId: list.id))
+            let trigger = IndependentTrigger(name: "Visits", urlPatterns: [pattern], maxVisits: 1, blockDurationSeconds: 300)
+            var initial = WillpowerState(blocklists: [list], independentTriggers: [trigger])
+            _ = DaemonCore.apply(.reportVisit(patternId: pattern.id, url: pattern.pattern), to: &initial, now: now)
+            let state = DaemonCore.evaluateIndependentTriggers(state: initial, now: now)
+            #expect(state.activeBlocks.count == (domains.isEmpty ? 0 : 1))
+            #expect(state.blocklists[0].isActive == !domains.isEmpty)
+        }
+    }
+
+    @Test(arguments: [BlocklistMode.block, .allow])
+    func emptyListDoesNotReplaceRunningBlock(mode: BlocklistMode) {
+        let now = date(5, 12)
+        var list = BlocklistConfig(name: "List", domains: ["example.com"], mode: mode)
+        let block = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: nil, isLocked: true)
+        list.domains = []
+        let initial = WillpowerState(blocklists: [list], activeBlocks: [block])
+        let manual = DaemonCore.activateBlocklist(list.id, trigger: nil, isLocked: false, state: initial, now: now)
+        let evaluated = DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: TriggerEvaluator(), now: now, calendar: calendar)
+        #expect(manual.activeBlocks == [block])
+        #expect(evaluated.activeBlocks == [block])
+    }
+
     @Test func activationAndLockedDeactivation() {
         let now = date(5, 12)
         let list = BlocklistConfig(name: "Allowed", domains: ["example.com"], mode: .allow)
@@ -144,6 +195,28 @@ struct DaemonCoreTests {
         #expect(evening.activeBlocks[0].expiresAt == date(6, 6))
         #expect(morning.activeBlocks[0].expiresAt == date(6, 6))
         #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(6, 7), calendar: calendar).activeBlocks.isEmpty)
+    }
+
+    @Test func visitBlocksRecordTheirOriginatingTrigger() throws {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "Allowed", domains: ["safe.com"], mode: .allow)
+        let domain = URLPattern(pattern: "video.com", associatedDomain: "video.com")
+        let activation = URLPattern(pattern: "news.com", associatedDomain: "news.com", blockAction: .activateBlocklist(blocklistId: list.id))
+        let trigger = IndependentTrigger(name: "Visits", urlPatterns: [domain, activation], maxVisits: 1, blockDurationSeconds: 300)
+        var state = WillpowerState(blocklists: [list], independentTriggers: [trigger])
+        _ = DaemonCore.apply(.reportVisit(patternId: domain.id, url: domain.pattern), to: &state, now: now)
+        state = DaemonCore.evaluateIndependentTriggers(state: state, now: now)
+        #expect(state.activeBlocks.count == 2)
+        for block in state.activeBlocks {
+            let data = try JSONEncoder().encode(block)
+            let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(json["triggerId"] as? String == trigger.id.uuidString)
+            #expect(try JSONDecoder().decode(ActiveBlock.self, from: data) == block)
+            var legacy = json
+            legacy.removeValue(forKey: "triggerId")
+            let legacyBlock = try JSONDecoder().decode(ActiveBlock.self, from: JSONSerialization.data(withJSONObject: legacy))
+            #expect(legacyBlock.triggerId == nil)
+        }
     }
 
     @Test func visitThresholdKeepsActivatedAllowlistMode() throws {

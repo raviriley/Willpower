@@ -155,7 +155,7 @@ struct ActivationSheet: View {
                 .keyboardShortcut(.return)
                 .buttonStyle(.borderedProminent)
                 .tint(mode == .block ? (isLocked ? .red : .accentColor) : style.tint)
-                .disabled(!style.allowEmptyActivation && blocklist.domains.isEmpty)
+                .disabled(blocklist.domains.isEmpty)
             }
         }
         .padding(24)
@@ -169,7 +169,7 @@ struct ActivationSheet: View {
     }
 
     private func activateAndDismiss() {
-        guard let blocklist, style.allowEmptyActivation || !blocklist.domains.isEmpty else { return }
+        guard let blocklist, !blocklist.domains.isEmpty else { return }
         let durationSeconds = Int(durationMinutes * 60)
         viewModel.activateBlocklist(blocklist, durationSeconds: durationSeconds, isLocked: isLocked)
         dismiss()

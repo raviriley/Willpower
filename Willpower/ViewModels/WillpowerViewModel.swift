@@ -98,6 +98,10 @@ final class WillpowerViewModel {
     private var syncTimer: Timer?
     private let browserMonitor: BrowserMonitor
     private var hasCheckedDaemonVersion = false
+    private var heartbeatWasFresh = false
+    private var savedConfigurationDecoded = true
+    private var blocklistsDecoded = true
+    private var triggersDecoded = true
 
     /// Reference to DaemonManager for auto-updating daemon on app update
     var daemonManager: DaemonManager?
@@ -106,6 +110,10 @@ final class WillpowerViewModel {
     private let localBlocklistsKey = "willpower.local.blocklists"
     /// Local storage key for independent triggers
     private let localTriggersKey = "willpower.local.triggers"
+
+    private var hasSavedConfiguration: Bool {
+        defaults.data(forKey: localBlocklistsKey) != nil || defaults.data(forKey: localTriggersKey) != nil
+    }
     /// Local storage keys for global daily reset time
     private let localDailyResetHourKey = "willpower.local.dailyResetHour"
     private let localDailyResetMinuteKey = "willpower.local.dailyResetMinute"
@@ -124,9 +132,6 @@ final class WillpowerViewModel {
 
         // Load initial state from local storage
         loadLocalState()
-
-        // Sync daily reset time to daemon on startup
-        try? ipcManager.updateDailyResetTime(hour: dailyResetHour, minute: dailyResetMinute)
 
         // Setup browser monitor callback
         Task {
@@ -151,13 +156,27 @@ final class WillpowerViewModel {
     // MARK: - Local Storage (Fallback)
 
     private func loadLocalState() {
-        if let data = defaults.data(forKey: localBlocklistsKey),
-           let saved = try? JSONDecoder().decode([BlocklistConfig].self, from: data) {
-            blocklists = saved
+        if let data = defaults.data(forKey: localBlocklistsKey) {
+            do {
+                blocklists = try JSONDecoder().decode([BlocklistConfig].self, from: data)
+                blocklistsDecoded = true
+            } catch {
+                blocklistsDecoded = false
+                logger.error("Saved blocklists could not be decoded: \(error.localizedDescription)")
+            }
         }
-        if let data = defaults.data(forKey: localTriggersKey),
-           let saved = try? JSONDecoder().decode([IndependentTrigger].self, from: data) {
-            independentTriggers = saved
+        if let data = defaults.data(forKey: localTriggersKey) {
+            do {
+                independentTriggers = try JSONDecoder().decode([IndependentTrigger].self, from: data)
+                triggersDecoded = true
+            } catch {
+                triggersDecoded = false
+                logger.error("Saved triggers could not be decoded: \(error.localizedDescription)")
+            }
+        }
+        savedConfigurationDecoded = blocklistsDecoded && triggersDecoded
+        if !savedConfigurationDecoded {
+            errorMessage = "Willpower couldn't load your saved lists or triggers. They are unchanged on disk. Use Report a Bug in Settings to tell us."
         }
         if defaults.object(forKey: localDailyResetHourKey) != nil {
             dailyResetHour = defaults.integer(forKey: localDailyResetHourKey)
@@ -165,11 +184,20 @@ final class WillpowerViewModel {
         }
     }
 
+    private func canChangeConfiguration() -> Bool {
+        guard savedConfigurationDecoded else {
+            errorMessage = "Willpower couldn't load your saved lists or triggers. They are unchanged on disk. Use Report a Bug in Settings to tell us."
+            return false
+        }
+        return true
+    }
+
     private func saveLocalState() {
-        if let data = try? JSONEncoder().encode(blocklists) {
+        guard savedConfigurationDecoded else { return }
+        if blocklistsDecoded, let data = try? JSONEncoder().encode(blocklists) {
             defaults.set(data, forKey: localBlocklistsKey)
         }
-        if let data = try? JSONEncoder().encode(independentTriggers) {
+        if triggersDecoded, let data = try? JSONEncoder().encode(independentTriggers) {
             defaults.set(data, forKey: localTriggersKey)
         }
         defaults.set(dailyResetHour, forKey: localDailyResetHourKey)
@@ -260,7 +288,27 @@ final class WillpowerViewModel {
     func syncState() {
         // Check daemon status
         daemonManager?.refreshStatus()
-        lastDaemonHeartbeat = daemonManager?.lastHeartbeat
+        lastDaemonHeartbeat = ipcManager.lastDaemonHeartbeat()
+        let heartbeatIsFresh = ipcManager.isDaemonAlive()
+        if !heartbeatIsFresh {
+            heartbeatWasFresh = false
+        } else if !heartbeatWasFresh {
+            if !hasSavedConfiguration {
+                heartbeatWasFresh = true
+            } else if savedConfigurationDecoded {
+                do {
+                    try ipcManager.updateBlocklists(blocklists)
+                    try ipcManager.updateIndependentTriggers(independentTriggers)
+                    try ipcManager.updateDailyResetTime(hour: dailyResetHour, minute: dailyResetMinute)
+                    heartbeatWasFresh = true
+                } catch {
+                    logger.error("Could not resend configuration after daemon reconnect: \(error.localizedDescription)")
+                }
+            } else {
+                logger.error("Skipping daemon configuration resend because saved configuration could not be decoded")
+                heartbeatWasFresh = true
+            }
+        }
 
         // Only sync FROM daemon if it's actually running
         if isDaemonRunning {
@@ -300,14 +348,6 @@ final class WillpowerViewModel {
                     daemonManager?.reinstall()
                 }
             }
-        } else {
-            // Daemon not running - ensure local state is loaded
-            if blocklists.isEmpty || independentTriggers.isEmpty {
-                loadLocalState()
-            }
-            // Don't clear activeBlocks/visitRecords when daemon appears down briefly
-            // This prevents UI flickering due to momentary heartbeat delays
-            // The blocks will naturally expire based on their expiresAt time
         }
     }
 
@@ -315,6 +355,7 @@ final class WillpowerViewModel {
 
     /// Create a new blocklist
     func createBlocklist(name: String, domains: [String]) {
+        guard canChangeConfiguration() else { return }
         let cleanedDomains = domains.map { cleanDomain($0) }.filter { !$0.isEmpty }
         let newBlocklist = BlocklistConfig(name: name, domains: cleanedDomains)
 
@@ -329,6 +370,7 @@ final class WillpowerViewModel {
 
     /// Create a new allow list
     func createAllowlist(name: String, domains: [String]) {
+        guard canChangeConfiguration() else { return }
         let cleanedDomains = domains.map { cleanDomain($0) }.filter { !$0.isEmpty }
         let newAllowlist = BlocklistConfig(name: name, domains: cleanedDomains, mode: .allow)
 
@@ -343,6 +385,7 @@ final class WillpowerViewModel {
 
     /// Import a full blocklist (preserves triggers/schedules and mode)
     func importBlocklist(_ blocklist: BlocklistConfig) {
+        guard canChangeConfiguration() else { return }
         // Create new blocklist with fresh ID but preserve triggers and mode
         var imported = BlocklistConfig(
             name: blocklist.name,
@@ -362,6 +405,7 @@ final class WillpowerViewModel {
 
     /// Update an existing blocklist
     func updateBlocklist(_ blocklist: BlocklistConfig) {
+        guard canChangeConfiguration() else { return }
         guard let index = blocklists.firstIndex(where: { $0.id == blocklist.id }) else { return }
 
         var updated = blocklist
@@ -377,6 +421,7 @@ final class WillpowerViewModel {
 
     /// Delete a blocklist
     func deleteBlocklist(_ blocklist: BlocklistConfig) {
+        guard canChangeConfiguration() else { return }
         if let activeBlock = activeBlocks.first(where: { $0.blocklistId == blocklist.id }),
            activeBlock.isLocked && !activeBlock.isExpired {
             errorMessage = "Cannot delete blocklist with active locked block"
@@ -399,6 +444,7 @@ final class WillpowerViewModel {
 
     /// Sync current blocklists to IPC (best effort, doesn't fail UI)
     private func syncBlocklistsToIPC() {
+        guard savedConfigurationDecoded else { return }
         do {
             try ipcManager.updateBlocklists(blocklists)
             // Also reconfigure browser monitor with new patterns
@@ -493,6 +539,7 @@ final class WillpowerViewModel {
     @discardableResult
     func addSchedule(to blocklist: BlocklistConfig, schedule: ScheduleBasedTrigger) -> UUID {
         let trigger = TriggerConfig.scheduleBased(schedule)
+        guard canChangeConfiguration() else { return trigger.id }
 
         guard var updated = blocklists.first(where: { $0.id == blocklist.id }) else { return trigger.id }
 
@@ -503,6 +550,7 @@ final class WillpowerViewModel {
 
     /// Remove a schedule trigger from a blocklist
     func removeSchedule(triggerId: UUID, from blocklist: BlocklistConfig) {
+        guard canChangeConfiguration() else { return }
         guard var updated = blocklists.first(where: { $0.id == blocklist.id }) else { return }
         updated.triggers.removeAll { $0.id == triggerId }
         updateBlocklist(updated)
@@ -510,6 +558,7 @@ final class WillpowerViewModel {
 
     /// Update an existing schedule trigger
     func updateSchedule(triggerId: UUID, in blocklist: BlocklistConfig, newSchedule: ScheduleBasedTrigger) {
+        guard canChangeConfiguration() else { return }
         guard var updated = blocklists.first(where: { $0.id == blocklist.id }) else { return }
 
         // Find and update the trigger
@@ -532,6 +581,7 @@ final class WillpowerViewModel {
 
     /// Create a new independent trigger
     func createIndependentTrigger(_ trigger: IndependentTrigger) {
+        guard canChangeConfiguration() else { return }
         // Update local state first
         independentTriggers.append(trigger)
         saveLocalState()
@@ -550,6 +600,7 @@ final class WillpowerViewModel {
 
     /// Update an existing independent trigger
     func updateIndependentTrigger(_ trigger: IndependentTrigger) {
+        guard canChangeConfiguration() else { return }
         guard let index = independentTriggers.firstIndex(where: { $0.id == trigger.id }) else { return }
 
         var updated = trigger
@@ -568,6 +619,7 @@ final class WillpowerViewModel {
 
     /// Delete an independent trigger
     func deleteIndependentTrigger(_ trigger: IndependentTrigger) {
+        guard canChangeConfiguration() else { return }
         // Update local state first (optimistic update)
         independentTriggers.removeAll { $0.id == trigger.id }
         saveLocalState()
@@ -591,6 +643,7 @@ final class WillpowerViewModel {
 
     /// Sync current independent triggers to IPC (best effort, doesn't fail UI)
     private func syncTriggersToIPC() {
+        guard savedConfigurationDecoded else { return }
         do {
             try ipcManager.updateIndependentTriggers(independentTriggers)
             // Note: Don't call syncState() here - it would read stale daemon state
@@ -605,6 +658,7 @@ final class WillpowerViewModel {
 
     /// Update the global daily visit counter reset time
     func updateDailyResetTime(hour: Int, minute: Int) {
+        guard canChangeConfiguration() else { return }
         dailyResetHour = hour
         dailyResetMinute = minute
         saveLocalState()
@@ -657,6 +711,20 @@ final class WillpowerViewModel {
     /// Get active block for a blocklist
     func activeBlock(for blocklist: BlocklistConfig) -> ActiveBlock? {
         activeBlocks.first { $0.blocklistId == blocklist.id && !$0.isExpired }
+    }
+
+    /// Visit-count blocks caused by this trigger's domain or list actions.
+    func activeBlocks(for trigger: IndependentTrigger) -> [ActiveBlock] {
+        let ids = Set(trigger.urlPatterns.map { pattern -> UUID in
+            switch pattern.blockAction {
+            case .blockDomain: return pattern.id
+            case .activateBlocklist(let blocklistId): return blocklistId
+            }
+        })
+        return activeBlocks.filter {
+            !$0.isExpired && $0.reason == .visitCountTrigger &&
+                ($0.triggerId.map { $0 == trigger.id } ?? ids.contains($0.blocklistId))
+        }
     }
 
     /// Check if blocklist is currently active

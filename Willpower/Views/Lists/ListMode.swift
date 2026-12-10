@@ -49,12 +49,7 @@ struct ListMode {
     let lockLabel: String
     let lockWarning: String
     let startLabel: String
-    let allowEmptyActivation: Bool
-    let allowEmptySave: Bool
-    let domainLockSource: DomainLockSource
     let presets: [ListPreset]
-
-    enum DomainLockSource { case originalDomains, activeSnapshot }
 
     static func forMode(_ mode: BlocklistMode) -> Self {
         switch mode {
@@ -80,7 +75,6 @@ struct ListMode {
                 domainFooter: "Paste a URL or a list of domains (separated by commas, spaces or new lines) to add them right away.",
                 activeDomainFooter: "New domains will be blocked immediately.", domainExample: "youtube.com",
                 activationVerb: "blocked", lockLabel: "Lock Block", lockWarning: "This block cannot be cancelled once started", startLabel: "Start Block",
-                allowEmptyActivation: true, allowEmptySave: false, domainLockSource: .originalDomains,
                 presets: [
                     .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil),
                     .init(name: "News & Reddit", icon: "newspaper", domains: ["reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com", "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"], subtitle: nil),
@@ -98,16 +92,18 @@ struct ListMode {
                 caution: "An active allow list blocks **all** websites except the ones listed below. Make sure you've added every domain you need before activating.",
                 inactiveDescription: "Only the listed domains will be accessible when active",
                 triggerDescription: "Triggers automatically activate this allow list based on schedules or visit counts.",
-                activeTitle: "Allow List is Active", activeDescription: "You can add new domains but cannot remove existing ones until it expires.",
+                activeTitle: "Allow List is Active", activeDescription: "You can remove allowed sites now. Sites you add are allowed right away.",
                 lockedDescription: "This allow list cannot be deactivated until it expires", deactivateLabel: "Deactivate Allow List", deactivateTitle: "Deactivate Allow List?",
                 deactivateMessage: { _ in "This will restore normal browsing. All websites will become accessible again." },
                 deleteLabel: "Delete Allow List", deleteTitle: "Delete Allow List?",
-                deleteMessage: { "Are you sure you want to delete \"\($0.name)\"? This cannot be undone." },
+                deleteMessage: { list in
+                    let count = list.triggers.filter { $0.type == .scheduleBased }.count
+                    return count > 0 ? "This will also delete \(count) schedule(s) attached to \"\(list.name)\". This cannot be undone." : "Are you sure you want to delete \"\(list.name)\"? This cannot be undone."
+                },
                 domainTitle: "Allowed Domains", domainHelp: "Cannot remove while allow list is active",
                 domainFooter: "Only these domains will be accessible. All other websites will be blocked.",
                 activeDomainFooter: nil, domainExample: "google.com",
                 activationVerb: "allowed", lockLabel: "Lock Allow List", lockWarning: "This allow list cannot be cancelled once started", startLabel: "Start Allow List",
-                allowEmptyActivation: false, allowEmptySave: true, domainLockSource: .activeSnapshot,
                 presets: [
                     .init(name: "Work Focus", icon: "briefcase", domains: ["google.com", "gmail.com", "github.com", "stackoverflow.com", "slack.com", "notion.com", "linear.app", "figma.com"], subtitle: "Productivity apps and tools"),
                     .init(name: "Study Mode", icon: "book", domains: ["google.com", "wikipedia.org", "khanacademy.org", "coursera.org", "wolframalpha.com"], subtitle: "Educational resources")

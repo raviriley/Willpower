@@ -110,12 +110,7 @@ struct TriggerRowView: View {
 
     /// Check if this trigger is currently active (caused a block)
     var isActive: Bool {
-        for pattern in trigger.urlPatterns {
-            if viewModel.activeBlocks.contains(where: { $0.blocklistId == pattern.id && !$0.isExpired }) {
-                return true
-            }
-        }
-        return false
+        !viewModel.activeBlocks(for: trigger).isEmpty
     }
 
     /// Total visits for this trigger

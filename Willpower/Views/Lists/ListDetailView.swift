@@ -20,11 +20,11 @@ struct ListDetailView: View {
 
     // Inline editing state
     @State private var name: String = ""
+    @State private var nameError: String?
     @State private var domains: [String] = []
     @State private var newDomain: String = ""
     /// Error from the last submit and the field text it describes, shown until the field is edited
     @State private var domainError: (message: String, input: String)?
-    @State private var originalDomains: Set<String> = []
 
     /// Get the current blocklist from viewModel (always fresh)
     var blocklist: BlocklistConfig? {
@@ -43,11 +43,8 @@ struct ListDetailView: View {
 
     /// Check if a domain can be deleted (only new domains when active)
     func canDeleteDomain(_ domain: String) -> Bool {
-        if !isBlocklistActive { return true }
-        switch style.domainLockSource {
-        case .originalDomains: return !originalDomains.contains(domain)
-        case .activeSnapshot: return !(activeBlock?.domains.contains(domain) ?? true)
-        }
+        if mode == .allow || !isBlocklistActive { return true }
+        return !(activeBlock?.domains.contains(domain) ?? true)
     }
 
     /// Independent triggers that target this blocklist
@@ -84,9 +81,29 @@ struct ListDetailView: View {
                     Section("Name") {
                         TextField(style.namePlaceholder, text: $name)
                             .textFieldStyle(.plain)
-                            .onChange(of: name) { _, newValue in
-                                saveIfValid()
-                            }
+                            .onChange(of: name) { _, _ in saveIfValid() }
+                        if let nameError {
+                            Text(nameError).font(.caption).foregroundStyle(.red)
+                        }
+                    }
+
+                    if mode == .allow {
+                        Section {
+                            Toggle("Allow sites I add during a block right away", isOn: Binding(
+                                get: { blocklist.allowsAdditionsDuringBlock },
+                                set: { value in
+                                    var updated = blocklist
+                                    updated.allowsAdditionsDuringBlock = value
+                                    viewModel.updateBlocklist(updated)
+                                }
+                            ))
+                            .disabled(isBlocklistActive)
+                            Text(blocklist.allowsAdditionsDuringBlock
+                                 ? "Sites you add during a block become available immediately."
+                                 : "Sites you add during a block become available after that block ends.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     // Status & Actions Section
@@ -170,7 +187,7 @@ struct ListDetailView: View {
                             .buttonStyle(.borderedProminent)
                             .tint(mode == .allow ? style.tint : nil)
                             .controlSize(.large)
-                            .disabled(!style.allowEmptyActivation && domains.isEmpty)
+                            .disabled(domains.isEmpty)
                         }
                     }
 
@@ -219,7 +236,9 @@ struct ListDetailView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(style.activeTitle)
                                         .font(.headline)
-                                    Text(style.activeDescription)
+                                    Text(mode == .allow && activeBlock?.allowsAdditions == false
+                                         ? "You can remove allowed sites now. Sites you add wait until this block ends."
+                                         : style.activeDescription)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -264,6 +283,13 @@ struct ListDetailView: View {
                                     .font(.system(.body, design: .monospaced))
 
                                 Spacer()
+
+                                if mode == .allow, let activeBlock,
+                                   !activeBlock.allowsAdditions && !activeBlock.domains.contains(domain) {
+                                    Text("Allowed after this block ends")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
 
                                 if canDeleteDomain(domain) {
                                     Button(role: .destructive) {
@@ -355,7 +381,7 @@ struct ListDetailView: View {
                         viewModel.deleteBlocklist(blocklist)
                     }
                 } message: {
-                    Text("Are you sure you want to delete \"\(blocklist.name)\"? This cannot be undone.")
+                    Text(style.deleteMessage(blocklist))
                 }
             } else {
                 ContentUnavailableView(
@@ -376,8 +402,8 @@ struct ListDetailView: View {
     private func loadBlocklistData() {
         if let blocklist {
             name = blocklist.name
+            nameError = nil
             domains = blocklist.domains
-            originalDomains = Set(blocklist.domains)
             newDomain = ""
             domainError = nil
         }
@@ -398,10 +424,8 @@ struct ListDetailView: View {
         guard var updated = blocklist else { return }
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
 
-        // Only save if name is valid and domains exist
-        guard !trimmedName.isEmpty, style.allowEmptySave || !domains.isEmpty else { return }
-
-        updated.name = trimmedName
+        nameError = trimmedName.isEmpty ? "Name cannot be empty. The previous name was kept." : nil
+        if !trimmedName.isEmpty { updated.name = trimmedName }
         updated.domains = domains
         viewModel.updateBlocklist(updated)
     }
