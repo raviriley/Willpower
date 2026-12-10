@@ -22,6 +22,7 @@ public actor BrowserMonitor {
         case chromium = "Chromium"
         case brave = "Brave Browser"
         case arc = "Arc"
+        case ardia = "Ardia"
         case edge = "Microsoft Edge"
         case firefox = "Firefox"
 
@@ -32,6 +33,7 @@ public actor BrowserMonitor {
             case .chromium: return "org.chromium.Chromium"
             case .brave: return "com.brave.Browser"
             case .arc: return "company.thebrowser.Browser"
+            case .ardia: return "com.ardia.browser"
             case .edge: return "com.microsoft.edgemac"
             case .firefox: return "org.mozilla.firefox"
             }
@@ -50,8 +52,8 @@ public actor BrowserMonitor {
                 return ""
                 """
 
-            case .chrome, .chromium, .brave, .edge:
-                // Chromium-based browsers share the same AppleScript model
+            case .chrome, .chromium, .brave, .edge, .ardia:
+                // These browsers expose the active tab through the same AppleScript model
                 return """
                 tell application "\(rawValue)"
                     if (count of windows) > 0 then
