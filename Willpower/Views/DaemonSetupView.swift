@@ -10,6 +10,7 @@ import ServiceManagement
 
 struct DaemonSetupView: View {
     @Bindable var daemonManager: DaemonManager
+    let daemonIsAlive: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -59,7 +60,13 @@ struct DaemonSetupView: View {
     @ViewBuilder
     private var actionButtons: some View {
         HStack(spacing: 16) {
-            if daemonManager.needsInstallation {
+            if daemonManager.hasStaleRegistration(daemonIsAlive: daemonIsAlive) {
+                Button(daemonManager.isReinstalling ? "Reinstalling…" : "Reinstall Background Helper") {
+                    daemonManager.reinstall()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(daemonManager.isReinstalling)
+            } else if daemonManager.needsInstallation {
                 Button("Install Background Helper") {
                     daemonManager.register()
                 }
@@ -85,5 +92,5 @@ struct DaemonSetupView: View {
 }
 
 #Preview {
-    DaemonSetupView(daemonManager: DaemonManager())
+    DaemonSetupView(daemonManager: DaemonManager(), daemonIsAlive: false)
 }
