@@ -402,24 +402,81 @@ final class WillpowerViewModel {
         syncBlocklistsToIPC()
     }
 
-    /// Import a full blocklist (preserves triggers/schedules and mode)
-    func importBlocklist(_ blocklist: BlocklistConfig) {
+    func exportData() throws -> Data {
+        try JSONEncoder().encode(ConfigurationBackup(
+            blocklists: blocklists, triggers: independentTriggers, exportedAt: Date()
+        ))
+    }
+
+    func exportData(to url: URL) throws {
+        try exportData().write(to: url, options: .atomic)
+    }
+
+    func importData(from url: URL) throws {
+        try importData(Data(contentsOf: url))
+    }
+
+    func importData(_ data: Data) throws {
         guard canChangeConfiguration() else { return }
-        // Create new blocklist with fresh ID but preserve triggers and mode
-        var imported = BlocklistConfig(
-            name: blocklist.name,
-            domains: blocklist.domains.compactMap { DomainParser.legacyDomain($0) },
-            mode: blocklist.mode
-        )
-        imported.triggers = blocklist.triggers
-        imported.isActive = false  // Don't auto-activate imported blocklists
-
-        // Update local state first
-        blocklists.append(imported)
+        let backup = try JSONDecoder().decode(ConfigurationBackup.self, from: data)
+        guard Set(backup.blocklists.map(\.id)).count == backup.blocklists.count,
+              Set(backup.triggers.map(\.id)).count == backup.triggers.count else {
+            throw ConfigurationImportError.duplicateIDs
+        }
+        var lists = blocklists
+        var triggers = independentTriggers
+        var listIDs: [UUID: UUID] = [:]
+        var addedListIDs = Set<UUID>()
+        for list in backup.blocklists {
+            if let existing = lists.first(where: { $0.id == list.id || ($0.name == list.name && $0.mode == list.mode) }) {
+                listIDs[list.id] = existing.id
+            } else {
+                var imported = list
+                imported.id = UUID()
+                imported.isActive = false
+                imported.domains = list.domains.compactMap { DomainParser.legacyDomain($0) }
+                listIDs[list.id] = imported.id
+                addedListIDs.insert(imported.id)
+                lists.append(imported)
+            }
+        }
+        func remap(_ patterns: [URLPattern]) throws -> [URLPattern] {
+            try patterns.map { pattern in
+                var imported = pattern
+                imported.id = UUID()
+                if case .activateBlocklist(let oldID) = pattern.blockAction {
+                    guard let id = listIDs[oldID] ?? lists.first(where: { $0.id == oldID })?.id else {
+                        throw ConfigurationImportError.missingList
+                    }
+                    imported.blockAction = .activateBlocklist(blocklistId: id)
+                }
+                return imported
+            }
+        }
+        for index in lists.indices where addedListIDs.contains(lists[index].id) {
+            for triggerIndex in lists[index].triggers.indices {
+                lists[index].triggers[triggerIndex].id = UUID()
+                if let patterns = lists[index].triggers[triggerIndex].visitCount?.urlPatterns {
+                    let remapped = try remap(patterns)
+                    lists[index].triggers[triggerIndex].visitCount?.urlPatterns = remapped
+                }
+            }
+        }
+        for trigger in backup.triggers {
+            guard !triggers.contains(where: { $0.id == trigger.id || $0.name == trigger.name }) else { continue }
+            var imported = trigger
+            imported.urlPatterns = try remap(trigger.urlPatterns)
+            triggers.append(imported)
+        }
+        blocklists = lists
+        independentTriggers = triggers
         saveLocalState()
-
-        // Try to sync to IPC (best effort)
         syncBlocklistsToIPC()
+        syncTriggersToIPC()
+        reconfigureBrowserMonitor()
+        if !isBrowserMonitoringActive && hasVisitCountTriggers {
+            startBrowserMonitoring()
+        }
     }
 
     /// Update an existing blocklist
@@ -781,5 +838,23 @@ final class WillpowerViewModel {
     /// Clear error message
     func clearError() {
         errorMessage = nil
+    }
+}
+
+struct ConfigurationBackup: Codable {
+    let blocklists: [BlocklistConfig]
+    let triggers: [IndependentTrigger]
+    let exportedAt: Date
+}
+
+private enum ConfigurationImportError: LocalizedError {
+    case duplicateIDs
+    case missingList
+
+    var errorDescription: String? {
+        switch self {
+        case .duplicateIDs: return "The backup contains duplicate list or trigger IDs. Nothing was imported."
+        case .missingList: return "A trigger refers to a list missing from the backup. Nothing was imported."
+        }
     }
 }

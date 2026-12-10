@@ -325,57 +325,26 @@ struct SettingsView: View {
     }
 
     private func exportData() {
-        let export = ExportData(
-            blocklists: viewModel.blocklists,
-            triggers: viewModel.independentTriggers,
-            exportedAt: Date()
-        )
-
-        guard let jsonData = try? JSONEncoder().encode(export),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
-            return
-        }
-
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "willpower-backup.json"
         panel.title = "Export Data"
-
-        if panel.runModal() == .OK, let url = panel.url {
-            try? jsonString.write(to: url, atomically: true, encoding: .utf8)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try viewModel.exportData(to: url)
+        } catch {
+            viewModel.errorMessage = "Failed to export: \(error.localizedDescription)"
         }
     }
 
     private func handleImport(_ result: Result<[URL], Error>) {
-        guard case .success(let urls) = result,
-              let url = urls.first else {
-            return
-        }
-
-        guard url.startAccessingSecurityScopedResource() else {
-            return
-        }
-        defer { url.stopAccessingSecurityScopedResource() }
-
-        guard let data = try? Data(contentsOf: url),
-              let importData = try? JSONDecoder().decode(ExportData.self, from: data) else {
-            viewModel.errorMessage = "Failed to import: Invalid file format"
-            return
-        }
-
-        // Merge imported blocklists (avoid duplicates by name+mode pair)
-        // Import full blocklist including triggers/schedules
-        for blocklist in importData.blocklists {
-            if !viewModel.blocklists.contains(where: { $0.name == blocklist.name && $0.mode == blocklist.mode }) {
-                viewModel.importBlocklist(blocklist)
-            }
-        }
-
-        // Merge imported triggers (avoid duplicates by name)
-        for trigger in importData.triggers {
-            if !viewModel.independentTriggers.contains(where: { $0.name == trigger.name }) {
-                viewModel.createIndependentTrigger(trigger)
-            }
+        do {
+            guard let url = try result.get().first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            try viewModel.importData(from: url)
+        } catch {
+            viewModel.errorMessage = "Failed to import: \(error.localizedDescription)"
         }
     }
 
@@ -390,14 +359,6 @@ struct SettingsView: View {
             viewModel.deleteIndependentTrigger(trigger)
         }
     }
-}
-
-// MARK: - Export Data Model
-
-private struct ExportData: Codable {
-    let blocklists: [BlocklistConfig]
-    let triggers: [IndependentTrigger]
-    let exportedAt: Date
 }
 
 #Preview {
