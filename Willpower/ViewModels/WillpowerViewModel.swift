@@ -10,7 +10,7 @@ import WillpowerKit
 import AppKit
 import os.log
 
-private let logger = WillpowerLogger.viewModel
+private nonisolated let logger = WillpowerLogger.viewModel
 
 /// Sidebar navigation categories
 enum SidebarCategory: String, CaseIterable, Identifiable {
@@ -165,9 +165,9 @@ final class WillpowerViewModel {
             // Report visit to daemon via IPC
             do {
                 try self.ipcManager.reportVisit(patternId: pattern.id, url: pattern.pattern)
-                await logger.debug("Reported visit for pattern: \(pattern.pattern)")
+                logger.debug("Reported visit for pattern: \(pattern.pattern)")
             } catch {
-                await logger.error("Failed to report visit: \(error.localizedDescription)")
+                logger.error("Failed to report visit: \(error.localizedDescription)")
             }
         }
     }
