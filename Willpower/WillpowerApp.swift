@@ -10,8 +10,8 @@ enum LaunchSheet: String, Identifiable {
 
 @main
 struct WillpowerApp: App {
-    @State private var viewModel = WillpowerViewModel()
-    @State private var daemonManager = DaemonManager()
+    private var viewModel: WillpowerViewModel { appDelegate.viewModel }
+    private var daemonManager: DaemonManager { appDelegate.daemonManager }
     @State private var updaterController = UpdaterController()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var launchSheet: LaunchSheet?
@@ -19,14 +19,12 @@ struct WillpowerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
-        WindowGroup {
+        Window("Willpower", id: "main") {
             ContentView(viewModel: viewModel)
                 .environment(daemonManager)
                 .environment(updaterController)
                 .background(WindowAccessor(appDelegate: appDelegate))
                 .onAppear {
-                    appDelegate.configure(with: viewModel)
-                    viewModel.daemonManager = daemonManager
                     viewModel.syncState()
 
                     if !hasCompletedOnboarding {
@@ -69,7 +67,7 @@ struct WillpowerApp: App {
             }
 
             CommandGroup(replacing: .appTermination) {
-                Button("Close Window") {
+                Button("Hide Window") {
                     appDelegate.hideMainWindow()
                 }
                 .keyboardShortcut("q", modifiers: .command)
@@ -87,11 +85,14 @@ struct WillpowerApp: App {
 
 struct WindowAccessor: NSViewRepresentable {
     let appDelegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
 
     func makeNSView(context: Context) -> NSView {
+        appDelegate.openMainWindow = { openWindow(id: "main") }
         let view = NSView()
         DispatchQueue.main.async {
             if let window = view.window {
+                window.isRestorable = false
                 window.delegate = context.coordinator
                 appDelegate.windowDidBecomeVisible(window)
             }
