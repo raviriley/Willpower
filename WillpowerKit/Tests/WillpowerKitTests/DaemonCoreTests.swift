@@ -199,6 +199,24 @@ struct DaemonCoreTests {
         let expiredOnly = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: [expired]), now: now)
         #expect(!expiredOnly.isAllowListActive)
     }
+
+    @Test func emptiedAllowlistKeepsBlockingUntilItExpires() {
+        let start = date(5, 12)
+        let list = BlocklistConfig(name: "Focus", domains: ["docs.com"], mode: .allow)
+        var state = WillpowerState(blocklists: [list])
+        _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: .timeBased(TimeBasedTrigger(durationSeconds: 600)), isLocked: true), to: &state, now: start)
+        var emptied = list
+        emptied.domains = []
+        _ = DaemonCore.apply(.updateBlocklists([emptied]), to: &state, now: start)
+
+        let during = DaemonCore.enforcementTargets(for: state, now: start)
+        let after = DaemonCore.enforcementTargets(for: state, now: start.addingTimeInterval(600))
+
+        #expect(during.isAllowListActive)
+        #expect(during.allowedDomains.isEmpty)
+        #expect(!after.isAllowListActive)
+        #expect(during != after)
+    }
 }
 
 private struct LegacyBlocklist: Decodable {

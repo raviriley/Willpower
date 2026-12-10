@@ -34,8 +34,7 @@ let triggerEvaluator = TriggerEvaluator()
 
 /// Track previous blocked/allowed domains to detect changes (must be before dispatchMain)
 /// nil = never synced (force initial sync), empty = synced with no domains
-var previousBlockedDomains: Set<String>?
-var previousAllowedDomains: Set<String>?
+var previousTargets: EnforcementTargets?
 
 // NOTE: BrowserMonitor runs in the app, not the daemon.
 // The daemon runs as root and doesn't have access to user's GUI session
@@ -169,12 +168,7 @@ func applyBlocks(
     let allowedDomains = targets.allowedDomains
     let isAllowListActive = targets.isAllowListActive
 
-    // Check if anything changed (nil = never synced, always sync on first run)
-    if let prevBlocked = previousBlockedDomains,
-       let prevAllowed = previousAllowedDomains,
-       blockedDomains == prevBlocked && allowedDomains == prevAllowed {
-        return  // No change, skip updates
-    }
+    guard targets != previousTargets else { return }
 
     log.info("Block state changed. Blocking \(blockedDomains.count) domain(s), allowing \(allowedDomains.count) domain(s), allowList=\(isAllowListActive)")
 
@@ -213,7 +207,6 @@ func applyBlocks(
     // If either failed, leave tracking stale so the next iteration
     // re-enters this function and retries both layers.
     if allLayersSucceeded {
-        previousBlockedDomains = blockedDomains
-        previousAllowedDomains = allowedDomains
+        previousTargets = targets
     }
 }

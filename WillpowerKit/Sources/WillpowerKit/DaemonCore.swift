@@ -1,6 +1,6 @@
 import Foundation
 
-public struct EnforcementTargets: Sendable {
+public struct EnforcementTargets: Sendable, Equatable {
     public let blockedDomains: Set<String>
     public let allowedDomains: Set<String>
     public let isAllowListActive: Bool
