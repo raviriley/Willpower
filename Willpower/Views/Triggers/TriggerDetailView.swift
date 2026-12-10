@@ -368,12 +368,11 @@ struct TriggerDetailView: View {
                 patternValidationError = "Please enter a URL pattern"
                 return
             }
-            guard !newPatternDomain.trimmingCharacters(in: .whitespaces).isEmpty else {
-                patternValidationError = "Please enter the domain to block"
-                return
-            }
             switch DomainParser.domain(newPatternDomain) {
             case .success(let parsed): domain = parsed
+            case .failure(.empty):
+                patternValidationError = "Please enter the domain to block"
+                return
             case .failure(let error):
                 patternValidationError = error.message()
                 return
