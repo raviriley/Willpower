@@ -65,16 +65,10 @@ final class WillpowerViewModel {
     var lastDaemonHeartbeat: Date?
     var daemonVersion: String?
 
-    /// IPC availability
-    var isIPCAvailable: Bool = false
-
     // MARK: - Browser Monitoring State
 
     /// Whether browser monitoring is active
     var isBrowserMonitoringActive: Bool = false
-
-    /// Whether Automation permission is granted (needed for AppleScript)
-    var hasAutomationPermission: Bool = false
 
     // MARK: - UI State
 
@@ -84,7 +78,6 @@ final class WillpowerViewModel {
     var isShowingActivationSheet: Bool = false
     var isShowingAllowlistActivationSheet: Bool = false
     var errorMessage: String?
-    var isLoading: Bool = false
     
     // Cross-view navigation
     /// Pending schedule to edit (set before navigating to schedules)
@@ -125,7 +118,6 @@ final class WillpowerViewModel {
     init(ipcManager: IPCManager = IPCManager(role: .app)) {
         self.ipcManager = ipcManager
         self.browserMonitor = BrowserMonitor()
-        self.isIPCAvailable = ipcManager.isAvailable
 
         // Load initial state from local storage
         loadLocalState()
@@ -141,7 +133,7 @@ final class WillpowerViewModel {
 
     /// Setup the callback for when BrowserMonitor detects a pattern match
     private func setupBrowserMonitorCallback() async {
-        await browserMonitor.setOnPatternMatch { [weak self] pattern, record in
+        await browserMonitor.setOnPatternMatch { [weak self] pattern in
             guard let self else { return }
             // Report visit to daemon via IPC
             do {
@@ -261,27 +253,6 @@ final class WillpowerViewModel {
         }
     }
 
-    // MARK: - Automation Permission
-
-    /// Check if Automation permission is granted (needed for AppleScript browser access)
-    /// Note: There's no direct API to check Automation permission - we detect it by attempting AppleScript
-    func checkAutomationPermission() {
-        // The first AppleScript execution will trigger the permission prompt
-        // We can't directly check without triggering the prompt
-        // For now, we assume it's granted if browser monitoring works
-        hasAutomationPermission = true
-    }
-
-    /// Open System Preferences to Automation settings
-    func openAutomationPreferences() {
-        AccessibilityHelper.openAutomationPreferences()
-    }
-
-    /// Open System Preferences to Accessibility settings
-    func openAccessibilityPreferences() {
-        AccessibilityHelper.openAccessibilityPreferences()
-    }
-
     /// Sync state from daemon - only syncs runtime state (active blocks, visits)
     /// Blocklists and triggers are managed locally and pushed TO daemon, never pulled FROM.
     func syncState() {
@@ -324,7 +295,7 @@ final class WillpowerViewModel {
                 let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
                 if daemonVer != appVersion {
                     logger.info("Daemon version \(daemonVer) differs from app \(appVersion), auto-updating...")
-                    daemonManager?.update()
+                    daemonManager?.reinstall()
                 }
             }
         } else {
@@ -662,18 +633,6 @@ final class WillpowerViewModel {
     /// Total unique domains being allowed
     var totalDomainsAllowed: Int {
         Set(activeBlocks.filter { !$0.isExpired && $0.mode == .allow }.flatMap { $0.domains }).count
-    }
-
-    /// Get currently selected blocklist
-    var selectedBlocklist: BlocklistConfig? {
-        guard let id = selectedBlocklistId else { return nil }
-        return blocklists.first { $0.id == id }
-    }
-
-    /// Get currently selected allow list
-    var selectedAllowlist: BlocklistConfig? {
-        guard let id = selectedAllowlistId else { return nil }
-        return blocklists.first { $0.id == id }
     }
 
     /// Get currently selected schedule (blocklist + trigger)

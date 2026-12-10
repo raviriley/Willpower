@@ -101,43 +101,24 @@ public actor BrowserMonitor {
         }
     }
 
-    /// Monitoring errors
-    public enum MonitorError: Error, LocalizedError {
-        case scriptExecutionFailed(String)
-        case browserNotRunning
-        case accessibilityDenied
-
-        public var errorDescription: String? {
-            switch self {
-            case .scriptExecutionFailed(let msg):
-                return "AppleScript execution failed: \(msg)"
-            case .browserNotRunning:
-                return "Browser is not running"
-            case .accessibilityDenied:
-                return "Accessibility permissions not granted"
-            }
-        }
-    }
-
     // MARK: - Properties
 
     private var isMonitoring = false
     private var monitoringTask: Task<Void, Never>?
-    private var visitRecords: [UUID: VisitRecord] = [:]
     private var patterns: [URLPattern] = []
-    private var pollingInterval: TimeInterval = 1.0
+    private let pollingInterval: TimeInterval = 1.0
 
     /// Last seen URL to avoid counting the same page visit multiple times
     private var lastSeenURLs: [Browser: String] = [:]
 
     /// Minimum time between counting visits to the same URL (seconds)
-    private var deduplicationInterval: TimeInterval = 30.0
+    private let deduplicationInterval: TimeInterval = 30.0
 
     /// Last visit time per pattern for deduplication
     private var lastVisitTimes: [UUID: Date] = [:]
 
     /// Callback when a pattern match is detected
-    public var onPatternMatch: (@Sendable (URLPattern, VisitRecord) async -> Void)?
+    public var onPatternMatch: (@Sendable (URLPattern) async -> Void)?
 
     // MARK: - Initialization
 
@@ -146,7 +127,7 @@ public actor BrowserMonitor {
     // MARK: - Callback Setup
 
     /// Set the callback for pattern matches (must be called from within actor context)
-    public func setOnPatternMatch(_ callback: (@Sendable (URLPattern, VisitRecord) async -> Void)?) {
+    public func setOnPatternMatch(_ callback: (@Sendable (URLPattern) async -> Void)?) {
         self.onPatternMatch = callback
     }
 
@@ -155,52 +136,7 @@ public actor BrowserMonitor {
     /// Configure URL patterns to monitor
     public func setPatterns(_ patterns: [URLPattern]) {
         self.patterns = patterns
-
-        // Initialize visit records for new patterns
-        for pattern in patterns {
-            if visitRecords[pattern.id] == nil {
-                visitRecords[pattern.id] = VisitRecord(
-                    patternId: pattern.id,
-                    pattern: pattern.pattern,
-                    visitCount: 0
-                )
-            }
-        }
-
-        // Remove records for patterns no longer being tracked
-        let patternIds = Set(patterns.map { $0.id })
-        visitRecords = visitRecords.filter { patternIds.contains($0.key) }
     }
-
-    /// Set the polling interval in seconds
-    public func setPollingInterval(_ interval: TimeInterval) {
-        self.pollingInterval = max(1.0, interval)  // Minimum 1 second
-    }
-
-    /// Set the deduplication interval (minimum time between counting same URL)
-    public func setDeduplicationInterval(_ interval: TimeInterval) {
-        self.deduplicationInterval = max(0, interval)
-    }
-
-    // MARK: - State Management
-
-    /// Get current visit records
-    public func getVisitRecords() -> [VisitRecord] {
-        return Array(visitRecords.values)
-    }
-
-    /// Get visit record for a specific pattern
-    public func getVisitRecord(for patternId: UUID) -> VisitRecord? {
-        return visitRecords[patternId]
-    }
-
-    /// Restore visit records from saved state
-    public func restoreVisitRecords(_ records: [VisitRecord]) {
-        for record in records {
-            visitRecords[record.patternId] = record
-        }
-    }
-
     // MARK: - Monitoring Control
 
     /// Start monitoring browsers
@@ -247,19 +183,6 @@ public actor BrowserMonitor {
         return BrowserTab(browser: browser, url: url)
     }
 
-    /// Get active tabs from all running browsers (one-shot)
-    public nonisolated func getAllActiveTabs() async -> [BrowserTab] {
-        var tabs: [BrowserTab] = []
-
-        for browser in Browser.allCases {
-            if let tab = await getActiveTab(browser: browser) {
-                tabs.append(tab)
-            }
-        }
-
-        return tabs
-    }
-
     // MARK: - Private Polling
 
     private func pollBrowsers() async {
@@ -291,27 +214,17 @@ public actor BrowserMonitor {
             }
 
             // Record the visit
-            await recordVisit(for: pattern, url: tab.url, browser: tab.browser)
+            await recordVisit(for: pattern)
         }
 
         // Update last seen URL for this browser
         lastSeenURLs[tab.browser] = tab.url
     }
 
-    private func recordVisit(for pattern: URLPattern, url: String, browser: Browser) async {
-        var record = visitRecords[pattern.id] ?? VisitRecord(
-            patternId: pattern.id,
-            pattern: pattern.pattern
-        )
-
-        record.recordVisit()
-        visitRecords[pattern.id] = record
+    private func recordVisit(for pattern: URLPattern) async {
         lastVisitTimes[pattern.id] = Date()
-
-        logger.debug("Visit recorded: \(pattern.pattern) - count: \(record.visitCount)")
-
-        // Notify callback
-        await onPatternMatch?(pattern, record)
+        logger.debug("Visit recorded: \(pattern.pattern)")
+        await onPatternMatch?(pattern)
     }
 
     // MARK: - AppleScript Execution
@@ -340,46 +253,5 @@ public actor BrowserMonitor {
         }
 
         return result.stringValue
-    }
-}
-
-// MARK: - Accessibility Helper
-
-/// Helper for checking and requesting accessibility permissions
-public struct AccessibilityHelper: Sendable {
-
-    // The string value of kAXTrustedCheckOptionPrompt
-    // Using the literal string to avoid Swift 6 concurrency issues with the C global
-    private static let trustedCheckOptionPrompt = "AXTrustedCheckOptionPrompt"
-
-    /// Check if accessibility permissions are granted
-    /// Note: AppleScript automation permissions are different from Accessibility
-    @MainActor
-    public static func checkAccessibilityPermissions() -> Bool {
-        let options = [trustedCheckOptionPrompt: false] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
-    }
-
-    /// Prompt user for accessibility permissions
-    @MainActor
-    public static func requestAccessibilityPermissions() {
-        let options = [trustedCheckOptionPrompt: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
-    }
-
-    /// Open System Preferences to Accessibility pane
-    @MainActor
-    public static func openAccessibilityPreferences() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    /// Open System Preferences to Automation pane
-    @MainActor
-    public static func openAutomationPreferences() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-            NSWorkspace.shared.open(url)
-        }
     }
 }

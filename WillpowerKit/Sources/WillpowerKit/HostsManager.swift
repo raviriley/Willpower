@@ -56,12 +56,6 @@ public final class HostsManager: Sendable {
 
     // MARK: - Public API
 
-    /// Reads the current hosts file and returns Willpower-managed domains
-    public func readManagedDomains() throws -> [String] {
-        let contents = try readHostsFile()
-        return extractManagedDomains(from: contents)
-    }
-
     /// Applies the given domains to /etc/hosts within WILLPOWER markers
     /// - Parameter domains: Array of domain names to block (e.g., ["twitter.com", "facebook.com"])
     public func applyBlocklist(domains: [String]) throws {
@@ -91,21 +85,6 @@ public final class HostsManager: Sendable {
 
             try writeHostsFile(newContents)
         }
-    }
-
-    /// Removes all Willpower-managed entries from /etc/hosts
-    public func removeAllBlocks() throws {
-        try withFileLock {
-            let contents = try readHostsFile()
-            let cleaned = removeWillpowerBlock(from: contents)
-            try writeHostsFile(cleaned)
-        }
-    }
-
-    /// Checks if Willpower block currently exists in hosts file
-    public func hasActiveBlocks() throws -> Bool {
-        let contents = try readHostsFile()
-        return contents.contains(Self.markerStart)
     }
 
     /// Flushes DNS cache after modifying hosts file
@@ -186,33 +165,6 @@ public final class HostsManager: Sendable {
                 throw HostsError.writeError(underlying: error)
             }
         }
-    }
-
-    private func extractManagedDomains(from contents: String) -> [String] {
-        guard let startRange = contents.range(of: Self.markerStart),
-              let endRange = contents.range(of: Self.markerEnd),
-              startRange.upperBound < endRange.lowerBound else {
-            return []
-        }
-
-        let blockContent = String(contents[startRange.upperBound..<endRange.lowerBound])
-        let validIPs: Set<String> = ["127.0.0.1", "0.0.0.0", "::1", "::"]
-
-        return blockContent
-            .components(separatedBy: .newlines)
-            .compactMap { line -> String? in
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return nil }
-
-                // Parse "127.0.0.1 domain.com" or "0.0.0.0 domain.com" or "::1 domain.com"
-                let parts = trimmed.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
-                guard parts.count == 2 else { return nil }
-
-                let ip = String(parts[0])
-                guard validIPs.contains(ip) else { return nil }
-
-                return String(parts[1])
-            }
     }
 
     private func removeWillpowerBlock(from contents: String) -> String {

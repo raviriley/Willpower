@@ -26,12 +26,10 @@ public enum WillpowerLogger {
     // MARK: - Categories
 
     public enum Category: String {
-        case general = "General"
         case ipc = "IPC"
         case hosts = "Hosts"
         case packetFilter = "PacketFilter"
         case browser = "BrowserMonitor"
-        case triggers = "Triggers"
         case viewModel = "ViewModel"
         case daemon = "Daemon"
         case settings = "Settings"
@@ -65,11 +63,6 @@ public enum WillpowerLogger {
     /// Logger for WillpowerKit browser monitoring
     public static var browser: Logger {
         logger(subsystem: kitSubsystem, category: .browser)
-    }
-
-    /// Logger for daemon operations
-    public static var daemon: Logger {
-        logger(subsystem: daemonSubsystem, category: .daemon)
     }
 
     /// Logger for app ViewModel operations

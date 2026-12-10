@@ -289,11 +289,6 @@ public final class IPCManager: @unchecked Sendable {
         return []
     }
 
-    /// Clear all pending commands (called by daemon after processing)
-    public func clearPendingCommands() throws {
-        try? fileManager.removeItem(atPath: Self.commandsFile)
-    }
-
     /// Mark a specific command as processed by removing it
     public func markCommandProcessed(_ commandId: UUID) throws {
         var commands = try loadPendingCommands()
@@ -350,14 +345,6 @@ public final class IPCManager: @unchecked Sendable {
         return nil
     }
 
-    /// Get seconds since last heartbeat (nil if never)
-    public func secondsSinceLastHeartbeat() -> TimeInterval? {
-        guard let lastHeartbeat = lastDaemonHeartbeat() else {
-            return nil
-        }
-        return Date().timeIntervalSince(lastHeartbeat)
-    }
-
     // MARK: - Convenience Methods
 
     /// Send an activate command for a blocklist
@@ -379,11 +366,6 @@ public final class IPCManager: @unchecked Sendable {
         try queueCommand(.updateBlocklists(blocklists))
     }
 
-    /// Request a state sync from daemon
-    public func requestSync() throws {
-        try queueCommand(.forceSync)
-    }
-
     /// Report a URL visit (called by app which runs BrowserMonitor)
     public func reportVisit(patternId: UUID, url: String) throws {
         try queueCommand(.reportVisit(patternId: patternId, url: url))
@@ -402,60 +384,5 @@ public final class IPCManager: @unchecked Sendable {
     /// Update the global daily visit counter reset time
     public func updateDailyResetTime(hour: Int, minute: Int) throws {
         try queueCommand(.updateDailyResetTime(hour: hour, minute: minute))
-    }
-
-    // MARK: - Debug
-
-    /// Get debug description of current IPC state
-    public func debugDescription() -> String {
-        var lines: [String] = []
-        lines.append("=== IPCManager Debug Info ===")
-        lines.append("IPC Directory: \(Self.ipcDirectory)")
-        lines.append("Available: \(isAvailable)")
-        lines.append("Backup exists: \(fileManager.fileExists(atPath: Self.stateBackupFile))")
-
-        if let heartbeat = lastDaemonHeartbeat() {
-            let formatter = DateFormatter()
-            formatter.dateStyle = .short
-            formatter.timeStyle = .medium
-            lines.append("Last Heartbeat: \(formatter.string(from: heartbeat))")
-            lines.append("Daemon Alive: \(isDaemonAlive())")
-        } else {
-            lines.append("Last Heartbeat: Never")
-            lines.append("Daemon Alive: false")
-        }
-
-        if let commands = try? loadPendingCommands() {
-            lines.append("Pending Commands: \(commands.count)")
-        }
-
-        if let state = try? loadState() {
-            lines.append("Blocklists: \(state.blocklists.count)")
-            lines.append("Active Blocks: \(state.activeBlocks.count)")
-            lines.append("Visit Records: \(state.visitRecords.count)")
-        }
-
-        return lines.joined(separator: "\n")
-    }
-}
-
-// MARK: - Errors
-
-extension IPCManager {
-    public enum IPCError: Error, LocalizedError {
-        case ipcUnavailable
-        case encodingFailed(underlying: Error)
-        case decodingFailed(underlying: Error)
-
-        public var errorDescription: String? {
-            switch self {
-            case .ipcUnavailable:
-                return "IPC not available. Ensure daemon has created the IPC directory."
-            case .encodingFailed(let e):
-                return "Failed to encode data: \(e.localizedDescription)"
-            case .decodingFailed(let e):
-                return "Failed to decode data: \(e.localizedDescription)"
-            }
-        }
     }
 }
