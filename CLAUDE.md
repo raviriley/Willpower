@@ -1,103 +1,52 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Instructions for coding agents working in this repository.
 
-## Project Overview
+Willpower is a macOS website blocker. A SwiftUI app sends lists to a root daemon, and the daemon blocks sites through `/etc/hosts` and PF. Read [ARCHITECTURE.md](ARCHITECTURE.md) before you change how a block starts, ends, or changes. Read [IPC.md](IPC.md) before you change a file or command the app and daemon share.
 
-Willpower is a macOS website blocker app built with SwiftUI. It blocks websites via `/etc/hosts` manipulation using a privileged daemon architecture.
+## Build and test
 
-**Structure:**
-- **Willpower/** - Main SwiftUI app (sandboxed, manages UI/configuration)
-- **WillpowerDaemon/** - Privileged CLI daemon (hardened runtime, enforces blocking)
-- **WillpowerKit/** - Shared Swift Package (models, hosts manipulation, monitoring)
+Follow [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 
-## Build Commands
-
-```bash
-# Build in Xcode
-# Select scheme (Willpower or WillpowerDaemon) then Cmd+B
-
-# Build WillpowerKit package
-cd WillpowerKit && swift build
-
-# Run tests (when implemented)
+```sh
 cd WillpowerKit && swift test
+xcodebuild -project Willpower.xcodeproj -scheme Willpower -configuration Debug -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO build
 ```
 
-## Architecture
+Put new daemon rules in `DaemonCore` and test them in `DaemonCoreTests`. The app and daemon targets have no tests.
 
-### Privilege Separation Model
-- **App** (sandboxed): User-facing SwiftUI interface
-- **Daemon** (privileged): Runs as LaunchDaemon, has write access to `/etc/hosts`
-- **Shared Kit**: Common models and logic, no external dependencies
+## Rules
 
-### Key Technologies
-- SwiftUI for UI
-- SMAppService.daemon for privileged helper registration (macOS 13+)
-- File-based IPC at `/Library/Application Support/Willpower/ipc/`
-- PF (packet filter) firewall for network-level blocking
-- AppleScript for browser URL monitoring
+- Never launch a development build of the app. It shares the bundle ID `raviriley.Willpower`, the preferences, and the IPC folder with the installed app and daemon. It reads and changes the user's lists, sends them to the installed daemon, and reinstalls the daemon from the build when the versions differ.
+- Release only with `scripts/github-release.sh <version>`. It builds, signs, notarizes, and creates the DMG. It commits the version bump in `project.pbxproj` and `WillpowerDaemon/main.swift`, writes `appcast.xml` for Sparkle, and creates the GitHub release. Then it commits the new download link in `docs/index.html`, pushes `main`, and fetches the release tag.
 
-### Data Flow
-1. User creates blocklists in SwiftUI app (synced via IPC to daemon)
-2. App communicates configuration to daemon via file-based IPC (state.json, commands.json)
-3. Daemon modifies `/etc/hosts` with blocked domains
-4. Daemon also applies PF firewall rules for network-level blocking
-5. Domains are blocked using markers: `## WILLPOWER-START` / `## WILLPOWER-END`
+## Build settings
 
-### IPC Architecture
-- **Location**: `/Library/Application Support/Willpower/ipc/`
-- **Files**: `state.json` (daemon → app), `commands.json` (app → daemon), `heartbeat`
-- **Permissions**: Role-based (root:admin group, 0o640/0o660)
-- **Note**: App Groups don't work due to macOS macl blocking root access. XPC planned for future.
+These hold for the `Willpower` target in `Willpower.xcodeproj/project.pbxproj`:
 
-### Concurrency Model
-- Swift Concurrency with MainActor default isolation
-- Async/await for privileged operations
+- `ENABLE_APP_SANDBOX = NO`. The app is not sandboxed.
+- `SWIFT_VERSION = 5.0`, with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES`.
+- `ENABLE_HARDENED_RUNTIME = YES`.
+- `MACOSX_DEPLOYMENT_TARGET = 14.0`.
+- No `ARCHS` setting. The released 1.0.11 app and daemon are arm64 only. Check a build with `lipo -archs Willpower.app/Contents/MacOS/Willpower`.
 
-## Implementation Status
+WillpowerKit uses `swift-tools-version: 6.2`. The app depends on Sparkle for updates.
 
-Core functionality is complete. See `CHANGELOG.md` for detailed status:
-- **Phase 1 (NOW)**: Core features & polish - mostly complete
-- **Phase 2 (LATER)**: Distribution & infrastructure - in progress
-- **Phase 3 (POST-LAUNCH)**: Feature enhancements - planned
+## Key files
 
-Key completed features:
-- Full SwiftUI app with MVVM architecture
-- Daemon with SMAppService.daemon registration
-- Dual-layer blocking (hosts file + PF firewall)
-- Schedule-based and visit-count triggers
-- Browser URL monitoring via AppleScript
+List the source files with `git ls-files '*.swift'`.
 
-## Key Files
-
-- `WillpowerKit/Sources/WillpowerKit/Models.swift` - BlocklistConfig, TriggerConfig, WillpowerState structs
-- `WillpowerKit/Sources/WillpowerKit/IPCManager.swift` - File-based IPC between app and daemon
-- `WillpowerKit/Sources/WillpowerKit/HostsManager.swift` - /etc/hosts manipulation
-- `WillpowerKit/Sources/WillpowerKit/PacketFilterManager.swift` - PF firewall rules
-- `WillpowerKit/Sources/WillpowerKit/Logger.swift` - Unified os_log logging
-- `WillpowerKit/Sources/WillpowerKit/BrowserMonitor.swift` - AppleScript-based browser URL monitoring
-- `WillpowerKit/Sources/WillpowerKit/TriggerEvaluator.swift` - Schedule and visit-count trigger evaluation
-- `WillpowerDaemon/main.swift` - Daemon entry point and run loop
-- `Willpower/ViewModels/WillpowerViewModel.swift` - Central app state management
-- `Willpower/DaemonManager.swift` - SMAppService.daemon registration
-- `CHANGELOG.md` - Development TODOs
-- `XPC_TODO.md` - Planned XPC migration (future release)
-
-## Build Configuration
-
-- **Deployment Target**: macOS 14.0
-- **Swift**: 6.2 (tools version), compiled with Swift 6.2.3
-- **Architecture**: arm64
-- App Sandbox enabled for main app
-- Hardened Runtime enabled for both app and daemon
-
-## Releases
-
-Always use `scripts/github-release.sh <version>` for releases. This script:
-1. Builds, signs, notarizes, and creates DMG
-2. Commits version bump to project.pbxproj
-3. Generates appcast.xml for Sparkle updates
-4. Creates GitHub Release with DMG and appcast
-5. Updates the download URL in docs/index.html
-6. Syncs release tag locally
+- `WillpowerKit/Sources/WillpowerKit/Models.swift`: `BlocklistConfig`, `ActiveBlock`, `WillpowerState`, `DaemonCommand`, `CommandWrapper`.
+- `WillpowerKit/Sources/WillpowerKit/DaemonCore.swift`: the daemon's state rules, with no file or system access.
+- `WillpowerKit/Sources/WillpowerKit/IPCManager.swift`: the IPC folder, `state.json`, `heartbeat`, and the command queue.
+- `WillpowerKit/Sources/WillpowerKit/HostsManager.swift`: the `/etc/hosts` section.
+- `WillpowerKit/Sources/WillpowerKit/PacketFilterManager.swift`: the `com.willpower` PF anchor.
+- `WillpowerKit/Sources/WillpowerKit/TriggerEvaluator.swift`: schedule windows.
+- `WillpowerKit/Sources/WillpowerKit/BrowserMonitor.swift`: active tab polling through AppleScript. The app runs it.
+- `WillpowerKit/Sources/WillpowerKit/DaemonHealth.swift`: turns the heartbeat and `SMAppService` status into the helper state the app shows.
+- `WillpowerKit/Sources/WillpowerKit/DomainParser.swift`: domain input parsing.
+- `WillpowerKit/Sources/WillpowerKit/Logger.swift`: `os_log` loggers.
+- `WillpowerDaemon/main.swift`: the daemon loop, command processing, and `FirewallWorker`.
+- `Willpower/ViewModels/WillpowerViewModel.swift`: app state, local storage, and commands to the daemon.
+- `Willpower/DaemonManager.swift`: `SMAppService.daemon` registration.
+- `CHANGELOG.md`: release notes.
