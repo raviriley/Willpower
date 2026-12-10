@@ -25,8 +25,7 @@ struct ListsView: View {
                 .contextMenu {
                     Button("Activate...") {
                         selection.wrappedValue = list.id
-                        if mode == .block { viewModel.isShowingActivationSheet = true }
-                        else { viewModel.isShowingAllowlistActivationSheet = true }
+                        viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
                     }
                     .disabled(viewModel.isBlocklistActive(list) || list.domains.isEmpty)
                     Divider()

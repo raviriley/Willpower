@@ -175,8 +175,7 @@ struct ListDetailView: View {
                             .padding(.vertical, 4)
 
                             Button {
-                                if mode == .block { viewModel.isShowingActivationSheet = true }
-                                else { viewModel.isShowingAllowlistActivationSheet = true }
+                                viewModel.activationTarget = ActivationTarget(listId: listId, mode: mode)
                             } label: {
                                 HStack {
                                     Image(systemName: style.activationIcon)
@@ -364,8 +363,8 @@ struct ListDetailView: View {
                 }
                 .formStyle(.grouped)
                 .navigationTitle(style.navigationTitle)
-                .sheet(isPresented: mode == .block ? $viewModel.isShowingActivationSheet : $viewModel.isShowingAllowlistActivationSheet) {
-                    ActivationSheet(viewModel: viewModel, listId: listId, mode: mode)
+                .sheet(item: $viewModel.activationTarget) { target in
+                    ActivationSheet(viewModel: viewModel, listId: target.listId, mode: target.mode)
                 }
                 .alert(style.deactivateTitle, isPresented: $isShowingDeactivateConfirmation) {
                     Button("Cancel", role: .cancel) { }

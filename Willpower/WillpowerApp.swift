@@ -9,14 +9,19 @@ import SwiftUI
 import WillpowerKit
 import AppKit
 
+enum LaunchSheet: String, Identifiable {
+    case onboarding
+    case daemonSetup
+    var id: Self { self }
+}
+
 @main
 struct WillpowerApp: App {
     @State private var viewModel = WillpowerViewModel()
     @State private var daemonManager = DaemonManager()
     @State private var updaterController = UpdaterController()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
-    @State private var showOnboarding = false
-    @State private var showDaemonSetup = false
+    @State private var launchSheet: LaunchSheet?
 
     // AppDelegate adapter for menu bar and lifecycle management
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -35,33 +40,32 @@ struct WillpowerApp: App {
 
                     if !hasCompletedOnboarding {
                         // First-time user: show full onboarding
-                        showOnboarding = true
+                        launchSheet = .onboarding
                     } else if daemonManager.health != .running {
                         // Returning user but daemon needs setup: show daemon setup only
-                        showDaemonSetup = true
+                        launchSheet = .daemonSetup
                     }
                 }
                 // NOTE: Removed .onDisappear { viewModel.stopStateSync() }
                 // Browser monitoring now continues in background when window closes
-                // First-time onboarding (full flow)
-                .sheet(isPresented: $showOnboarding) {
-                    OnboardingView(
-                        viewModel: viewModel,
-                        daemonManager: daemonManager,
-                        onComplete: {
-                            hasCompletedOnboarding = true
-                            showOnboarding = false
-                            // Navigate to blocklists and create a new one
-                            viewModel.selectedCategory = .blocklists
-                            viewModel.createBlocklist(name: "New Blocklist", domains: [])
-                        }
-                    )
-                    .interactiveDismissDisabled()
-                }
-                // Returning user daemon setup (just step 2)
-                .sheet(isPresented: $showDaemonSetup) {
-                    DaemonSetupView(daemonManager: daemonManager)
-                        .interactiveDismissDisabled(daemonManager.health != .running)
+                .sheet(item: $launchSheet) { sheet in
+                    switch sheet {
+                    case .onboarding:
+                        OnboardingView(
+                            viewModel: viewModel,
+                            daemonManager: daemonManager,
+                            onComplete: {
+                                hasCompletedOnboarding = true
+                                launchSheet = nil
+                                viewModel.selectedCategory = .blocklists
+                                viewModel.createBlocklist(name: "New Blocklist", domains: [])
+                            }
+                        )
+                        .interactiveDismissDisabled()
+                    case .daemonSetup:
+                        DaemonSetupView(daemonManager: daemonManager)
+                            .interactiveDismissDisabled(daemonManager.health != .running)
+                    }
                 }
         }
         .windowStyle(.automatic)

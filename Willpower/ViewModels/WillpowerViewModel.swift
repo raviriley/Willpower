@@ -40,6 +40,12 @@ struct ScheduleSelection: Hashable {
     let triggerId: UUID
 }
 
+struct ActivationTarget: Identifiable {
+    let listId: UUID
+    let mode: BlocklistMode
+    var id: UUID { listId }
+}
+
 enum AppSelection: Equatable {
     case status
     case blocklists(UUID?)
@@ -124,8 +130,7 @@ final class WillpowerViewModel {
         if case .triggers(let id) = selection { return id }
         return nil
     }
-    var isShowingActivationSheet: Bool = false
-    var isShowingAllowlistActivationSheet: Bool = false
+    var activationTarget: ActivationTarget?
     var errorMessage: String?
 
     // MARK: - Private
