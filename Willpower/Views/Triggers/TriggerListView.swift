@@ -15,7 +15,10 @@ struct TriggerListView: View {
     @State private var isShowingDeleteConfirmation = false
 
     var body: some View {
-        List(selection: $viewModel.selectedTriggerId) {
+        List(selection: Binding(
+            get: { viewModel.selectedTriggerId },
+            set: { viewModel.selectedTriggerId = $0 }
+        )) {
             ForEach(viewModel.independentTriggers) { trigger in
                 TriggerRowView(trigger: trigger, viewModel: viewModel)
                     .tag(trigger.id)
@@ -35,9 +38,6 @@ struct TriggerListView: View {
         }
         .listStyle(.inset)
         .navigationTitle("Triggers")
-        .task {
-            handlePendingNavigation()
-        }
         .toolbar {
             ToolbarItem {
                 Button {
@@ -70,17 +70,6 @@ struct TriggerListView: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
-            }
-        }
-    }
-
-    /// Handle pending navigation from other views (e.g., BlocklistDetailView)
-    private func handlePendingNavigation() {
-        if let pending = viewModel.pendingTriggerToEdit {
-            // Use async to defer state mutation to after view render
-            Task { @MainActor in
-                viewModel.selectedTriggerId = pending.id
-                viewModel.pendingTriggerToEdit = nil
             }
         }
     }

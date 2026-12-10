@@ -11,37 +11,39 @@ import WillpowerKit
 struct ScheduleDetailView: View {
     @Bindable var viewModel: WillpowerViewModel
 
-    // Time window configuration (stored in 24-hour format internally)
-    @State private var startHour: Int = 9
-    @State private var startMinute: Int = 0
-    @State private var endHour: Int = 17
-    @State private var endMinute: Int = 0
-    @State private var selectedWeekdays: Set<Int> = ScheduleBasedTrigger.ScheduleWindow.weekdaysOnly
-
-    // 12-hour display state
-    @State private var startDisplayHour: Int = 9
-    @State private var startIsAM: Bool = true
-    @State private var endDisplayHour: Int = 5
-    @State private var endIsAM: Bool = false
+    @State private var window = ScheduleBasedTrigger.ScheduleWindow(
+        startHour: 9, startMinute: 0, endHour: 17, endMinute: 0,
+        weekdays: ScheduleBasedTrigger.ScheduleWindow.weekdaysOnly
+    )
 
     @State private var isShowingDeleteConfirmation = false
     @State private var daysError: String?
 
-    // MARK: - 12/24 Hour Conversion Helpers
-
-    private func to12Hour(_ hour24: Int) -> (hour: Int, isAM: Bool) {
-        let isAM = hour24 < 12
-        var hour12 = hour24 % 12
-        if hour12 == 0 { hour12 = 12 }
-        return (hour12, isAM)
+    private func hourBinding(start: Bool) -> Binding<Int> {
+        Binding(
+            get: {
+                let hour = start ? window.startHour : window.endHour
+                return hour % 12 == 0 ? 12 : hour % 12
+            },
+            set: { hour in
+                let previous = start ? window.startHour : window.endHour
+                let converted = hour % 12 + (previous < 12 ? 0 : 12)
+                if start { window.startHour = converted }
+                else { window.endHour = converted }
+            }
+        )
     }
 
-    private func to24Hour(_ hour12: Int, isAM: Bool) -> Int {
-        if isAM {
-            return hour12 == 12 ? 0 : hour12
-        } else {
-            return hour12 == 12 ? 12 : hour12 + 12
-        }
+    private func periodBinding(start: Bool) -> Binding<Bool> {
+        Binding(
+            get: { (start ? window.startHour : window.endHour) < 12 },
+            set: { isAM in
+                let previous = start ? window.startHour : window.endHour
+                let converted = previous % 12 + (isAM ? 0 : 12)
+                if start { window.startHour = converted }
+                else { window.endHour = converted }
+            }
+        )
     }
 
     /// Get the current schedule from viewModel (always fresh)
@@ -59,8 +61,8 @@ struct ScheduleDetailView: View {
 
     /// Check if this is an overnight schedule
     var isOvernightSchedule: Bool {
-        let startMinutes = startHour * 60 + startMinute
-        let endMinutes = endHour * 60 + endMinute
+        let startMinutes = window.startHour * 60 + window.startMinute
+        let endMinutes = window.endHour * 60 + window.endMinute
         return startMinutes > endMinutes
     }
 
@@ -97,7 +99,7 @@ struct ScheduleDetailView: View {
                             GridRow {
                                 // Start time
                                 HStack(spacing: 4) {
-                                    Picker("Hour", selection: $startDisplayHour) {
+                                    Picker("Hour", selection: hourBinding(start: true)) {
                                         ForEach(1...12, id: \.self) {
                                             Text("\($0)").tag($0)
                                         }
@@ -108,7 +110,7 @@ struct ScheduleDetailView: View {
                                     Text(":")
                                         .foregroundStyle(.secondary)
 
-                                    Picker("Minute", selection: $startMinute) {
+                                    Picker("Minute", selection: $window.startMinute) {
                                         ForEach([0, 15, 30, 45], id: \.self) {
                                             Text(String(format: "%02d", $0)).tag($0)
                                         }
@@ -116,7 +118,7 @@ struct ScheduleDetailView: View {
                                     .labelsHidden()
                                     .frame(width: 50)
 
-                                    Picker("AM/PM", selection: $startIsAM) {
+                                    Picker("AM/PM", selection: periodBinding(start: true)) {
                                         Text("AM").tag(true)
                                         Text("PM").tag(false)
                                     }
@@ -131,7 +133,7 @@ struct ScheduleDetailView: View {
 
                                 // End time
                                 HStack(spacing: 4) {
-                                    Picker("Hour", selection: $endDisplayHour) {
+                                    Picker("Hour", selection: hourBinding(start: false)) {
                                         ForEach(1...12, id: \.self) {
                                             Text("\($0)").tag($0)
                                         }
@@ -142,7 +144,7 @@ struct ScheduleDetailView: View {
                                     Text(":")
                                         .foregroundStyle(.secondary)
 
-                                    Picker("Minute", selection: $endMinute) {
+                                    Picker("Minute", selection: $window.endMinute) {
                                         ForEach([0, 15, 30, 45], id: \.self) {
                                             Text(String(format: "%02d", $0)).tag($0)
                                         }
@@ -150,7 +152,7 @@ struct ScheduleDetailView: View {
                                     .labelsHidden()
                                     .frame(width: 50)
 
-                                    Picker("AM/PM", selection: $endIsAM) {
+                                    Picker("AM/PM", selection: periodBinding(start: false)) {
                                         Text("AM").tag(true)
                                         Text("PM").tag(false)
                                     }
@@ -169,7 +171,7 @@ struct ScheduleDetailView: View {
 
                     // Days Section
                     Section("Days") {
-                        WeekdayPicker(selectedDays: $selectedWeekdays)
+                        WeekdayPicker(selectedDays: $window.weekdays)
                         if let daysError { Text(daysError).font(.caption).foregroundStyle(.red) }
 
                         Text("The \(schedule.blocklist.mode == .allow ? "allowlist" : "blocklist") will automatically activate during this time window on the selected days.")
@@ -186,25 +188,7 @@ struct ScheduleDetailView: View {
                 }
                 .formStyle(.grouped)
                 .navigationTitle("Schedule")
-                .onChange(of: startDisplayHour) { _, newValue in
-                    startHour = to24Hour(newValue, isAM: startIsAM)
-                    saveIfValid()
-                }
-                .onChange(of: startIsAM) { _, newValue in
-                    startHour = to24Hour(startDisplayHour, isAM: newValue)
-                    saveIfValid()
-                }
-                .onChange(of: startMinute) { _, _ in saveIfValid() }
-                .onChange(of: endDisplayHour) { _, newValue in
-                    endHour = to24Hour(newValue, isAM: endIsAM)
-                    saveIfValid()
-                }
-                .onChange(of: endIsAM) { _, newValue in
-                    endHour = to24Hour(endDisplayHour, isAM: newValue)
-                    saveIfValid()
-                }
-                .onChange(of: endMinute) { _, _ in saveIfValid() }
-                .onChange(of: selectedWeekdays) { _, _ in saveIfValid() }
+                .onChange(of: window) { _, _ in saveIfValid() }
                 .alert("Delete Schedule?", isPresented: $isShowingDeleteConfirmation) {
                     Button("Cancel", role: .cancel) { }
                     Button("Delete", role: .destructive) {
@@ -233,38 +217,19 @@ struct ScheduleDetailView: View {
         if let trigger = schedule?.trigger,
            let scheduleConfig = trigger.scheduleBased,
            let window = scheduleConfig.windows.first {
-            // Load 24-hour values
-            startHour = window.startHour
-            startMinute = window.startMinute
-            endHour = window.endHour
-            endMinute = window.endMinute
-            selectedWeekdays = window.weekdays
+            self.window = window
             daysError = nil
-
-            // Convert to 12-hour display
-            let start12 = to12Hour(window.startHour)
-            startDisplayHour = start12.hour
-            startIsAM = start12.isAM
-
-            let end12 = to12Hour(window.endHour)
-            endDisplayHour = end12.hour
-            endIsAM = end12.isAM
         }
     }
 
     private func saveIfValid() {
         guard let schedule,
               let savedWindow = schedule.trigger.scheduleBased?.windows.first else { return }
-        daysError = selectedWeekdays.isEmpty ? "Select at least one day. The previous days were kept." : nil
-
-        let window = ScheduleBasedTrigger.ScheduleWindow(
-            startHour: startHour,
-            startMinute: startMinute,
-            endHour: endHour,
-            endMinute: endMinute,
-            weekdays: selectedWeekdays.isEmpty ? savedWindow.weekdays : selectedWeekdays
-        )
-        let newSchedule = ScheduleBasedTrigger(windows: [window])
+        daysError = window.weekdays.isEmpty ? "Select at least one day. The previous days were kept." : nil
+        var windowToSave = window
+        if windowToSave.weekdays.isEmpty { windowToSave.weekdays = savedWindow.weekdays }
+        guard windowToSave != savedWindow else { return }
+        let newSchedule = ScheduleBasedTrigger(windows: [windowToSave])
 
         viewModel.updateSchedule(
             triggerId: schedule.trigger.id,

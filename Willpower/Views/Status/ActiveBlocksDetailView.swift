@@ -237,40 +237,6 @@ struct ReasonBadge: View {
 
 // MARK: - BlockReason Display Properties
 
-extension ActiveBlock.BlockReason {
-    var displayName: String {
-        switch self {
-        case .manualActivation, .timeBasedTrigger:
-            return "Manual activation"
-        case .scheduleBasedTrigger:
-            return "Scheduled"
-        case .visitCountTrigger:
-            return "Visit threshold exceeded"
-        }
-    }
-
-    var iconName: String {
-        switch self {
-        case .manualActivation, .timeBasedTrigger:
-            return "play.fill"
-        case .scheduleBasedTrigger:
-            return "calendar.badge.clock"
-        case .visitCountTrigger:
-            return "eye.trianglebadge.exclamationmark"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .manualActivation, .timeBasedTrigger:
-            return .blue
-        case .scheduleBasedTrigger:
-            return .purple
-        case .visitCountTrigger:
-            return .orange.opacity(0.8)
-        }
-    }
-}
 
 #Preview {
     ActiveBlocksDetailView(viewModel: WillpowerViewModel())

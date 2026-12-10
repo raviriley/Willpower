@@ -296,7 +296,7 @@ struct SettingsView: View {
     }
 
     private var appVersionShort: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        Bundle.main.shortVersion
     }
 
     private var appVersion: String {

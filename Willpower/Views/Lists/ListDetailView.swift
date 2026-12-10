@@ -175,8 +175,7 @@ struct ListDetailView: View {
                             .padding(.vertical, 4)
 
                             Button {
-                                if mode == .block { viewModel.isShowingActivationSheet = true }
-                                else { viewModel.isShowingAllowlistActivationSheet = true }
+                                viewModel.activationTarget = ActivationTarget(listId: listId, mode: mode)
                             } label: {
                                 HStack {
                                     Image(systemName: style.activationIcon)
@@ -364,9 +363,6 @@ struct ListDetailView: View {
                 }
                 .formStyle(.grouped)
                 .navigationTitle(style.navigationTitle)
-                .sheet(isPresented: mode == .block ? $viewModel.isShowingActivationSheet : $viewModel.isShowingAllowlistActivationSheet) {
-                    ActivationSheet(viewModel: viewModel, listId: listId, mode: mode)
-                }
                 .alert(style.deactivateTitle, isPresented: $isShowingDeactivateConfirmation) {
                     Button("Cancel", role: .cancel) { }
                     Button("Deactivate", role: .destructive) {
@@ -490,8 +486,7 @@ struct TriggerSummaryRow: View {
         switch trigger.type {
         case .scheduleBased:
             // Navigate to Schedules and open editor for this schedule
-            viewModel.pendingScheduleToEdit = (blocklist: blocklist, trigger: trigger)
-            viewModel.selectedCategory = .schedules
+            viewModel.showSchedule(ScheduleSelection(blocklistId: blocklist.id, triggerId: trigger.id))
             
         case .visitCount:
             // Navigate to Triggers page
@@ -507,56 +502,6 @@ struct TriggerSummaryRow: View {
     }
 }
 
-// MARK: - TriggerType Extensions
-
-extension TriggerType {
-    var icon: String {
-        switch self {
-        case .timeBased: return "clock"
-        case .scheduleBased: return "calendar.badge.clock"
-        case .visitCount: return "eye"
-        }
-    }
-
-    var displayName: String {
-        switch self {
-        case .timeBased: return "Time-Based"
-        case .scheduleBased: return "Scheduled"
-        case .visitCount: return "Visit Count"
-        }
-    }
-}
-
-// MARK: - TriggerConfig Summary
-
-extension TriggerConfig {
-    var summary: String {
-        switch type {
-        case .timeBased:
-            if let tb = timeBased {
-                if let duration = tb.durationSeconds {
-                    return formatDuration(duration)
-                } else if let endTime = tb.endTime {
-                    return "Until \(endTime.formatted(date: .omitted, time: .shortened))"
-                }
-            }
-            return "Not configured"
-
-        case .scheduleBased:
-            if let sb = scheduleBased, let window = sb.windows.first {
-                return "\(window.timeRangeDescription) \(window.weekdaysDescription)"
-            }
-            return "Not configured"
-
-        case .visitCount:
-            if let vc = visitCount {
-                let visitWord = vc.maxVisits == 1 ? "visit" : "visits"
-                return "After \(vc.maxVisits) \(visitWord), block for \(formatDuration(vc.blockDurationSeconds))"
-            }
-            return "Not configured"
-        }
-    }
-}
 
 // MARK: - Independent Trigger Summary Row
 
@@ -567,8 +512,7 @@ struct IndependentTriggerSummaryRow: View {
     var body: some View {
         Button {
             // Navigate to Triggers page and open editor for this trigger
-            viewModel.pendingTriggerToEdit = trigger
-            viewModel.selectedCategory = .triggers
+            viewModel.showTrigger(trigger.id)
         } label: {
             HStack {
                 Image(systemName: "eye.trianglebadge.exclamationmark")

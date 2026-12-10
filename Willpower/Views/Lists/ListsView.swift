@@ -13,8 +13,8 @@ struct ListsView: View {
     }
     private var selection: Binding<UUID?> {
         Binding(
-            get: { mode == .block ? viewModel.selectedBlocklistId : viewModel.selectedAllowlistId },
-            set: { if mode == .block { viewModel.selectedBlocklistId = $0 } else { viewModel.selectedAllowlistId = $0 } }
+            get: { viewModel.selectedListId(for: mode) },
+            set: { viewModel.selectList($0, mode: mode) }
         )
     }
 
@@ -25,8 +25,7 @@ struct ListsView: View {
                 .contextMenu {
                     Button("Activate...") {
                         selection.wrappedValue = list.id
-                        if mode == .block { viewModel.isShowingActivationSheet = true }
-                        else { viewModel.isShowingAllowlistActivationSheet = true }
+                        viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
                     }
                     .disabled(viewModel.isBlocklistActive(list) || list.domains.isEmpty)
                     Divider()

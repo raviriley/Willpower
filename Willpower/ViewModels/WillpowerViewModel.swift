@@ -35,6 +35,18 @@ enum SidebarCategory: String, CaseIterable, Identifiable {
     }
 }
 
+struct ScheduleSelection: Hashable {
+    let blocklistId: UUID
+    let triggerId: UUID
+}
+
+struct ActivationTarget: Identifiable {
+    let listId: UUID
+    let mode: BlocklistMode
+    var id: UUID { listId }
+}
+
+
 /// Central ViewModel managing all app state
 /// Uses IPC when daemon is running, falls back to local storage otherwise
 @MainActor
@@ -76,21 +88,28 @@ final class WillpowerViewModel {
     var selectedCategory: SidebarCategory = .status
     var selectedBlocklistId: UUID?
     var selectedAllowlistId: UUID?
-    var isShowingActivationSheet: Bool = false
-    var isShowingAllowlistActivationSheet: Bool = false
-    var errorMessage: String?
-    
-    // Cross-view navigation
-    /// Pending schedule to edit (set before navigating to schedules)
-    var pendingScheduleToEdit: (blocklist: BlocklistConfig, trigger: TriggerConfig)?
-    /// Pending independent trigger to edit (set before navigating to triggers)
-    var pendingTriggerToEdit: IndependentTrigger?
-
-    // Detail pane selection
-    /// Currently selected schedule (blocklist ID + trigger ID)
-    var selectedScheduleId: (blocklistId: UUID, triggerId: UUID)?
-    /// Currently selected independent trigger
+    var selectedScheduleId: ScheduleSelection?
     var selectedTriggerId: UUID?
+
+    func selectedListId(for mode: BlocklistMode) -> UUID? {
+        mode == .block ? selectedBlocklistId : selectedAllowlistId
+    }
+
+    func selectList(_ id: UUID?, mode: BlocklistMode) {
+        if mode == .block { selectedBlocklistId = id } else { selectedAllowlistId = id }
+    }
+
+    func showSchedule(_ schedule: ScheduleSelection) {
+        selectedScheduleId = schedule
+        selectedCategory = .schedules
+    }
+
+    func showTrigger(_ id: UUID) {
+        selectedTriggerId = id
+        selectedCategory = .triggers
+    }
+    var activationTarget: ActivationTarget?
+    var errorMessage: String?
 
     // MARK: - Private
 
@@ -342,7 +361,7 @@ final class WillpowerViewModel {
             // Auto-update daemon if version doesn't match app
             if !hasCheckedDaemonVersion, let daemonVer = daemonVersion {
                 hasCheckedDaemonVersion = true
-                let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+                let appVersion = Bundle.main.shortVersion
                 if daemonVer != appVersion {
                     logger.info("Daemon version \(daemonVer) differs from app \(appVersion), auto-updating...")
                     daemonManager?.reinstall()
@@ -430,12 +449,8 @@ final class WillpowerViewModel {
 
         // Update local state first
         blocklists.removeAll { $0.id == blocklist.id }
-        if selectedBlocklistId == blocklist.id {
-            selectedBlocklistId = nil
-        }
-        if selectedAllowlistId == blocklist.id {
-            selectedAllowlistId = nil
-        }
+        if selectedBlocklistId == blocklist.id { selectedBlocklistId = nil }
+        if selectedAllowlistId == blocklist.id { selectedAllowlistId = nil }
         saveLocalState()
 
         // Try to sync to IPC
