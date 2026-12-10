@@ -195,12 +195,10 @@ public enum DaemonCore {
 
         // Create active block
         let block = ActiveBlock(
-            blocklistId: blocklistId,
-            domains: blocklist.domains,
-            mode: blocklist.mode,
+            list: blocklist,
+            reason: reason,
             startedAt: now,
             expiresAt: expiresAt,
-            reason: reason,
             isLocked: isLocked
         )
 
@@ -317,12 +315,10 @@ public enum DaemonCore {
                         log.info("Schedule window active for '\(blocklist.name)'")
 
                         let block = ActiveBlock(
-                            blocklistId: blocklist.id,
-                            domains: blocklist.domains,
-                            mode: blocklist.mode,
-                            startedAt: now,
-                        expiresAt: expiresAt,
+                            list: blocklist,
                             reason: .scheduleBasedTrigger,
+                            startedAt: now,
+                            expiresAt: expiresAt,
                             isLocked: true  // Schedule blocks are locked (controlled by schedule)
                         )
 
@@ -372,6 +368,7 @@ public enum DaemonCore {
                     let block = ActiveBlock(
                         blocklistId: pattern.id,  // Use pattern ID to track this specific block
                         domains: [pattern.associatedDomain],
+                        mode: .block,
                         startedAt: now,
                         expiresAt: expiresAt,
                         reason: .visitCountTrigger,
@@ -393,11 +390,10 @@ public enum DaemonCore {
                             log.info("Visit threshold exceeded - activating blocklist '\(blocklist.name)'")
 
                             let block = ActiveBlock(
-                                blocklistId: blocklistId,
-                                domains: blocklist.domains,
+                                list: blocklist,
+                                reason: .visitCountTrigger,
                                 startedAt: now,
                                 expiresAt: expiresAt,
-                                reason: .visitCountTrigger,
                                 isLocked: true
                             )
 

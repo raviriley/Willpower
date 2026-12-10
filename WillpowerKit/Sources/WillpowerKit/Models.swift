@@ -316,7 +316,7 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         id: UUID = UUID(),
         blocklistId: UUID,
         domains: [String],
-        mode: BlocklistMode = .block,
+        mode: BlocklistMode,
         startedAt: Date = Date(),
         expiresAt: Date?,
         reason: BlockReason,
@@ -330,6 +330,11 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         self.expiresAt = expiresAt
         self.reason = reason
         self.isLocked = isLocked
+    }
+
+    public init(list: BlocklistConfig, reason: BlockReason, startedAt: Date, expiresAt: Date?, isLocked: Bool) {
+        self.init(blocklistId: list.id, domains: list.domains, mode: list.mode,
+                  startedAt: startedAt, expiresAt: expiresAt, reason: reason, isLocked: isLocked)
     }
 
     // Custom Decodable for backward compatibility with existing JSON without mode
