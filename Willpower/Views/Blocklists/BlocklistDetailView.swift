@@ -80,7 +80,8 @@ struct BlocklistDetailView: View {
     @State private var name: String = ""
     @State private var domains: [String] = []
     @State private var newDomain: String = ""
-    @State private var domainValidationError: String?
+    /// Error from the last submit and the field text it describes, shown until the field is edited
+    @State private var domainError: (message: String, input: String)?
     @State private var originalDomains: Set<String> = []
 
     /// Get the current blocklist from viewModel (always fresh)
@@ -328,8 +329,11 @@ struct BlocklistDetailView: View {
                                     .onSubmit {
                                         addDomain()
                                     }
-                                    .onChange(of: newDomain) { _, _ in
-                                        domainValidationError = nil
+                                    .onPaste(into: $newDomain) {
+                                        // Pasted URLs and lists are added right away, no Enter needed
+                                        if !newDomain.trimmingCharacters(in: .whitespaces).isEmpty {
+                                            addDomain()
+                                        }
                                     }
 
                                 Button {
@@ -342,8 +346,8 @@ struct BlocklistDetailView: View {
                                 .disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
                             }
 
-                            if let error = domainValidationError {
-                                Text(error)
+                            if let domainError, domainError.input == newDomain {
+                                Text(domainError.message)
                                     .font(.caption)
                                     .foregroundStyle(.red)
                             }
@@ -355,7 +359,7 @@ struct BlocklistDetailView: View {
                             Text("New domains will be blocked immediately.")
                                 .foregroundStyle(.orange.opacity(0.8))
                         } else {
-                            Text("You can paste URLs and they will be cleaned automatically.")
+                            Text("Paste a URL or a list of domains (separated by commas, spaces or new lines) to add them right away.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -411,33 +415,19 @@ struct BlocklistDetailView: View {
             domains = blocklist.domains
             originalDomains = Set(blocklist.domains)
             newDomain = ""
-            domainValidationError = nil
+            domainError = nil
         }
     }
 
+    /// Add the domain, or pasted list of domains, in the field. Invalid entries stay in the field.
     private func addDomain() {
-        let cleaned = cleanDomain(newDomain)
-
-        if cleaned.isEmpty {
-            domainValidationError = "Please enter a domain"
-            return
+        let result = parseDomainInput(newDomain, existing: domains)
+        domains.append(contentsOf: result.newDomains)
+        newDomain = result.remainingInput
+        domainError = result.error.map { ($0, result.remainingInput) }
+        if !result.newDomains.isEmpty {
+            saveIfValid()
         }
-
-        if domains.contains(cleaned) {
-            domainValidationError = "This domain is already in the list"
-            newDomain = ""
-            return
-        }
-
-        if let validationError = validateDomainFormat(cleaned) {
-            domainValidationError = validationError
-            return
-        }
-
-        domains.append(cleaned)
-        newDomain = ""
-        domainValidationError = nil
-        saveIfValid()
     }
 
     private func saveIfValid() {
@@ -464,42 +454,6 @@ struct BlocklistDetailView: View {
             }
         }
         saveIfValid()
-    }
-
-    private func validateDomainFormat(_ domain: String) -> String? {
-        if domain.contains(" ") {
-            return "Domain cannot contain spaces"
-        }
-
-        if !domain.contains(".") {
-            return "Invalid domain format. Example: youtube.com"
-        }
-
-        let validCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-."))
-        if domain.unicodeScalars.contains(where: { !validCharacters.contains($0) }) {
-            return "Domain contains invalid characters"
-        }
-
-        if domain.contains("..") {
-            return "Domain cannot contain consecutive dots"
-        }
-
-        if domain.hasPrefix(".") || domain.hasSuffix(".") {
-            return "Domain cannot start or end with a dot"
-        }
-
-        if domain.hasPrefix("-") || domain.hasSuffix("-") {
-            return "Domain cannot start or end with a hyphen"
-        }
-
-        if let lastDot = domain.lastIndex(of: ".") {
-            let tld = String(domain[domain.index(after: lastDot)...])
-            if tld.count < 2 {
-                return "Invalid top-level domain"
-            }
-        }
-
-        return nil
     }
 }
 
