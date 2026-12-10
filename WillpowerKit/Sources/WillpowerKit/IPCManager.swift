@@ -97,8 +97,24 @@ public final class IPCManager: @unchecked Sendable {
             try ensureCommandsDirectory()
             if role == .daemon {
                 let legacyPath = baseDirectory + "/commands.json"
-                if unlink(legacyPath) != 0 && errno != ENOENT {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                if fileManager.fileExists(atPath: legacyPath) {
+                    let data = try Data(contentsOf: URL(fileURLWithPath: legacyPath))
+                    let wrappers: [CommandWrapper]
+                    do {
+                        wrappers = try decoder.decode([CommandWrapper].self, from: data)
+                    } catch is DecodingError {
+                        logger.error("Removing undecodable legacy command queue")
+                        wrappers = []
+                    }
+                    for wrapper in wrappers {
+                        let milliseconds = Int64(wrapper.timestamp.timeIntervalSince1970 * 1_000)
+                        let filename = "\(milliseconds)-\(wrapper.id.uuidString).json"
+                        try publish(encoder.encode(wrapper), to: commandsDirectory + "/" + filename,
+                                    permissions: 0o660)
+                    }
+                    if unlink(legacyPath) != 0 && errno != ENOENT {
+                        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    }
                 }
             }
         } catch {
