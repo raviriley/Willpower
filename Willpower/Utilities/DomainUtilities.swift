@@ -71,8 +71,13 @@ struct DomainInputResult {
 ///   - existing: Domains already in the list, which are skipped
 ///   - exampleDomain: Valid domain to suggest when the format is wrong
 func parseDomainInput(_ input: String, existing: [String], exampleDomain: String) -> DomainInputResult {
+    // Drop URL schemes, then paths, queries and fragments, so separators inside a URL
+    // don't split it. Each scheme becomes a space, keeping comma-separated URLs apart.
+    let hosts = input
+        .replacingOccurrences(of: "https?://", with: " ", options: [.regularExpression, .caseInsensitive])
+        .replacingOccurrences(of: "[/?#][^\\s\"']*", with: "", options: .regularExpression)
     let separators = CharacterSet(charactersIn: ",;\"'").union(.whitespacesAndNewlines)
-    let entries = input.components(separatedBy: separators).map(cleanDomain).filter { !$0.isEmpty }
+    let entries = hosts.components(separatedBy: separators).map(cleanDomain).filter { !$0.isEmpty }
     var result = DomainInputResult()
     guard !entries.isEmpty else {
         result.error = "Please enter a domain"
