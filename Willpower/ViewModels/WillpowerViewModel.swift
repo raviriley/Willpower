@@ -425,11 +425,10 @@ final class WillpowerViewModel {
         // OPTIMISTIC UPDATE: Create local ActiveBlock immediately for instant UI feedback
         // Daemon will confirm/reconcile on next sync (avoids 5-second poll delay)
         let optimisticBlock = ActiveBlock(
-            blocklistId: blocklist.id,
-            domains: blocklist.domains,
-            mode: blocklist.mode,
-            expiresAt: Date().addingTimeInterval(TimeInterval(durationSeconds)),
+            list: blocklist,
             reason: .timeBasedTrigger,
+            startedAt: Date(),
+            expiresAt: Date().addingTimeInterval(TimeInterval(durationSeconds)),
             isLocked: isLocked
         )
 

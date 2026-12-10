@@ -46,9 +46,9 @@ struct DaemonCoreTests {
         let kept = BlocklistConfig(name: "Keep", domains: ["old.com", "removed.com"])
         let deleted = BlocklistConfig(name: "Delete", domains: ["gone.com"])
         let patternId = UUID()
-        let keepBlock = ActiveBlock(blocklistId: kept.id, domains: kept.domains, expiresAt: nil, reason: .manualActivation)
-        let deletedBlock = ActiveBlock(blocklistId: deleted.id, domains: deleted.domains, expiresAt: nil, reason: .manualActivation)
-        let visitBlock = ActiveBlock(blocklistId: patternId, domains: ["visit.com"], expiresAt: nil, reason: .visitCountTrigger)
+        let keepBlock = ActiveBlock(blocklistId: kept.id, domains: kept.domains, mode: .block, expiresAt: nil, reason: .manualActivation)
+        let deletedBlock = ActiveBlock(blocklistId: deleted.id, domains: deleted.domains, mode: .block, expiresAt: nil, reason: .manualActivation)
+        let visitBlock = ActiveBlock(blocklistId: patternId, domains: ["visit.com"], mode: .block, expiresAt: nil, reason: .visitCountTrigger)
         var state = WillpowerState(blocklists: [kept, deleted], activeBlocks: [keepBlock, deletedBlock, visitBlock])
 
         #expect(!DaemonCore.apply(.updateBlocklists([]), to: &state, now: now))
@@ -126,6 +126,22 @@ struct DaemonCoreTests {
         #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(6, 7), calendar: calendar).activeBlocks.isEmpty)
     }
 
+    @Test func visitThresholdKeepsActivatedAllowlistMode() throws {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "Allowed", domains: ["safe.com"], mode: .allow)
+        let pattern = URLPattern(pattern: "video.com", associatedDomain: "video.com", blockAction: .activateBlocklist(blocklistId: list.id))
+        let trigger = IndependentTrigger(name: "Video", urlPatterns: [pattern], maxVisits: 2, blockDurationSeconds: 300)
+        var state = WillpowerState(blocklists: [list], independentTriggers: [trigger])
+        for _ in 0..<2 {
+            _ = DaemonCore.apply(.reportVisit(patternId: pattern.id, url: pattern.pattern), to: &state, now: now)
+        }
+        state = DaemonCore.evaluateIndependentTriggers(state: state, now: now)
+        let block = try #require(state.activeBlocks.first)
+        #expect(block.blocklistId == list.id)
+        #expect(block.domains == list.domains)
+        #expect(block.mode == .allow)
+    }
+
     @Test func visitThresholdBlocksPatternDomainAndResetsCount() {
         let now = date(5, 12)
         let pattern = URLPattern(pattern: "video.com/shorts", associatedDomain: "video.com")
@@ -143,7 +159,7 @@ struct DaemonCoreTests {
     @Test func expiredBlocksAreRemovedAndListBecomesInactive() {
         let now = date(5, 12)
         let list = BlocklistConfig(name: "Expired", domains: ["example.com"], isActive: true)
-        let expired = ActiveBlock(blocklistId: list.id, domains: list.domains, expiresAt: now, reason: .manualActivation)
+        let expired = ActiveBlock(blocklistId: list.id, domains: list.domains, mode: .block, expiresAt: now, reason: .manualActivation)
         let initial = WillpowerState(blocklists: [list], activeBlocks: [expired])
         let state = DaemonCore.cleanupExpiredBlocks(state: initial, now: now)
         #expect(state.activeBlocks.isEmpty)
@@ -153,7 +169,7 @@ struct DaemonCoreTests {
 
     @Test func enforcementTargetsLowercaseAndBlockWins() {
         let now = date(5, 12)
-        let blocked = ActiveBlock(blocklistId: UUID(), domains: ["EXAMPLE.com", "News.COM"], expiresAt: nil, reason: .manualActivation)
+        let blocked = ActiveBlock(blocklistId: UUID(), domains: ["EXAMPLE.com", "News.COM"], mode: .block, expiresAt: nil, reason: .manualActivation)
         let allowed = ActiveBlock(blocklistId: UUID(), domains: ["Example.COM", "Safe.COM"], mode: .allow, expiresAt: nil, reason: .manualActivation)
         let expired = ActiveBlock(blocklistId: UUID(), domains: ["OLD.COM"], mode: .allow, expiresAt: now, reason: .manualActivation)
         let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: [blocked, allowed, expired]), now: now)
