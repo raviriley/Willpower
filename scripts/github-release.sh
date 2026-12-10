@@ -114,7 +114,7 @@ RELEASE_NOTES=$(cat << EOF
 
 ### Requirements
 - macOS 14.0 (Sonoma) or later
-- a Mac with Apple silicon
+- A Mac with Apple silicon
 
 ### Checksums
 \`\`\`
@@ -146,3 +146,16 @@ log_info "  DMG: https://github.com/$GITHUB_REPO/releases/download/v$VERSION/Wil
 log_info "  Appcast: https://github.com/$GITHUB_REPO/releases/download/v$VERSION/appcast.xml"
 log_info ""
 log_info "Users with existing installations will be notified of the update!"
+
+log_step "Updating download URL in docs/index.html..."
+DOCS_INDEX="$PROJECT_DIR/docs/index.html"
+sed -i '' -E "s|releases/download/v[0-9]+\.[0-9]+\.[0-9]+/Willpower-[0-9]+\.[0-9]+\.[0-9]+\.dmg|releases/download/v$VERSION/Willpower-$VERSION.dmg|g" "$DOCS_INDEX"
+sed -i '' -E "s|\"softwareVersion\": \"[0-9]+\.[0-9]+\.[0-9]+\"|\"softwareVersion\": \"$VERSION\"|g" "$DOCS_INDEX"
+if ! git -C "$PROJECT_DIR" diff --quiet -- docs/index.html; then
+    git -C "$PROJECT_DIR" add docs/index.html
+    git -C "$PROJECT_DIR" commit -m "Update download link to v$VERSION"
+    git -C "$PROJECT_DIR" push origin main
+fi
+
+git -C "$PROJECT_DIR" fetch --tags
+log_info "Tag v$VERSION synced locally"
