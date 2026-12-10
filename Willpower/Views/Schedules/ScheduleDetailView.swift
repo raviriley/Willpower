@@ -25,6 +25,7 @@ struct ScheduleDetailView: View {
     @State private var endIsAM: Bool = false
 
     @State private var isShowingDeleteConfirmation = false
+    @State private var daysError: String?
 
     // MARK: - 12/24 Hour Conversion Helpers
 
@@ -169,6 +170,7 @@ struct ScheduleDetailView: View {
                     // Days Section
                     Section("Days") {
                         WeekdayPicker(selectedDays: $selectedWeekdays)
+                        if let daysError { Text(daysError).font(.caption).foregroundStyle(.red) }
 
                         Text("The \(schedule.blocklist.mode == .allow ? "allowlist" : "blocklist") will automatically activate during this time window on the selected days.")
                             .font(.caption)
@@ -237,6 +239,7 @@ struct ScheduleDetailView: View {
             endHour = window.endHour
             endMinute = window.endMinute
             selectedWeekdays = window.weekdays
+            daysError = nil
 
             // Convert to 12-hour display
             let start12 = to12Hour(window.startHour)
@@ -251,7 +254,7 @@ struct ScheduleDetailView: View {
 
     private func saveIfValid() {
         guard let schedule else { return }
-        // Only save if at least one weekday is selected
+        daysError = selectedWeekdays.isEmpty ? "Select at least one day. The previous schedule was kept." : nil
         guard !selectedWeekdays.isEmpty else { return }
 
         let window = ScheduleBasedTrigger.ScheduleWindow(

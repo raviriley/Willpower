@@ -20,6 +20,7 @@ struct ListDetailView: View {
 
     // Inline editing state
     @State private var name: String = ""
+    @State private var nameError: String?
     @State private var domains: [String] = []
     @State private var newDomain: String = ""
     /// Error from the last submit and the field text it describes, shown until the field is edited
@@ -80,9 +81,10 @@ struct ListDetailView: View {
                     Section("Name") {
                         TextField(style.namePlaceholder, text: $name)
                             .textFieldStyle(.plain)
-                            .onChange(of: name) { _, newValue in
-                                saveIfValid()
-                            }
+                            .onChange(of: name) { _, _ in saveIfValid() }
+                        if let nameError {
+                            Text(nameError).font(.caption).foregroundStyle(.red)
+                        }
                     }
 
                     if mode == .allow {
@@ -400,6 +402,7 @@ struct ListDetailView: View {
     private func loadBlocklistData() {
         if let blocklist {
             name = blocklist.name
+            nameError = nil
             domains = blocklist.domains
             newDomain = ""
             domainError = nil
@@ -421,6 +424,7 @@ struct ListDetailView: View {
         guard var updated = blocklist else { return }
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
 
+        nameError = trimmedName.isEmpty ? "Name cannot be empty. The previous name was kept." : nil
         if !trimmedName.isEmpty { updated.name = trimmedName }
         updated.domains = domains
         viewModel.updateBlocklist(updated)
