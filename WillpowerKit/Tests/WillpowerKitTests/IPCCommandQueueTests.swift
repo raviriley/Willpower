@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+import WillpowerKit
+
+struct IPCCommandQueueTests {
+    private func withQueue(_ body: (String, IPCManager, IPCManager) async throws -> Void) async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("IPCCommandQueueTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let app = IPCManager(role: .app, baseDirectory: directory.path)
+        let daemon = IPCManager(role: .daemon, baseDirectory: directory.path)
+        try await body(directory.path, app, daemon)
+    }
+
+    private func commandID(_ wrapper: CommandWrapper) throws -> UUID {
+        guard case let .deactivateBlocklist(id) = wrapper.command else {
+            throw UnexpectedCommand()
+        }
+        return id
+    }
+
+    private struct UnexpectedCommand: Error {}
+
+    @Test func commandsLoadInQueuedOrder() async throws {
+        try await withQueue { _, app, daemon in
+            let ids = (0..<100).map { _ in UUID() }
+            for id in ids {
+                try app.queueCommand(.deactivateBlocklist(blocklistId: id))
+            }
+            let pending = try daemon.loadPendingCommands()
+            #expect(try pending.map { try commandID($0.wrapper) } == ids)
+        }
+    }
+
+    @Test func processingSnapshotDoesNotRemoveNewCommands() async throws {
+        try await withQueue { _, app, daemon in
+            let first = UUID()
+            let second = UUID()
+            try app.queueCommand(.deactivateBlocklist(blocklistId: first))
+            let pending = try #require(daemon.loadPendingCommands().first)
+            try app.queueCommand(.deactivateBlocklist(blocklistId: second))
+            try daemon.markCommandProcessed(pending.handle)
+            try daemon.markCommandProcessed(pending.handle)
+            #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == [second])
+            for command in try daemon.loadPendingCommands() {
+                try daemon.markCommandProcessed(command.handle)
+            }
+            #expect(try daemon.loadPendingCommands().isEmpty)
+        }
+    }
+
+    @Test func corruptFileIsRemovedWithoutBlockingValidCommands() async throws {
+        try await withQueue { path, app, daemon in
+            let ids = [UUID(), UUID()]
+            try app.queueCommand(.deactivateBlocklist(blocklistId: ids[0]))
+            let corrupt = URL(fileURLWithPath: path).appendingPathComponent("commands/0-corrupt.json")
+            try Data("not JSON".utf8).write(to: corrupt)
+            let unpublished = URL(fileURLWithPath: path).appendingPathComponent("commands/.unpublished")
+            try Data("partial JSON".utf8).write(to: unpublished)
+            try app.queueCommand(.deactivateBlocklist(blocklistId: ids[1]))
+            #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == ids)
+            #expect(!FileManager.default.fileExists(atPath: corrupt.path))
+            #expect(FileManager.default.fileExists(atPath: unpublished.path))
+        }
+    }
+
+    @Test func replacementCommandsAreNotDeduplicated() async throws {
+        try await withQueue { _, app, daemon in
+            try app.queueCommand(.updateBlocklists([]))
+            try app.queueCommand(.updateBlocklists([]))
+            try app.queueCommand(.updateIndependentTriggers([]))
+            try app.queueCommand(.updateIndependentTriggers([]))
+            #expect(try daemon.loadPendingCommands().count == 4)
+        }
+    }
+
+    @Test func daemonStartupRemovesLegacyQueue() async throws {
+        try await withQueue { path, _, _ in
+            let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")
+            try Data("[]".utf8).write(to: legacy)
+            _ = IPCManager(role: .app, baseDirectory: path)
+            #expect(FileManager.default.fileExists(atPath: legacy.path))
+            _ = IPCManager(role: .daemon, baseDirectory: path)
+            #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        }
+    }
+
+    @Test func concurrentQueueAndDrainDeliversEveryIDExactlyOnce() async throws {
+        try await withQueue { _, app, daemon in
+            let ids = (0..<400).map { _ in UUID() }
+            let received = try await withThrowingTaskGroup(of: [UUID].self) { group in
+                for batch in 0..<4 {
+                    let batchIDs = Array(ids[(batch * 100)..<((batch + 1) * 100)])
+                    group.addTask {
+                        for id in batchIDs {
+                            try app.queueCommand(.deactivateBlocklist(blocklistId: id))
+                            await Task.yield()
+                        }
+                        return []
+                    }
+                }
+                group.addTask {
+                    var received: [UUID] = []
+                    let deadline = ContinuousClock.now + .seconds(10)
+                    while received.count < ids.count && ContinuousClock.now < deadline {
+                        for pending in try daemon.loadPendingCommands() {
+                            received.append(try commandID(pending.wrapper))
+                            try daemon.markCommandProcessed(pending.handle)
+                        }
+                        try await Task.sleep(for: .milliseconds(1))
+                    }
+                    return received
+                }
+                var received: [UUID] = []
+                for try await batch in group { received.append(contentsOf: batch) }
+                return received
+            }
+            #expect(received.count == ids.count)
+            #expect(Set(received) == Set(ids))
+            #expect(try daemon.loadPendingCommands().isEmpty)
+        }
+    }
+}
