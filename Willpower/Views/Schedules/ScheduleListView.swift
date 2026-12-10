@@ -13,24 +13,8 @@ struct ScheduleListView: View {
 
     var body: some View {
         List(selection: Binding(
-            get: {
-                if let ids = viewModel.selectedScheduleId {
-                    return "\(ids.blocklistId.uuidString):\(ids.triggerId.uuidString)"
-                }
-                return nil
-            },
-            set: { newValue in
-                if let value = newValue {
-                    let parts = value.split(separator: ":")
-                    if parts.count == 2,
-                       let blocklistId = UUID(uuidString: String(parts[0])),
-                       let triggerId = UUID(uuidString: String(parts[1])) {
-                        viewModel.selectedScheduleId = (blocklistId: blocklistId, triggerId: triggerId)
-                    }
-                } else {
-                    viewModel.selectedScheduleId = nil
-                }
-            }
+            get: { viewModel.selectedScheduleId },
+            set: { viewModel.selection = .schedules($0) }
         )) {
             ForEach(viewModel.blocklists) { blocklist in
                 let schedules = viewModel.scheduleTriggers(for: blocklist)
@@ -42,7 +26,7 @@ struct ScheduleListView: View {
                                 blocklist: blocklist,
                                 viewModel: viewModel
                             )
-                            .tag("\(blocklist.id.uuidString):\(trigger.id.uuidString)")
+                            .tag(ScheduleSelection(blocklistId: blocklist.id, triggerId: trigger.id))
                             .contextMenu {
                                 Button("Delete", role: .destructive) {
                                     viewModel.removeSchedule(triggerId: trigger.id, from: blocklist)
@@ -55,9 +39,6 @@ struct ScheduleListView: View {
         }
         .listStyle(.inset)
         .navigationTitle("Schedules")
-        .task {
-            handlePendingNavigation()
-        }
         .toolbar {
             ToolbarItem {
                 Menu {
@@ -85,16 +66,6 @@ struct ScheduleListView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            }
-        }
-    }
-
-    /// Handle pending navigation from other views (e.g., BlocklistDetailView)
-    private func handlePendingNavigation() {
-        if let pending = viewModel.pendingScheduleToEdit {
-            Task { @MainActor in
-                viewModel.selectedScheduleId = (blocklistId: pending.blocklist.id, triggerId: pending.trigger.id)
-                viewModel.pendingScheduleToEdit = nil
             }
         }
     }
@@ -132,7 +103,7 @@ struct ScheduleListView: View {
         )
         let schedule = ScheduleBasedTrigger(windows: [defaultWindow])
         let triggerId = viewModel.addSchedule(to: blocklist, schedule: schedule)
-        viewModel.selectedScheduleId = (blocklistId: blocklist.id, triggerId: triggerId)
+        viewModel.selection = .schedules(ScheduleSelection(blocklistId: blocklist.id, triggerId: triggerId))
     }
 }
 

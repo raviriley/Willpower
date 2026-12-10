@@ -80,7 +80,7 @@ struct DetailView: View {
                     ActiveBlocksDetailView(viewModel: viewModel)
                 }
             case .blocklists:
-                if let blocklistId = viewModel.selectedBlocklistId {
+                if case .blocklists(let blocklistId?) = viewModel.selection {
                     ListDetailView(viewModel: viewModel, listId: blocklistId, mode: .block)
                 } else {
                     ContentUnavailableView(
@@ -90,7 +90,7 @@ struct DetailView: View {
                     )
                 }
             case .allowlists:
-                if let allowlistId = viewModel.selectedAllowlistId {
+                if case .allowlists(let allowlistId?) = viewModel.selection {
                     ListDetailView(viewModel: viewModel, listId: allowlistId, mode: .allow)
                 } else {
                     ContentUnavailableView(

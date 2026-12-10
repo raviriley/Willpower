@@ -276,7 +276,7 @@ struct ScheduleDetailView: View {
     private func deleteSchedule() {
         guard let schedule else { return }
         viewModel.removeSchedule(triggerId: schedule.trigger.id, from: schedule.blocklist)
-        viewModel.selectedScheduleId = nil
+        viewModel.selection = .schedules(nil)
     }
 }
 

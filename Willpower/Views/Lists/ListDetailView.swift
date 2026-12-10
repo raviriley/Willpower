@@ -490,8 +490,7 @@ struct TriggerSummaryRow: View {
         switch trigger.type {
         case .scheduleBased:
             // Navigate to Schedules and open editor for this schedule
-            viewModel.pendingScheduleToEdit = (blocklist: blocklist, trigger: trigger)
-            viewModel.selectedCategory = .schedules
+            viewModel.selection = .schedules(ScheduleSelection(blocklistId: blocklist.id, triggerId: trigger.id))
             
         case .visitCount:
             // Navigate to Triggers page
@@ -567,8 +566,7 @@ struct IndependentTriggerSummaryRow: View {
     var body: some View {
         Button {
             // Navigate to Triggers page and open editor for this trigger
-            viewModel.pendingTriggerToEdit = trigger
-            viewModel.selectedCategory = .triggers
+            viewModel.selection = .triggers(trigger.id)
         } label: {
             HStack {
                 Image(systemName: "eye.trianglebadge.exclamationmark")
@@ -613,7 +611,7 @@ struct IndependentTriggerSummaryRow: View {
         domains: ["twitter.com", "facebook.com", "instagram.com"]
     )
     viewModel.blocklists.append(blocklist)
-    viewModel.selectedBlocklistId = blocklist.id
+    viewModel.selection = .blocklists(blocklist.id)
 
     return ListDetailView(
         viewModel: viewModel,

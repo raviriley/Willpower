@@ -35,6 +35,20 @@ enum SidebarCategory: String, CaseIterable, Identifiable {
     }
 }
 
+struct ScheduleSelection: Hashable {
+    let blocklistId: UUID
+    let triggerId: UUID
+}
+
+enum AppSelection: Equatable {
+    case status
+    case blocklists(UUID?)
+    case allowlists(UUID?)
+    case schedules(ScheduleSelection?)
+    case triggers(UUID?)
+    case settings
+}
+
 /// Central ViewModel managing all app state
 /// Uses IPC when daemon is running, falls back to local storage otherwise
 @MainActor
@@ -73,24 +87,46 @@ final class WillpowerViewModel {
 
     // MARK: - UI State
 
-    var selectedCategory: SidebarCategory = .status
-    var selectedBlocklistId: UUID?
-    var selectedAllowlistId: UUID?
+    var selection: AppSelection = .status
+    var selectedCategory: SidebarCategory {
+        get {
+            switch selection {
+            case .status: .status
+            case .blocklists: .blocklists
+            case .allowlists: .allowlists
+            case .schedules: .schedules
+            case .triggers: .triggers
+            case .settings: .settings
+            }
+        }
+        set {
+            switch newValue {
+            case .status: selection = .status
+            case .blocklists: selection = .blocklists(nil)
+            case .allowlists: selection = .allowlists(nil)
+            case .schedules: selection = .schedules(nil)
+            case .triggers: selection = .triggers(nil)
+            case .settings: selection = .settings
+            }
+        }
+    }
+    var selectedListId: UUID? {
+        switch selection {
+        case .blocklists(let id), .allowlists(let id): id
+        default: nil
+        }
+    }
+    var selectedScheduleId: ScheduleSelection? {
+        if case .schedules(let ids) = selection { return ids }
+        return nil
+    }
+    var selectedTriggerId: UUID? {
+        if case .triggers(let id) = selection { return id }
+        return nil
+    }
     var isShowingActivationSheet: Bool = false
     var isShowingAllowlistActivationSheet: Bool = false
     var errorMessage: String?
-    
-    // Cross-view navigation
-    /// Pending schedule to edit (set before navigating to schedules)
-    var pendingScheduleToEdit: (blocklist: BlocklistConfig, trigger: TriggerConfig)?
-    /// Pending independent trigger to edit (set before navigating to triggers)
-    var pendingTriggerToEdit: IndependentTrigger?
-
-    // Detail pane selection
-    /// Currently selected schedule (blocklist ID + trigger ID)
-    var selectedScheduleId: (blocklistId: UUID, triggerId: UUID)?
-    /// Currently selected independent trigger
-    var selectedTriggerId: UUID?
 
     // MARK: - Private
 
@@ -361,7 +397,7 @@ final class WillpowerViewModel {
 
         // Update local state first
         blocklists.append(newBlocklist)
-        selectedBlocklistId = newBlocklist.id
+        selection = .blocklists(newBlocklist.id)
         saveLocalState()
 
         // Try to sync to IPC (best effort)
@@ -376,7 +412,7 @@ final class WillpowerViewModel {
 
         // Update local state first
         blocklists.append(newAllowlist)
-        selectedAllowlistId = newAllowlist.id
+        selection = .allowlists(newAllowlist.id)
         saveLocalState()
 
         // Try to sync to IPC (best effort)
@@ -430,11 +466,10 @@ final class WillpowerViewModel {
 
         // Update local state first
         blocklists.removeAll { $0.id == blocklist.id }
-        if selectedBlocklistId == blocklist.id {
-            selectedBlocklistId = nil
-        }
-        if selectedAllowlistId == blocklist.id {
-            selectedAllowlistId = nil
+        switch selection {
+        case .blocklists(blocklist.id): selection = .blocklists(nil)
+        case .allowlists(blocklist.id): selection = .allowlists(nil)
+        default: break
         }
         saveLocalState()
 
