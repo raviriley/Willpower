@@ -505,56 +505,6 @@ struct TriggerSummaryRow: View {
     }
 }
 
-// MARK: - TriggerType Extensions
-
-extension TriggerType {
-    var icon: String {
-        switch self {
-        case .timeBased: return "clock"
-        case .scheduleBased: return "calendar.badge.clock"
-        case .visitCount: return "eye"
-        }
-    }
-
-    var displayName: String {
-        switch self {
-        case .timeBased: return "Time-Based"
-        case .scheduleBased: return "Scheduled"
-        case .visitCount: return "Visit Count"
-        }
-    }
-}
-
-// MARK: - TriggerConfig Summary
-
-extension TriggerConfig {
-    var summary: String {
-        switch type {
-        case .timeBased:
-            if let tb = timeBased {
-                if let duration = tb.durationSeconds {
-                    return formatDuration(duration)
-                } else if let endTime = tb.endTime {
-                    return "Until \(endTime.formatted(date: .omitted, time: .shortened))"
-                }
-            }
-            return "Not configured"
-
-        case .scheduleBased:
-            if let sb = scheduleBased, let window = sb.windows.first {
-                return "\(window.timeRangeDescription) \(window.weekdaysDescription)"
-            }
-            return "Not configured"
-
-        case .visitCount:
-            if let vc = visitCount {
-                let visitWord = vc.maxVisits == 1 ? "visit" : "visits"
-                return "After \(vc.maxVisits) \(visitWord), block for \(formatDuration(vc.blockDurationSeconds))"
-            }
-            return "Not configured"
-        }
-    }
-}
 
 // MARK: - Independent Trigger Summary Row
 

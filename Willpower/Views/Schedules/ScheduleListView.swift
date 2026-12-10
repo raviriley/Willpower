@@ -153,42 +153,6 @@ struct ScheduleRowView: View {
     }
 }
 
-// MARK: - ScheduleWindow Extensions
-
-extension ScheduleBasedTrigger.ScheduleWindow {
-    var timeRangeDescription: String {
-        func format12Hour(_ hour: Int, _ minute: Int) -> String {
-            let isAM = hour < 12
-            var hour12 = hour % 12
-            if hour12 == 0 { hour12 = 12 }
-            let period = isAM ? "AM" : "PM"
-            if minute == 0 {
-                return "\(hour12) \(period)"
-            } else {
-                return "\(hour12):\(String(format: "%02d", minute)) \(period)"
-            }
-        }
-        let startTime = format12Hour(startHour, startMinute)
-        let endTime = format12Hour(endHour, endMinute)
-        return "\(startTime) - \(endTime)"
-    }
-
-    var weekdaysDescription: String {
-        let dayNames = ["", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-        let sortedDays = weekdays.sorted()
-
-        if weekdays == Self.everyday {
-            return "Every day"
-        } else if weekdays == Self.weekdaysOnly {
-            return "Weekdays"
-        } else if weekdays == Self.weekendsOnly {
-            return "Weekends"
-        } else {
-            return sortedDays.map { dayNames[$0] }.joined(separator: ", ")
-        }
-    }
-}
-
 #Preview {
     ScheduleListView(viewModel: WillpowerViewModel())
 }

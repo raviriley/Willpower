@@ -80,7 +80,7 @@ final class UpdaterController {
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tagName = json["tag_name"] as? String else { return }
             let remoteVersion = tagName.hasPrefix("v") ? String(tagName.dropFirst()) : tagName
-            let localVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+            let localVersion = Bundle.main.shortVersion
             if remoteVersion.compare(localVersion, options: .numeric) == .orderedDescending {
                 isUpdateAvailable = true
             }

@@ -383,7 +383,7 @@ final class WillpowerViewModel {
             // Auto-update daemon if version doesn't match app
             if !hasCheckedDaemonVersion, let daemonVer = daemonVersion {
                 hasCheckedDaemonVersion = true
-                let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+                let appVersion = Bundle.main.shortVersion
                 if daemonVer != appVersion {
                     logger.info("Daemon version \(daemonVer) differs from app \(appVersion), auto-updating...")
                     daemonManager?.reinstall()

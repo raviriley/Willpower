@@ -11,34 +11,26 @@ import WillpowerKit
 struct WeekdayPicker: View {
     @Binding var selectedDays: Set<Int>
 
-    private let days: [(Int, String)] = [
-        (1, "S"), (2, "M"), (3, "T"), (4, "W"), (5, "T"), (6, "F"), (7, "S")
-    ]
-
-    private let dayNames: [(Int, String)] = [
-        (1, "Sun"), (2, "Mon"), (3, "Tue"), (4, "Wed"), (5, "Thu"), (6, "Fri"), (7, "Sat")
-    ]
-
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
-                ForEach(days, id: \.0) { day, label in
+                ForEach(WeekdayName.all) { day in
                     Button {
-                        if selectedDays.contains(day) {
-                            selectedDays.remove(day)
+                        if selectedDays.contains(day.id) {
+                            selectedDays.remove(day.id)
                         } else {
-                            selectedDays.insert(day)
+                            selectedDays.insert(day.id)
                         }
                     } label: {
-                        Text(label)
+                        Text(day.veryShort)
                             .font(.system(.body, weight: .medium))
                             .frame(width: 36, height: 36)
-                            .background(selectedDays.contains(day) ? Color.accentColor : Color.secondary.opacity(0.2))
-                            .foregroundStyle(selectedDays.contains(day) ? .white : .primary)
+                            .background(selectedDays.contains(day.id) ? Color.accentColor : Color.secondary.opacity(0.2))
+                            .foregroundStyle(selectedDays.contains(day.id) ? .white : .primary)
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help(dayNames.first { $0.0 == day }?.1 ?? "")
+                    .help(day.short)
                 }
             }
 
