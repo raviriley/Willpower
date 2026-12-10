@@ -2,13 +2,13 @@
 #
 # generate-appcast.sh - Generate Sparkle appcast.xml for updates
 #
-# Usage: ./scripts/generate-appcast.sh
+# Usage: ./scripts/generate-appcast.sh <X.Y.Z>
 #
 # This script:
-#   1. Finds all DMG releases in the releases/ folder
-#   2. Signs them with your EdDSA private key (from Keychain)
+#   1. Stages the DMG for the requested release
+#   2. Signs it with your EdDSA private key (from Keychain)
 #   3. Generates appcast.xml with update information
-#   4. Creates delta updates for faster downloads
+#   4. Publishes only the current DMG, without stale delta references
 #
 # Prerequisites:
 #   - Sparkle added to project (for generate_appcast tool)
@@ -16,7 +16,7 @@
 #   - At least one release DMG in releases/ folder
 #
 
-set -e
+set -euo pipefail
 
 # Load shared configuration
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,6 +24,12 @@ source "$PROJECT_DIR/scripts/config.sh"
 
 # Script-specific paths
 OUTPUT_DIR="$BUILD_DIR/appcast"
+VERSION="${1:-}"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Usage: $0 <X.Y.Z>" >&2
+    exit 1
+fi
+DMG_PATH="$RELEASES_DIR/$VERSION/Willpower-$VERSION.dmg"
 
 echo ""
 echo -e "${BLUE}════════════════════════════════════════════════════════════${NC}"
@@ -32,56 +38,16 @@ echo -e "${BLUE}═════════════════════�
 echo ""
 
 # Check for releases
-if [ ! -d "$RELEASES_DIR" ]; then
-    log_error "Releases directory not found: $RELEASES_DIR"
+if [ ! -f "$DMG_PATH" ]; then
+    log_error "Release DMG not found: $DMG_PATH"
     log_error "Run ./scripts/release.sh first to create a release"
     exit 1
 fi
 
-# Find DMG files
-DMG_COUNT=$(find "$RELEASES_DIR" -name "*.dmg" -type f 2>/dev/null | wc -l | tr -d ' ')
-if [ "$DMG_COUNT" -eq 0 ]; then
-    log_error "No DMG files found in $RELEASES_DIR"
-    log_error "Run ./scripts/release.sh first to create a release"
-    exit 1
-fi
-
-log_info "Found $DMG_COUNT release(s)"
-
-# Find Sparkle's generate_appcast tool
-GENERATE_APPCAST=""
-
-# Check DerivedData first (most common location after building)
-DERIVED_DATA_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "generate_appcast" -type f 2>/dev/null | head -1)
-if [ -n "$DERIVED_DATA_PATH" ] && [ -x "$DERIVED_DATA_PATH" ]; then
-    GENERATE_APPCAST="$DERIVED_DATA_PATH"
-fi
-
-# Check other common locations
-if [ -z "$GENERATE_APPCAST" ]; then
-    POSSIBLE_PATHS=(
-        "/usr/local/bin/generate_appcast"
-        "$HOME/.local/bin/generate_appcast"
-        "$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/bin/generate_appcast"
-    )
-
-    for path in "${POSSIBLE_PATHS[@]}"; do
-        if [ -x "$path" ]; then
-            GENERATE_APPCAST="$path"
-            break
-        fi
-    done
-fi
-
-if [ -z "$GENERATE_APPCAST" ]; then
-    log_error "Sparkle's generate_appcast tool not found"
-    echo ""
-    echo "This tool is included with Sparkle. To use it:"
-    echo ""
-    echo "  1. Add Sparkle to your Xcode project (if not already done)"
-    echo "  2. Build the project once (Cmd+B)"
-    echo "  3. Run this script again"
-    echo ""
+# Use only the Sparkle tools from this release build.
+GENERATE_APPCAST="$SPARKLE_BIN/generate_appcast"
+if [ ! -x "$GENERATE_APPCAST" ]; then
+    log_error "Sparkle's generate_appcast not found at $GENERATE_APPCAST; build this release first."
     exit 1
 fi
 
@@ -100,21 +66,13 @@ log_info "Found EdDSA signing key in Keychain"
 
 # Prepare output directory
 mkdir -p "$OUTPUT_DIR"
+rm -f "$OUTPUT_DIR/appcast.xml"
 
-# Copy all release DMGs to a staging area
+# Only the current DMG is uploaded, so do not stage older releases.
 STAGING_DIR="$OUTPUT_DIR/staging"
 rm -rf "$STAGING_DIR"
 mkdir -p "$STAGING_DIR"
-
-log_step "Collecting release DMGs..."
-find "$RELEASES_DIR" -name "*.dmg" -type f | while read dmg; do
-    VERSION_DIR=$(dirname "$dmg")
-    VERSION=$(basename "$VERSION_DIR")
-    TARGET_NAME="Willpower-${VERSION}.dmg"
-
-    log_info "  $VERSION: $(basename "$dmg")"
-    cp "$dmg" "$STAGING_DIR/$TARGET_NAME"
-done
+cp "$DMG_PATH" "$STAGING_DIR/"
 
 # Generate appcast
 log_step "Generating appcast.xml..."
@@ -132,7 +90,7 @@ if [ -n "$DOWNLOAD_URL_PREFIX" ]; then
 fi
 
 # Run generate_appcast
-"$GENERATE_APPCAST" "${GENERATE_ARGS[@]}" "$STAGING_DIR" || {
+"$GENERATE_APPCAST" ${GENERATE_ARGS[@]+"${GENERATE_ARGS[@]}"} "$STAGING_DIR" || {
     log_error "generate_appcast failed"
     log_error "This may happen if:"
     log_error "  - DMG files are not properly signed"
@@ -144,17 +102,12 @@ fi
 }
 
 # Move generated files to output
-if [ -f "$STAGING_DIR/appcast.xml" ]; then
-    mv "$STAGING_DIR/appcast.xml" "$OUTPUT_DIR/"
-    log_info "Generated: $OUTPUT_DIR/appcast.xml"
+if [ ! -s "$STAGING_DIR/appcast.xml" ]; then
+    log_error "generate_appcast did not produce appcast.xml."
+    exit 1
 fi
-
-# Move delta updates if generated
-DELTA_COUNT=$(find "$STAGING_DIR" -name "*.delta" -type f 2>/dev/null | wc -l | tr -d ' ')
-if [ "$DELTA_COUNT" -gt 0 ]; then
-    log_info "Generated $DELTA_COUNT delta update(s)"
-    mv "$STAGING_DIR"/*.delta "$OUTPUT_DIR/" 2>/dev/null || true
-fi
+mv "$STAGING_DIR/appcast.xml" "$OUTPUT_DIR/"
+log_info "Generated: $OUTPUT_DIR/appcast.xml"
 
 # Clean up staging
 rm -rf "$STAGING_DIR"
@@ -166,15 +119,6 @@ echo -e "${GREEN}═════════════════════
 echo ""
 echo "Generated files:"
 ls -la "$OUTPUT_DIR/"
-echo ""
-echo "Next steps:"
-echo "  1. Review appcast.xml and verify version info"
-echo "  2. Upload appcast.xml to your web server"
-echo "  3. Upload DMG files to your download server"
-echo "  4. Upload delta files (if any) alongside DMGs"
-echo ""
-echo "Update your Info.plist SUFeedURL to point to:"
-echo "  https://YOUR_DOMAIN.com/appcast.xml"
 echo ""
 
 # Show appcast contents

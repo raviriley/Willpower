@@ -15,14 +15,14 @@
 #   4. Staple the notarization ticket
 #
 
-set -e
+set -euo pipefail
 
 # Load shared configuration
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$PROJECT_DIR/scripts/config.sh"
 
 # Validate arguments
-APP_PATH="$1"
+APP_PATH="${1:-}"
 VERSION="${2:-}"
 
 if [ -z "$APP_PATH" ]; then
@@ -53,7 +53,7 @@ fi
 
 # Get version from app if not provided
 if [ -z "$VERSION" ]; then
-    VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "1.0")
+    VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist")
     log_info "Detected version: $VERSION"
 fi
 
@@ -80,7 +80,7 @@ log_step "Creating DMG with create-dmg..."
 ICON_PATH="$APP_PATH/Contents/Resources/AppIcon.icns"
 if [ ! -f "$ICON_PATH" ]; then
     # Try alternative icon locations
-    ICON_PATH=$(find "$APP_PATH/Contents/Resources" -name "*.icns" -type f | head -1)
+    ICON_PATH=$(find "$APP_PATH/Contents/Resources" -name "*.icns" -type f -print -quit)
 fi
 
 # Build create-dmg command
@@ -110,15 +110,14 @@ fi
 # Note: We DON'T use --codesign here because we sign separately after
 # This gives us more control over the signing process
 
-create-dmg "${CREATE_DMG_ARGS[@]}" "$TEMP_DMG_PATH" "$APP_PATH" || {
-    # create-dmg returns non-zero even on success sometimes
-    if [ -f "$TEMP_DMG_PATH" ]; then
-        log_warn "create-dmg returned non-zero but DMG was created"
-    else
+# create-dmg can exit nonzero after it has written a usable image.
+if ! create-dmg "${CREATE_DMG_ARGS[@]}" "$TEMP_DMG_PATH" "$APP_PATH"; then
+    if [ ! -f "$TEMP_DMG_PATH" ]; then
         log_error "Failed to create DMG"
         exit 1
     fi
-}
+    log_warn "create-dmg returned non-zero but DMG was created"
+fi
 
 # Step 2: Sign the DMG
 log_step "Signing DMG with Developer ID..."
@@ -137,43 +136,16 @@ fi
 # Rename to final name
 mv "$TEMP_DMG_PATH" "$DMG_PATH"
 
-# Step 3: Notarize the DMG
-log_step "Submitting DMG for notarization..."
-log_info "This may take several minutes..."
-
-SUBMIT_OUTPUT=$(xcrun notarytool submit "$DMG_PATH" \
-    --keychain-profile "$NOTARY_PROFILE" \
-    --wait 2>&1)
-
-echo "$SUBMIT_OUTPUT"
-
-# Check if notarization succeeded
-if echo "$SUBMIT_OUTPUT" | grep -q "status: Accepted"; then
-    log_info "DMG notarization: ACCEPTED"
-elif echo "$SUBMIT_OUTPUT" | grep -q "status: Invalid"; then
-    log_error "DMG notarization: REJECTED"
-
-    SUBMISSION_ID=$(echo "$SUBMIT_OUTPUT" | grep "id:" | head -1 | awk '{print $2}')
-    if [ -n "$SUBMISSION_ID" ]; then
-        log_info "Fetching detailed log..."
-        xcrun notarytool log "$SUBMISSION_ID" --keychain-profile "$NOTARY_PROFILE"
-    fi
-    exit 1
-fi
-
-# Step 4: Staple the DMG
-log_step "Stapling notarization ticket to DMG..."
-if xcrun stapler staple "$DMG_PATH"; then
-    log_info "DMG stapling: SUCCESS"
-else
-    log_error "DMG stapling failed"
-    exit 1
-fi
+# Require Accepted before stapling the DMG.
+notarize_and_staple "$DMG_PATH"
 
 # Step 5: Verify final DMG
 log_step "Verifying final DMG..."
 if spctl --assess --verbose=4 --type open --context context:primary-signature "$DMG_PATH" 2>&1; then
     log_info "Gatekeeper assessment: PASSED"
+else
+    log_error "Gatekeeper assessment failed for $DMG_PATH."
+    exit 1
 fi
 
 # Get final file size

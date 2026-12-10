@@ -8,7 +8,7 @@
 # Never use --deep flag as it can mess up XPC services and nested components.
 #
 
-set -e
+set -euo pipefail
 
 # Load shared configuration
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,7 +19,7 @@ ENTITLEMENTS_APP="$PROJECT_DIR/Willpower/Willpower.entitlements"
 ENTITLEMENTS_DAEMON="$PROJECT_DIR/WillpowerDaemon/WillpowerDaemon.entitlements"
 
 # Validate arguments
-APP_PATH="$1"
+APP_PATH="${1:-}"
 if [ -z "$APP_PATH" ]; then
     echo "Usage: $0 /path/to/Willpower.app"
     echo ""
@@ -73,7 +73,7 @@ if [ -d "$APP_PATH/Contents/Frameworks" ]; then
     log_info "Signing frameworks (inside-out)..."
 
     # Sign dylibs first
-    find "$APP_PATH/Contents/Frameworks" -name "*.dylib" -type f 2>/dev/null | while read dylib; do
+    find "$APP_PATH/Contents/Frameworks" -name "*.dylib" -type f 2>/dev/null | while IFS= read -r dylib; do
         log_info "  Signing dylib: $(basename "$dylib")"
         codesign --force --timestamp --options runtime \
             --sign "$SIGNING_IDENTITY" \
@@ -81,11 +81,11 @@ if [ -d "$APP_PATH/Contents/Frameworks" ]; then
     done
 
     # For each framework, sign nested components first
-    find "$APP_PATH/Contents/Frameworks" -name "*.framework" -type d -maxdepth 1 2>/dev/null | while read framework; do
+    find "$APP_PATH/Contents/Frameworks" -name "*.framework" -type d -maxdepth 1 2>/dev/null | while IFS= read -r framework; do
         log_info "  Processing framework: $(basename "$framework")"
 
         # 1. Sign XPC services inside the framework (deepest first)
-        find "$framework" -name "*.xpc" -type d 2>/dev/null | while read xpc; do
+        find "$framework" -name "*.xpc" -type d 2>/dev/null | while IFS= read -r xpc; do
             log_info "    Signing XPC: $(basename "$xpc")"
             codesign --force --timestamp --options runtime \
                 --sign "$SIGNING_IDENTITY" \
@@ -93,7 +93,7 @@ if [ -d "$APP_PATH/Contents/Frameworks" ]; then
         done
 
         # 2. Sign any embedded apps inside the framework
-        find "$framework" -name "*.app" -type d 2>/dev/null | while read app; do
+        find "$framework" -name "*.app" -type d 2>/dev/null | while IFS= read -r app; do
             log_info "    Signing embedded app: $(basename "$app")"
             codesign --force --timestamp --options runtime \
                 --sign "$SIGNING_IDENTITY" \
@@ -170,7 +170,7 @@ fi
 # Step 3: Sign any XPC services (if present)
 if [ -d "$APP_PATH/Contents/XPCServices" ]; then
     log_info "Signing XPC services..."
-    find "$APP_PATH/Contents/XPCServices" -name "*.xpc" -type d | while read xpc; do
+    find "$APP_PATH/Contents/XPCServices" -name "*.xpc" -type d | while IFS= read -r xpc; do
         log_info "  Signing: $(basename "$xpc")"
         codesign --force --timestamp --options runtime \
             --sign "$SIGNING_IDENTITY" \

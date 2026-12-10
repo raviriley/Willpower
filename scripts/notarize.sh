@@ -6,7 +6,7 @@
 #
 # Prerequisites:
 #   - App must be code signed with Developer ID Application certificate
-#   - Credentials stored via: xcrun notarytool store-credentials "willpower-notary"
+#   - Credentials stored under NOTARY_PROFILE in config.sh
 #
 # The script will:
 #   1. Create a ZIP of the app for upload
@@ -15,14 +15,14 @@
 #   4. Staple the notarization ticket to the app
 #
 
-set -e
+set -euo pipefail
 
 # Load shared configuration
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$PROJECT_DIR/scripts/config.sh"
 
 # Validate arguments
-APP_PATH="$1"
+APP_PATH="${1:-}"
 if [ -z "$APP_PATH" ]; then
     echo "Usage: $0 /path/to/Willpower.app"
     echo ""
@@ -73,60 +73,14 @@ ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
 ZIP_SIZE=$(du -h "$ZIP_PATH" | cut -f1)
 log_info "  Size: $ZIP_SIZE"
 
-# Step 2: Submit for notarization
-log_step "Submitting to Apple notary service..."
-log_info "  This may take several minutes..."
-
-SUBMIT_OUTPUT=$(xcrun notarytool submit "$ZIP_PATH" \
-    --keychain-profile "$NOTARY_PROFILE" \
-    --wait 2>&1)
-
-echo "$SUBMIT_OUTPUT"
-
-# Check if notarization succeeded
-if echo "$SUBMIT_OUTPUT" | grep -q "status: Accepted"; then
-    log_info "Notarization: ACCEPTED"
-elif echo "$SUBMIT_OUTPUT" | grep -q "status: Invalid"; then
-    log_error "Notarization: REJECTED"
-    log_error "Check the log for details:"
-
-    # Extract submission ID and get log
-    SUBMISSION_ID=$(echo "$SUBMIT_OUTPUT" | grep "id:" | head -1 | awk '{print $2}')
-    if [ -n "$SUBMISSION_ID" ]; then
-        log_info "Fetching detailed log..."
-        xcrun notarytool log "$SUBMISSION_ID" --keychain-profile "$NOTARY_PROFILE"
-    fi
-
-    rm -f "$ZIP_PATH"
-    exit 1
-else
-    log_warn "Unexpected notarization status. Check output above."
-fi
-
-# Step 3: Staple the notarization ticket
-log_step "Stapling notarization ticket to app..."
-if xcrun stapler staple "$APP_PATH"; then
-    log_info "Stapling: SUCCESS"
-else
-    log_error "Stapling failed"
-    rm -f "$ZIP_PATH"
-    exit 1
-fi
-
-# Step 4: Verify stapling
-log_step "Verifying stapled notarization..."
-if xcrun stapler validate "$APP_PATH" 2>&1 | grep -q "valid"; then
-    log_info "Staple validation: PASSED"
-else
-    log_warn "Staple validation returned unexpected result"
-fi
-
-# Step 5: Final Gatekeeper check
+# Submit, require Accepted, staple and validate.
+notarize_and_staple "$ZIP_PATH" "$APP_PATH"
 log_step "Final Gatekeeper assessment..."
 if spctl --assess --verbose=4 --type execute "$APP_PATH" 2>&1; then
     log_info "Gatekeeper assessment: PASSED"
 else
-    log_warn "Gatekeeper assessment failed. This is unexpected after notarization."
+    log_error "Gatekeeper assessment failed after notarization."
+    exit 1
 fi
 
 # Cleanup
