@@ -1,10 +1,3 @@
-//
-//  OnboardingView.swift
-//  Willpower
-//
-//  First-launch onboarding flow guiding users through setup
-//
-
 import SwiftUI
 import ServiceManagement
 import WillpowerKit
@@ -32,14 +25,12 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Progress indicator
             progressIndicator
                 .padding(.top, 24)
                 .padding(.bottom, 16)
 
             Divider()
 
-            // Step content
             Group {
                 switch currentStep {
                 case .welcome:
@@ -67,7 +58,6 @@ struct OnboardingView: View {
         HStack(spacing: 8) {
             ForEach(OnboardingStep.allCases, id: \.rawValue) { step in
                 HStack(spacing: 8) {
-                    // Step circle
                     ZStack {
                         Circle()
                             .fill(stepColor(for: step))
@@ -84,14 +74,12 @@ struct OnboardingView: View {
                         }
                     }
 
-                    // Step label (only for current step)
                     if step == currentStep {
                         Text(step.title)
                             .font(.subheadline)
                             .fontWeight(.medium)
                     }
 
-                    // Connector line
                     if step != OnboardingStep.allCases.last {
                         Rectangle()
                             .fill(step.rawValue < currentStep.rawValue ? Color.green : Color.secondary.opacity(0.3))
@@ -114,8 +102,6 @@ struct OnboardingView: View {
     }
 }
 
-// MARK: - Welcome Step
-
 struct WelcomeStepView: View {
     let onContinue: () -> Void
 
@@ -123,7 +109,6 @@ struct WelcomeStepView: View {
         VStack(spacing: 32) {
             Spacer()
 
-            // App icon placeholder
             Image(systemName: "brain.head.profile")
                 .font(.system(size: 80))
                 .foregroundStyle(Color.accentColor)
@@ -141,7 +126,6 @@ struct WelcomeStepView: View {
                     .padding(.horizontal, 32)
             }
 
-            // Features
             VStack(alignment: .leading, spacing: 12) {
                 FeatureRow(icon: "list.bullet.rectangle", title: "Blocklists", description: "Group distracting sites together")
                 FeatureRow(icon: "calendar.badge.clock", title: "Schedules", description: "Automatic blocking during certain hours")
@@ -186,8 +170,6 @@ struct FeatureRow: View {
     }
 }
 
-// MARK: - Daemon Setup Step
-
 struct DaemonSetupStepView: View {
     @Bindable var daemonManager: DaemonManager
     let onContinue: () -> Void
@@ -198,8 +180,6 @@ struct DaemonSetupStepView: View {
     }
 }
 
-// MARK: - Create Blocklist Step
-
 struct CreateBlocklistStepView: View {
     @Bindable var viewModel: WillpowerViewModel
     let onComplete: () -> Void
@@ -208,17 +188,14 @@ struct CreateBlocklistStepView: View {
         VStack(spacing: 32) {
             Spacer()
 
-            // Icon
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 72))
                 .foregroundStyle(.green)
 
-            // Title
             Text("Create Your First Blocklist")
                 .font(.title)
                 .fontWeight(.bold)
 
-            // Description
             VStack(spacing: 12) {
                 Text("You're all set! Time to create your first list of domains to block.")
                     .font(.body)
@@ -227,7 +204,6 @@ struct CreateBlocklistStepView: View {
 
             Spacer()
 
-            // Action button
             Button("Let's Go!") {
                 onComplete()
             }

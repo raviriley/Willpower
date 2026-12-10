@@ -1,10 +1,3 @@
-//
-//  WeekdayPicker.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -34,7 +27,6 @@ struct WeekdayPicker: View {
                 }
             }
 
-            // Presets
             HStack(spacing: 16) {
                 Button("Weekdays") {
                     selectedDays = ScheduleBasedTrigger.ScheduleWindow.weekdaysOnly

@@ -1,10 +1,3 @@
-//
-//  ContentView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -37,8 +30,6 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Content List View
-
 struct ContentListView: View {
     @Bindable var viewModel: WillpowerViewModel
     @Bindable var daemonManager: DaemonManager
@@ -63,8 +54,6 @@ struct ContentListView: View {
         .navigationSplitViewColumnWidth(min: 250, ideal: 300)
     }
 }
-
-// MARK: - Detail View
 
 struct DetailView: View {
     @Bindable var viewModel: WillpowerViewModel

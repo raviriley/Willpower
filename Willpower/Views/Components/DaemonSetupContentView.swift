@@ -1,14 +1,5 @@
-//
-//  DaemonSetupContentView.swift
-//  Willpower
-//
-//  Shared daemon setup UI components used by both DaemonSetupView and OnboardingView.
-//
-
 import SwiftUI
 import WillpowerKit
-
-// MARK: - Daemon Status Color
 
 func daemonStatusColor(for health: DaemonHealth) -> Color {
     switch health {
@@ -21,9 +12,6 @@ func daemonStatusColor(for health: DaemonHealth) -> Color {
     }
 }
 
-// MARK: - Status Indicator
-
-/// Status indicator showing daemon health.
 struct DaemonStatusIndicatorView: View {
     let health: DaemonHealth
     let statusDescription: String
@@ -42,9 +30,6 @@ struct DaemonStatusIndicatorView: View {
     }
 }
 
-// MARK: - Error Message
-
-/// Error message display for daemon setup errors
 struct DaemonErrorMessageView: View {
     let error: String
 
@@ -57,9 +42,6 @@ struct DaemonErrorMessageView: View {
     }
 }
 
-// MARK: - Approval Instructions
-
-/// Instructions shown when daemon needs system settings approval
 struct DaemonApprovalInstructionsView: View {
     var maxWidth: CGFloat? = nil
 

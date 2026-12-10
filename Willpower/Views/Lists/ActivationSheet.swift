@@ -1,10 +1,3 @@
-//
-//  ActivationSheet.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -19,12 +12,10 @@ struct ActivationSheet: View {
     @State private var durationMinutes: Double = 60
     @State private var isLocked: Bool = true
 
-    /// Get the current blocklist from viewModel (always fresh)
     var blocklist: BlocklistConfig? {
         viewModel.blocklists.first { $0.id == listId }
     }
 
-    // Slider range: 1 minute to 24 hours (1440 minutes)
     private let minDuration: Double = 1
     private let maxDuration: Double = 1440
 
@@ -50,7 +41,6 @@ struct ActivationSheet: View {
     @ViewBuilder
     private func activationContent(blocklist: BlocklistConfig) -> some View {
         VStack(spacing: 20) {
-            // Header
             VStack(spacing: 8) {
                 Image(systemName: mode == .block ? "shield.fill" : "checkmark.shield.fill")
                     .font(.system(size: 40))
@@ -66,14 +56,12 @@ struct ActivationSheet: View {
 
             Divider()
 
-            // Duration Display
             Text(formattedDuration)
                 .font(.system(size: 48, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
                 .contentTransition(.numericText())
                 .animation(.snappy, value: durationMinutes)
 
-            // Duration Slider
             VStack(spacing: 12) {
                 Slider(value: $durationMinutes, in: minDuration...maxDuration, step: 1) {
                     Text("Duration")
@@ -88,7 +76,6 @@ struct ActivationSheet: View {
                 }
                 .tint(mode == .allow ? style.tint : nil)
 
-                // Quick presets
                 HStack(spacing: 8) {
                     ForEach([15, 30, 60, 120, 240, 480], id: \.self) { minutes in
                         Button(presetLabel(for: minutes)) {
@@ -104,7 +91,6 @@ struct ActivationSheet: View {
             }
             .padding(.horizontal)
 
-            // Lock Toggle
             GroupBox {
                 Toggle(isOn: $isLocked) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -131,7 +117,6 @@ struct ActivationSheet: View {
 
             Spacer()
 
-            // Action Buttons
             HStack(spacing: 16) {
                 Button("Cancel") {
                     dismiss()

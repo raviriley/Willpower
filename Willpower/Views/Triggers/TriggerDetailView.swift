@@ -1,10 +1,3 @@
-//
-//  TriggerDetailView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 1/2/26.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -20,24 +13,21 @@ struct TriggerDetailView: View {
 
     @State private var newPattern: String = ""
     @State private var newPatternIsRegex: Bool = false
-    @State private var newPatternDomain: String = ""  // Domain to block (required for regex)
+    @State private var newPatternDomain: String = ""
     @State private var newPatternBlockAction: BlockAction = .blockDomain
     @State private var patternValidationError: String?
 
     @State private var isShowingDeleteConfirmation = false
 
-    /// Get the current trigger from viewModel (always fresh)
     var trigger: IndependentTrigger? {
         viewModel.selectedTrigger
     }
 
-    /// Check if this trigger has caused an active block right now
     var isTriggerActive: Bool {
         guard let trigger else { return false }
         return !viewModel.activeBlocks(for: trigger).isEmpty
     }
 
-    /// Total visits for this trigger
     var totalVisits: Int {
         guard let trigger else { return 0 }
         return trigger.urlPatterns.reduce(0) { sum, pattern in
@@ -48,7 +38,6 @@ struct TriggerDetailView: View {
         }
     }
 
-    /// All unique domains that will be blocked when this trigger fires
     var domainsToBlock: [String] {
         var seen = Set<String>()
         return urlPatterns.compactMap { pattern -> String? in
@@ -57,7 +46,6 @@ struct TriggerDetailView: View {
         }
     }
 
-    /// All blocklists that will be activated when this trigger fires
     var blocklistsToActivate: [(id: UUID, name: String)] {
         var seen = Set<UUID>()
         return urlPatterns.compactMap { pattern -> (id: UUID, name: String)? in
@@ -69,7 +57,6 @@ struct TriggerDetailView: View {
         }
     }
 
-    /// Formatted global daily reset time from Settings
     var globalResetTimeFormatted: String {
         let date = Calendar.current.date(
             bySettingHour: viewModel.dailyResetHour,
@@ -80,17 +67,14 @@ struct TriggerDetailView: View {
         return date.formatted(date: .omitted, time: .shortened)
     }
 
-    /// Formatted duration string for display
     var formattedDuration: String {
         formatDuration(blockDurationMinutes * 60)
     }
 
-    /// Substring patterns (non-regex)
     var substringPatterns: [String] {
         urlPatterns.filter { !$0.isRegex }.map(\.pattern)
     }
 
-    /// Regex patterns
     var regexPatterns: [String] {
         urlPatterns.filter { $0.isRegex }.map(\.pattern)
     }
@@ -99,13 +83,11 @@ struct TriggerDetailView: View {
         Group {
             if trigger != nil {
                 Form {
-                    // Trigger Name
                     Section("Trigger Name") {
                         TextField("", text: $triggerName, prompt: Text("Limit Doomscrolling"))
                         if let nameError { Text(nameError).font(.caption).foregroundStyle(.red) }
                     }
 
-                    // Status Section
                     Section("Status") {
                         HStack {
                             Text("Visit Count")
@@ -130,7 +112,6 @@ struct TriggerDetailView: View {
                         }
                     }
 
-                    // Trigger Settings
                     Section("Trigger Settings") {
                         Stepper("Max Visits: \(maxVisits)", value: $maxVisits, in: 1...100)
 
@@ -145,7 +126,6 @@ struct TriggerDetailView: View {
                         }
                     }
 
-                    // URL Patterns Section
                     Section("URL Patterns to Monitor") {
                         if let patternsError { Text(patternsError).font(.caption).foregroundStyle(.red) }
                         ForEach(urlPatterns) { pattern in
@@ -180,7 +160,6 @@ struct TriggerDetailView: View {
                             .padding(.vertical, 2)
                         }
 
-                        // Add new pattern
                         VStack(alignment: .leading, spacing: 12) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Pattern")
@@ -211,7 +190,6 @@ struct TriggerDetailView: View {
                             }
                             .toggleStyle(.checkbox)
 
-                            // Show domain field when regex is enabled (can't auto-extract from regex)
                             if newPatternIsRegex {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Domain to block")
@@ -239,11 +217,9 @@ struct TriggerDetailView: View {
                         }
                     }
 
-                    // How It Works Section
                     Section("How It Works") {
                         VStack(alignment: .leading, spacing: 12) {
                             if !urlPatterns.isEmpty {
-                                // Monitoring explanation with patterns
                                 VStack(alignment: .leading, spacing: 6) {
                                     let timesText = "\(maxVisits) time\(maxVisits == 1 ? "" : "s")"
                                     Text("When you visit a URL \(timesText) that \(substringPatterns.isEmpty ? "matches regex:" : "contains:")")
@@ -272,7 +248,6 @@ struct TriggerDetailView: View {
                                     }
                                 }
 
-                                // Consequences
                                 if !domainsToBlock.isEmpty || !blocklistsToActivate.isEmpty {
                                     VStack(alignment: .leading, spacing: 4) {
                                         if !domainsToBlock.isEmpty {
@@ -307,7 +282,6 @@ struct TriggerDetailView: View {
                         }
                     }
 
-                    // Delete Section
                     Section {
                         Button("Delete Trigger", role: .destructive) {
                             isShowingDeleteConfirmation = true
@@ -362,7 +336,6 @@ struct TriggerDetailView: View {
         let patternString: String
         let domain: String
         if newPatternIsRegex {
-            // Preserve regex syntax rather than applying URL normalization.
             patternString = newPattern.trimmingCharacters(in: .whitespaces)
             guard !patternString.isEmpty else {
                 patternValidationError = "Please enter a URL pattern"

@@ -1,10 +1,3 @@
-//
-//  DaemonSetupView.swift
-//  Willpower
-//
-//  Setup sheet that guides user through daemon registration
-//
-
 import SwiftUI
 import WillpowerKit
 

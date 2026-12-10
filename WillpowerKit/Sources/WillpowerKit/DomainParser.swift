@@ -35,7 +35,6 @@ public struct DomainInputResult {
     public var error: String?
 }
 
-/// Parses user input once, before storing strings in the existing Codable models.
 public enum DomainParser {
     public static func domain(_ input: String) -> Result<String, DomainParseError> {
         let value = normalized(input, keepPath: false)
@@ -53,7 +52,6 @@ public enum DomainParser {
         return .success(ParsedURLPattern(pattern: value, domain: host))
     }
 
-    /// Legacy stored strings may predate input validation; normalize them at this boundary.
     public static func legacyDomain(_ input: String) -> String? {
         let value = normalized(input, keepPath: false)
         return value.isEmpty ? nil : value

@@ -1,11 +1,3 @@
-//
-//  DaemonManager.swift
-//  Willpower
-//
-//  Manages registration and status of the privileged WillpowerDaemon
-//  using SMAppService.daemon (macOS 13+)
-//
-
 import Foundation
 import ServiceManagement
 import WillpowerKit
@@ -17,29 +9,19 @@ private let logger = Logger(subsystem: "raviriley.Willpower", category: "DaemonM
 @MainActor @Observable
 final class DaemonManager {
 
-    // MARK: - Constants
-
     /// The launchd plist filename (must include .plist extension)
     static let plistName = "raviriley.WillpowerDaemon.plist"
 
-    // MARK: - Published State
-
-    /// Current daemon registration status
     private(set) var status: SMAppService.Status = .notRegistered
 
-    /// Last error message if registration failed
     private(set) var lastError: String?
 
-    /// True while a reinstall operation is in progress
     private(set) var isReinstalling: Bool = false
 
     private let ipcManager: IPCManager
     private(set) var health: DaemonHealth = .notInstalled
     private(set) var lastHeartbeat: Date?
 
-    // MARK: - Computed Properties
-
-    /// Human-readable status description
     var statusDescription: String {
         switch health {
         case .notInstalled: return "Not Installed"
@@ -62,16 +44,12 @@ final class DaemonManager {
         }
     }
 
-    // MARK: - Initialization
-
     init(ipcManager: IPCManager = IPCManager()) {
         self.ipcManager = ipcManager
         logger.info("DaemonManager initializing with plist: \(Self.plistName)")
         logBundleInfo()
         refreshStatus()
     }
-
-    // MARK: - Debug Helpers
 
     private func logBundleInfo() {
         guard let bundlePath = Bundle.main.bundlePath as String? else {
@@ -81,18 +59,15 @@ final class DaemonManager {
 
         logger.info("App bundle path: \(bundlePath)")
 
-        // Check for daemon binary
         let daemonPath = "\(bundlePath)/Contents/MacOS/WillpowerDaemon"
         let daemonExists = FileManager.default.fileExists(atPath: daemonPath)
         logger.info("Daemon binary exists at \(daemonPath): \(daemonExists)")
 
-        // Check for launchd plist
         let plistPath = "\(bundlePath)/Contents/Library/LaunchDaemons/\(Self.plistName)"
         let plistExists = FileManager.default.fileExists(atPath: plistPath)
         logger.info("Launchd plist exists at \(plistPath): \(plistExists)")
 
         if plistExists {
-            // Try to read plist content
             if let plistData = FileManager.default.contents(atPath: plistPath),
                let plistString = String(data: plistData, encoding: .utf8) {
                 logger.debug("Plist content:\n\(plistString)")
@@ -100,9 +75,6 @@ final class DaemonManager {
         }
     }
 
-    // MARK: - Public Methods
-
-    /// Refresh the daemon status from SMAppService
     func refreshStatus() {
         let service = SMAppService.daemon(plistName: Self.plistName)
         status = service.status
@@ -117,7 +89,6 @@ final class DaemonManager {
         }
     }
 
-    /// Register the daemon with launchd
     /// After registration, user must enable in System Settings
     func register() {
         guard !isReinstalling else { return }
@@ -135,7 +106,6 @@ final class DaemonManager {
             logger.error("Error domain: \(error.domain), code: \(error.code)")
             logger.error("Error userInfo: \(error.userInfo)")
 
-            // Provide more specific error messages
             if error.domain == "SMAppServiceErrorDomain" {
                 switch error.code {
                 case 1:
@@ -216,7 +186,6 @@ final class DaemonManager {
         }
     }
 
-    /// Unregister the daemon from launchd
     func unregister() {
         guard !isReinstalling else { return }
         lastError = nil
@@ -233,7 +202,6 @@ final class DaemonManager {
         }
     }
 
-    /// Open System Settings to Login Items where user can approve the daemon
     func openSystemSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
             NSWorkspace.shared.open(url)

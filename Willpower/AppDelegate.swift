@@ -1,10 +1,3 @@
-//
-//  AppDelegate.swift
-//  Willpower
-//
-//  Created by Claude on 1/5/26.
-//
-
 import AppKit
 import SwiftUI
 import ServiceManagement
@@ -15,8 +8,6 @@ private let logger = Logger(subsystem: "raviriley.Willpower", category: "AppDele
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
-    // MARK: - Properties
-
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
     private var viewModel: WillpowerViewModel?
@@ -25,59 +16,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var iconUpdateTimer: Timer?
     private lazy var logoIcon: NSImage = createLogoIcon()
 
-    // MARK: - Configuration
-
     func configure(with viewModel: WillpowerViewModel) {
         self.viewModel = viewModel
 
-        // Ensure menu bar is set up (may not have happened in applicationDidFinishLaunching with @NSApplicationDelegateAdaptor)
         if statusItem == nil {
             setupMenuBarItem()
             startIconUpdateTimer()
             logger.info("Menu bar item created in configure()")
         }
 
-        // Start state sync (idempotent - safe to call multiple times)
         viewModel.startStateSync()
 
-        // Update icon immediately with current state
         updateMenuBarIcon()
     }
-
-    // MARK: - App Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBarItem()
 
-        // Start state sync immediately (not dependent on window)
-        // This ensures browser monitoring runs even if window isn't shown
         viewModel?.startStateSync()
 
-        // Check if launched at login vs user-initiated
         let launchedAtLogin = isLaunchedAtLogin()
 
         if launchedAtLogin {
-            // Hide dock icon, don't show window - run as menu bar only
             NSApp.setActivationPolicy(.accessory)
             isWindowVisible = false
             logger.info("Launched at login - running in background")
         } else {
-            // Normal launch - window will be shown by SwiftUI WindowGroup
             NSApp.setActivationPolicy(.regular)
             isWindowVisible = true
             logger.info("User-initiated launch - showing window")
         }
 
-        // Start timer to update icon periodically
         startIconUpdateTimer()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Always allow termination - warnings are handled by quitCompletely()
-        // This is called when:
-        // 1. User uses "Quit Completely" (warning already shown if needed)
-        // 2. System requests termination (logout, shutdown - should allow)
-        // 3. External force quit (should allow)
         return .terminateNow
     }
 
@@ -88,30 +61,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        // When user clicks dock icon or opens app again, show the window
         if !flag {
             showMainWindow()
         }
         return true
     }
 
-    // MARK: - Launch Detection
-
     private func isLaunchedAtLogin() -> Bool {
-        // Method 1: Check for AppleEvent login item launch
         if let event = NSAppleEventManager.shared().currentAppleEvent {
-            // Check if launched by login item mechanism
             if let propData = event.paramDescriptor(forKeyword: keyAEPropData)?.stringValue,
                propData.contains("com.apple.loginitemregistration") {
                 return true
             }
         }
 
-        // Method 2: Check if we're launching very close to boot time
-        // This helps catch login launches that don't set the AppleEvent properly
         let bootTime = ProcessInfo.processInfo.systemUptime
-        if bootTime < 120 { // Within 2 minutes of boot
-            // Check if Launch at Login is enabled
+        if bootTime < 120 {
             if SMAppService.mainApp.status == .enabled {
                 return true
             }
@@ -120,10 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    // MARK: - Menu Bar Setup
-
     private func setupMenuBarItem() {
-        // Prevent duplicate status items
         guard statusItem == nil else { return }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -151,10 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusMenu?.addItem(NSMenuItem.separator())
 
-        // Status info (non-clickable)
         let statusItem = NSMenuItem(title: "Status: Ready", action: nil, keyEquivalent: "")
         statusItem.isEnabled = false
-        statusItem.tag = 100 // Tag for updating
+        statusItem.tag = 100
         statusMenu?.addItem(statusItem)
 
         statusMenu?.addItem(NSMenuItem.separator())
@@ -165,7 +126,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startIconUpdateTimer() {
-        // Prevent duplicate timers
         guard iconUpdateTimer == nil else { return }
 
         iconUpdateTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -183,82 +143,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isBlocking = !(viewModel?.activeBlocks.isEmpty ?? true)
 
         if isBlocking {
-            // Active state: filled shield SF Symbol
             if let image = NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "Willpower Active") {
                 let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium)
                 button.image = image.withSymbolConfiguration(config)
             }
         } else {
-            // Inactive state: custom logo (shield with W)
             button.image = logoIcon
         }
     }
 
-    /// Creates the custom Willpower logo icon for menu bar (shield with W)
     private func createLogoIcon() -> NSImage {
-        let size: CGFloat = 18  // Menu bar icon size
+        let size: CGFloat = 18
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             NSColor.black.setStroke()
 
-            // Scale factor: SVG viewBox is 24x24, we want 18x18
             let scale = size / 24.0
             let lineWidth: CGFloat = 1.5
 
-            // Draw shield outline (based on logo.svg path)
             let shieldPath = NSBezierPath()
             shieldPath.lineWidth = lineWidth
             shieldPath.lineCapStyle = .round
             shieldPath.lineJoinStyle = .round
 
-            // Shield path - approximate the Lucide shield shape
-            // Start from bottom-left curve up
             shieldPath.move(to: NSPoint(x: 4 * scale, y: (24 - 13) * scale))
             shieldPath.line(to: NSPoint(x: 4 * scale, y: (24 - 6) * scale))
 
-            // Top left corner and top curve
             shieldPath.curve(to: NSPoint(x: 12 * scale, y: (24 - 2.28) * scale),
                             controlPoint1: NSPoint(x: 4 * scale, y: (24 - 5) * scale),
                             controlPoint2: NSPoint(x: 9 * scale, y: (24 - 2.28) * scale))
 
-            // Top right curve
             shieldPath.curve(to: NSPoint(x: 20 * scale, y: (24 - 6) * scale),
                             controlPoint1: NSPoint(x: 15 * scale, y: (24 - 2.28) * scale),
                             controlPoint2: NSPoint(x: 20 * scale, y: (24 - 5) * scale))
 
-            // Right side down
             shieldPath.line(to: NSPoint(x: 20 * scale, y: (24 - 13) * scale))
 
-            // Bottom right curve to center
             shieldPath.curve(to: NSPoint(x: 12 * scale, y: (24 - 21.95) * scale),
                             controlPoint1: NSPoint(x: 20 * scale, y: (24 - 18) * scale),
                             controlPoint2: NSPoint(x: 16 * scale, y: (24 - 21) * scale))
 
-            // Bottom left curve back to start
             shieldPath.curve(to: NSPoint(x: 4 * scale, y: (24 - 13) * scale),
                             controlPoint1: NSPoint(x: 8 * scale, y: (24 - 21) * scale),
                             controlPoint2: NSPoint(x: 4 * scale, y: (24 - 18) * scale))
 
             shieldPath.stroke()
 
-            // Draw W inside the shield
             let wPath = NSBezierPath()
             wPath.lineWidth = lineWidth
             wPath.lineCapStyle = .round
             wPath.lineJoinStyle = .round
 
-            // Left vertical line of W
             wPath.move(to: NSPoint(x: 8.5 * scale, y: (24 - 8) * scale))
             wPath.line(to: NSPoint(x: 8.5 * scale, y: (24 - 16) * scale))
 
-            // Right vertical line of W
             wPath.move(to: NSPoint(x: 15.5 * scale, y: (24 - 8) * scale))
             wPath.line(to: NSPoint(x: 15.5 * scale, y: (24 - 16) * scale))
 
-            // Left diagonal to center
             wPath.move(to: NSPoint(x: 8.5 * scale, y: (24 - 16) * scale))
             wPath.line(to: NSPoint(x: 12 * scale, y: (24 - 12) * scale))
 
-            // Right diagonal to center
             wPath.move(to: NSPoint(x: 15.5 * scale, y: (24 - 16) * scale))
             wPath.line(to: NSPoint(x: 12 * scale, y: (24 - 12) * scale))
 
@@ -267,14 +210,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
 
-        image.isTemplate = true  // Allows automatic light/dark mode adaptation
+        image.isTemplate = true
         return image
     }
 
     private func updateStatusMenuItem() {
         guard let menu = statusMenu, let viewModel = viewModel else { return }
 
-        // Find status menu item by tag
         if let statusItem = menu.item(withTag: 100) {
             let activeCount = viewModel.activeBlocks.count
             if activeCount > 0 {
@@ -286,13 +228,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: - Actions
-
     @objc private func menuBarButtonClicked(_ sender: NSStatusBarButton) {
         guard let event = NSApp.currentEvent else { return }
 
         if event.type == .rightMouseUp || event.modifierFlags.contains(.option) {
-            // Show menu on right-click or Option+click
             statusItem?.menu = statusMenu
             statusItem?.button?.performClick(nil)
             // Reset menu to nil after showing to allow left-click action
@@ -300,23 +239,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.statusItem?.menu = nil
             }
         } else {
-            // Always show/focus window on left-click (never hide)
             showMainWindow()
         }
     }
 
     @objc func showMainWindow() {
-        // Switch to regular app mode (shows in Dock)
         NSApp.setActivationPolicy(.regular)
 
-        // First, try to use our cached mainWindow reference (it may be hidden but still valid)
         if let window = mainWindow {
             showAndFocusWindow(window)
             logger.debug("Showing cached window")
             return
         }
 
-        // No cached window - try to find one in NSApp.windows
         if let window = findMainContentWindow() {
             mainWindow = window
             showAndFocusWindow(window)
@@ -324,21 +259,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // No window exists - request SwiftUI to create one
         logger.debug("No window found - requesting new window")
         requestNewWindow()
     }
 
-    /// Show window and ensure it's focused
     private func showAndFocusWindow(_ window: NSWindow) {
-        // Show the window
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
 
-        // Ensure app is active and focused
         NSApp.activate(ignoringOtherApps: true)
 
-        // Additional focus calls after a tiny delay to ensure activation completes
         DispatchQueue.main.async {
             window.makeKey()
             NSApp.activate(ignoringOtherApps: true)
@@ -347,14 +277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isWindowVisible = true
     }
 
-    /// Find the main content window (skip menu bar windows, small windows, etc.)
     private func findMainContentWindow() -> NSWindow? {
         for window in NSApp.windows {
-            // Must be able to become main window
             guard window.canBecomeMain else { continue }
-            // Skip tiny windows (like invisible helper windows or panels)
             guard window.frame.width > 200 && window.frame.height > 200 else { continue }
-            // Skip the status item window
             guard window.className != "NSStatusBarWindow" else { continue }
 
             return window
@@ -362,15 +288,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
-    /// Request SwiftUI to create a new window
     private func requestNewWindow() {
-        // Try standard AppKit mechanism to trigger window creation
-        // This triggers the "New Window" menu action in SwiftUI apps
         if #available(macOS 13.0, *) {
             NSApp.sendAction(#selector(NSResponder.newWindowForTab(_:)), to: nil, from: nil)
         }
 
-        // Check for window after a delay
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             if let window = self?.findMainContentWindow() {
                 self?.mainWindow = window
@@ -383,11 +305,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func hideMainWindow() {
-        // Hide the window instead of closing it (so we can show it again)
-        // orderOut removes from screen but keeps the window object
         mainWindow?.orderOut(nil)
 
-        // Small delay before changing activation policy to avoid visual glitches
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             NSApp.setActivationPolicy(.accessory)
         }
@@ -396,35 +315,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         logger.debug("Window hidden - running in background")
     }
 
-    /// Called by WindowAccessor when window becomes visible
     func windowDidBecomeVisible(_ window: NSWindow) {
         mainWindow = window
         isWindowVisible = true
         NSApp.setActivationPolicy(.regular)
     }
 
-    /// Called from menu bar "Quit Completely" item
     @objc private func quitCompletelyFromMenu() {
         quitCompletely()
     }
 
-    /// Called from SwiftUI menu or programmatically - quits the app with warning if needed
     func quitCompletely() {
-        // Check for visit-based triggers that require background monitoring
         if let viewModel = viewModel, viewModel.requiresBackgroundMonitoring {
             showQuitWarningThenTerminate()
         } else {
-            // No warning needed - just quit
             viewModel?.stopStateSync()
             NSApp.terminate(nil)
         }
     }
 
-    // MARK: - Quit Warning
-
-    /// Shows warning dialog then terminates if user confirms
     private func showQuitWarningThenTerminate() {
-        // Make sure we're in regular mode to show the alert
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -437,22 +347,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
-            // User confirmed quit - force terminate
             forceQuit()
         } else {
-            // User cancelled - go back to accessory mode if window isn't visible
             if !isWindowVisible {
                 NSApp.setActivationPolicy(.accessory)
             }
         }
     }
 
-    /// Force quit without further warnings (bypasses applicationShouldTerminate)
     private func forceQuit() {
         viewModel?.stopStateSync()
         iconUpdateTimer?.invalidate()
         iconUpdateTimer = nil
-        // Use exit() to bypass applicationShouldTerminate which might show another warning
         exit(0)
     }
 }

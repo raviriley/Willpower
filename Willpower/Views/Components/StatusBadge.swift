@@ -1,10 +1,3 @@
-//
-//  StatusBadge.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 
 struct StatusBadge: View {

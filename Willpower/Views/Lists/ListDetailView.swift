@@ -1,10 +1,3 @@
-//
-//  ListDetailView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -18,15 +11,12 @@ struct ListDetailView: View {
     @State private var isShowingDeactivateConfirmation = false
     @State private var isShowingDeleteConfirmation = false
 
-    // Inline editing state
     @State private var name: String = ""
     @State private var nameError: String?
     @State private var domains: [String] = []
     @State private var newDomain: String = ""
-    /// Error from the last submit and the field text it describes, shown until the field is edited
     @State private var domainError: (message: String, input: String)?
 
-    /// Get the current blocklist from viewModel (always fresh)
     var blocklist: BlocklistConfig? {
         viewModel.blocklists.first { $0.id == listId }
     }
@@ -36,18 +26,15 @@ struct ListDetailView: View {
         return viewModel.activeBlock(for: blocklist)
     }
 
-    /// Check if this blocklist has an active (non-expired) block
     var isBlocklistActive: Bool {
         activeBlock != nil
     }
 
-    /// Check if a domain can be deleted (only new domains when active)
     func canDeleteDomain(_ domain: String) -> Bool {
         if mode == .allow || !isBlocklistActive { return true }
         return !(activeBlock?.domains.contains(domain) ?? true)
     }
 
-    /// Independent triggers that target this blocklist
     var targetingTriggers: [IndependentTrigger] {
         guard let blocklist else { return [] }
         return viewModel.independentTriggers.filter { trigger in
@@ -77,7 +64,6 @@ struct ListDetailView: View {
                             .padding(.vertical, 4)
                         }
                     }
-                    // Name Section
                     Section("Name") {
                         TextField(style.namePlaceholder, text: $name)
                             .textFieldStyle(.plain)
@@ -106,10 +92,8 @@ struct ListDetailView: View {
                         }
                     }
 
-                    // Status & Actions Section
                     Section("Status") {
                         if let activeBlock {
-                            // Active state UI
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 8) {
@@ -160,7 +144,6 @@ struct ListDetailView: View {
                                 }
                             }
                         } else {
-                            // Inactive state UI
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Inactive")
@@ -190,7 +173,6 @@ struct ListDetailView: View {
                         }
                     }
 
-                    // Triggers Section
                     Section {
                         if blocklist.triggers.isEmpty && targetingTriggers.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
@@ -205,7 +187,6 @@ struct ListDetailView: View {
                                     .foregroundStyle(.tertiary)
                             }
                         } else {
-                            // Embedded triggers (schedules, etc.)
                             ForEach(blocklist.triggers) { trigger in
                                 TriggerSummaryRow(
                                     trigger: trigger,
@@ -214,7 +195,6 @@ struct ListDetailView: View {
                                 )
                             }
 
-                            // Independent triggers that target this blocklist
                             ForEach(targetingTriggers) { trigger in
                                 IndependentTriggerSummaryRow(
                                     trigger: trigger,
@@ -226,7 +206,6 @@ struct ListDetailView: View {
                         Text("Triggers")
                     }
 
-                    // Active blocklist warning banner
                     if isBlocklistActive {
                         Section {
                             HStack(spacing: 12) {
@@ -246,7 +225,6 @@ struct ListDetailView: View {
                         }
                     }
 
-                    // Preset templates (only show when no domains yet)
                     if domains.isEmpty && !isBlocklistActive {
                         Section("Start from Template") {
                             ForEach(style.presets) { preset in
@@ -274,7 +252,6 @@ struct ListDetailView: View {
                         }
                     }
 
-                    // Domains Section (editable)
                     Section {
                         ForEach(domains, id: \.self) { domain in
                             HStack {
@@ -307,7 +284,6 @@ struct ListDetailView: View {
                             }
                         }
 
-                        // Add new domain
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 8) {
                                 TextField("Add domain", text: $newDomain)
@@ -319,7 +295,6 @@ struct ListDetailView: View {
                                         addDomain()
                                     }
                                     .onPaste(into: $newDomain) {
-                                        // Pasted URLs and lists are added right away, no Enter needed
                                         if !newDomain.trimmingCharacters(in: .whitespaces).isEmpty {
                                             addDomain()
                                         }
@@ -353,7 +328,6 @@ struct ListDetailView: View {
                         }
                     }
 
-                    // Delete Section
                     Section {
                         Button(style.deleteLabel, role: .destructive) {
                             isShowingDeleteConfirmation = true
@@ -405,7 +379,6 @@ struct ListDetailView: View {
         }
     }
 
-    /// Add the domain, or pasted list of domains, in the field. Invalid entries stay in the field.
     private func addDomain() {
         let result = DomainParser.paste(newDomain, existing: domains, exampleDomain: style.domainExample)
         domains.append(contentsOf: result.newDomains)
@@ -427,11 +400,9 @@ struct ListDetailView: View {
     }
 
     private func applyPreset(_ preset: ListPreset) {
-        // Set name from preset if still default
         if name == style.defaultName || name.isEmpty {
             name = preset.name
         }
-        // Add all preset domains (avoiding duplicates)
         for domain in preset.domains {
             if !domains.contains(domain) {
                 domains.append(domain)
@@ -440,8 +411,6 @@ struct ListDetailView: View {
         saveIfValid()
     }
 }
-
-// MARK: - Trigger Summary Row
 
 struct TriggerSummaryRow: View {
     let trigger: TriggerConfig
@@ -485,25 +454,17 @@ struct TriggerSummaryRow: View {
     private func navigateToTrigger() {
         switch trigger.type {
         case .scheduleBased:
-            // Navigate to Schedules and open editor for this schedule
             viewModel.showSchedule(ScheduleSelection(blocklistId: blocklist.id, triggerId: trigger.id))
             
         case .visitCount:
-            // Navigate to Triggers page
-            // Note: blocklist visit-count triggers are different from independent triggers
-            // Just navigate to the page for now
             viewModel.selectedCategory = .triggers
             
         case .timeBased:
-            // Time-based triggers are typically one-off activations, not persistent configs
-            // No specific navigation needed
             break
         }
     }
 }
 
-
-// MARK: - Independent Trigger Summary Row
 
 struct IndependentTriggerSummaryRow: View {
     let trigger: IndependentTrigger
@@ -511,7 +472,6 @@ struct IndependentTriggerSummaryRow: View {
 
     var body: some View {
         Button {
-            // Navigate to Triggers page and open editor for this trigger
             viewModel.showTrigger(trigger.id)
         } label: {
             HStack {

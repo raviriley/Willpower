@@ -1,10 +1,3 @@
-//
-//  TriggerListView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -75,7 +68,6 @@ struct TriggerListView: View {
     }
 
     private func createNewTrigger() {
-        // Create a default trigger with a placeholder pattern
         let defaultPattern = URLPattern(
             pattern: "example.com",
             associatedDomain: "example.com"
@@ -91,18 +83,14 @@ struct TriggerListView: View {
     }
 }
 
-// MARK: - Trigger Row View
-
 struct TriggerRowView: View {
     let trigger: IndependentTrigger
     let viewModel: WillpowerViewModel
 
-    /// Check if this trigger is currently active (caused a block)
     var isActive: Bool {
         !viewModel.activeBlocks(for: trigger).isEmpty
     }
 
-    /// Total visits for this trigger
     var totalVisits: Int {
         trigger.urlPatterns.reduce(0) { sum, pattern in
             if let record = viewModel.visitRecords.first(where: { $0.patternId == pattern.id }) {

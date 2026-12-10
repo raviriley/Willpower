@@ -1,10 +1,3 @@
-//
-//  SettingsView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 1/1/26.
-//
-
 import SwiftUI
 import ServiceManagement
 import WillpowerKit
@@ -26,7 +19,6 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            // MARK: - Status Section
             Section {
                 HStack {
                     Label("Blocking Status", systemImage: viewModel.activeBlocks.isEmpty ? "shield" : "shield.fill")
@@ -108,7 +100,6 @@ struct SettingsView: View {
                 Text("Status")
             }
 
-            // MARK: - Preferences Section
             Section {
                 Toggle(isOn: $launchAtLogin) {
                     Label("Launch at Login", systemImage: "power")
@@ -129,7 +120,6 @@ struct SettingsView: View {
                 Text("Visit counts for all triggers reset daily at this time.")
             }
 
-            // MARK: - Data Section
             Section {
                 Button {
                     exportData()
@@ -161,7 +151,6 @@ struct SettingsView: View {
                 }
             }
 
-            // MARK: - About Section
             Section {
                 Link(destination: URL(string: "https://x.com/ravi_riley")!) {
                     HStack {
@@ -265,8 +254,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Computed Properties
-
     private var blockingStatusColor: Color {
         if viewModel.isDaemonRunning {
             return viewModel.activeBlocks.isEmpty ? .green : .blue
@@ -304,8 +291,6 @@ struct SettingsView: View {
         return "\(appVersionShort) (\(build))"
     }
 
-    // MARK: - Actions
-
     private func loadLaunchAtLoginState() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
@@ -319,7 +304,6 @@ struct SettingsView: View {
             }
         } catch {
             logger.error("Failed to set launch at login: \(error.localizedDescription)")
-            // Revert the toggle
             launchAtLogin = !enabled
         }
     }
@@ -351,12 +335,10 @@ struct SettingsView: View {
     }
 
     private func resetAllData() {
-        // Delete all blocklists
         for blocklist in viewModel.blocklists {
             viewModel.deleteBlocklist(blocklist)
         }
 
-        // Delete all triggers
         for trigger in viewModel.independentTriggers {
             viewModel.deleteIndependentTrigger(trigger)
         }

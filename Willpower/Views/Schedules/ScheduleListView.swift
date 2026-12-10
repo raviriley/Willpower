@@ -1,10 +1,3 @@
-//
-//  ScheduleListView.swift
-//  Willpower
-//
-//  Created by Ravi Riley on 12/29/25.
-//
-
 import SwiftUI
 import WillpowerKit
 
@@ -93,7 +86,6 @@ struct ScheduleListView: View {
     }
 
     private func createNewSchedule(for blocklist: BlocklistConfig) {
-        // Create a default schedule (9am-5pm weekdays)
         let defaultWindow = ScheduleBasedTrigger.ScheduleWindow(
             startHour: 9,
             startMinute: 0,
@@ -106,8 +98,6 @@ struct ScheduleListView: View {
         viewModel.selectedScheduleId = ScheduleSelection(blocklistId: blocklist.id, triggerId: triggerId)
     }
 }
-
-// MARK: - Schedule Row View
 
 struct ScheduleRowView: View {
     let trigger: TriggerConfig

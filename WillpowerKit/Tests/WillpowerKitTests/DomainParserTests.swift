@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import WillpowerKit
 
-// Frozen copies of the app's pre-migration input behavior. Keep these as the comparison oracle.
 private enum PreviousInput {
     static func domain(_ input: String) -> String {
         var cleaned = input.lowercased().trimmingCharacters(in: .whitespaces)
@@ -107,7 +106,6 @@ struct DomainParserTests {
             let patternError = PreviousInput.patternValidation(pattern)
             let hosts = PreviousInput.hosts([input])
             let pasted = PreviousInput.paste(input)
-            // A recorded observable tuple for every corpus member, checked against independent invariants.
             #expect(extracted == PreviousInput.domain(pattern), "\(input)")
             #expect(hosts == (domain.isEmpty ? [] : [domain]), "\(input)")
             #expect(!pattern.isEmpty || patternError != nil || input.isEmpty, "\(input)")
