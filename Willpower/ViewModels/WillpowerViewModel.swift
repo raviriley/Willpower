@@ -110,6 +110,10 @@ final class WillpowerViewModel {
     private let localBlocklistsKey = "willpower.local.blocklists"
     /// Local storage key for independent triggers
     private let localTriggersKey = "willpower.local.triggers"
+
+    private var hasSavedConfiguration: Bool {
+        defaults.data(forKey: localBlocklistsKey) != nil || defaults.data(forKey: localTriggersKey) != nil
+    }
     /// Local storage keys for global daily reset time
     private let localDailyResetHourKey = "willpower.local.dailyResetHour"
     private let localDailyResetMinuteKey = "willpower.local.dailyResetMinute"
@@ -289,7 +293,9 @@ final class WillpowerViewModel {
         if !heartbeatIsFresh {
             heartbeatWasFresh = false
         } else if !heartbeatWasFresh {
-            if savedConfigurationDecoded {
+            if !hasSavedConfiguration {
+                heartbeatWasFresh = true
+            } else if savedConfigurationDecoded {
                 do {
                     try ipcManager.updateBlocklists(blocklists)
                     try ipcManager.updateIndependentTriggers(independentTriggers)
