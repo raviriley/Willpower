@@ -57,7 +57,8 @@ func validateDomainFormat(_ domain: String, exampleDomain: String) -> String? {
 struct DomainInputResult {
     /// Cleaned, valid domains not already in the list, in input order
     var newDomains: [String] = []
-    /// Text to leave in the field: the entries that failed validation, so they can be fixed
+    /// Text to leave in the field: unchanged if nothing was added, otherwise the entries
+    /// that failed validation, so they can be fixed
     var remainingInput = ""
     /// Message to show under the field, if any
     var error: String?
@@ -78,7 +79,7 @@ func parseDomainInput(_ input: String, existing: [String], exampleDomain: String
         .replacingOccurrences(of: "[/?#][^\\s\"']*", with: "", options: .regularExpression)
     let separators = CharacterSet(charactersIn: ",;\"'").union(.whitespacesAndNewlines)
     let entries = hosts.components(separatedBy: separators).map(cleanDomain).filter { !$0.isEmpty }
-    var result = DomainInputResult()
+    var result = DomainInputResult(remainingInput: input)
     guard !entries.isEmpty else {
         result.error = "Please enter a domain"
         return result
@@ -94,7 +95,9 @@ func parseDomainInput(_ input: String, existing: [String], exampleDomain: String
             result.newDomains.append(entry)
         }
     }
-    result.remainingInput = rejected.joined(separator: ", ")
+    if !result.newDomains.isEmpty {
+        result.remainingInput = rejected.joined(separator: ", ")
+    }
 
     if rejected.count > 1 {
         result.error = "\(rejected.count) entries aren't valid domains"
