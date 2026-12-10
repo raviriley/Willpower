@@ -343,6 +343,8 @@ struct SettingsView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             try viewModel.importData(from: url)
+        } catch CocoaError.userCancelled {
+            return
         } catch {
             viewModel.errorMessage = "Failed to import: \(error.localizedDescription)"
         }

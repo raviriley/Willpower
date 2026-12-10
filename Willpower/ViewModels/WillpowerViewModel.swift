@@ -427,9 +427,13 @@ final class WillpowerViewModel {
         var triggers = independentTriggers
         var listIDs: [UUID: UUID] = [:]
         var addedListIDs = Set<UUID>()
+        var matchedLocalIDs = Set<UUID>()
         for list in backup.blocklists {
-            if let existing = lists.first(where: { $0.id == list.id || ($0.name == list.name && $0.mode == list.mode) }) {
+            let unmatched = lists.filter { !matchedLocalIDs.contains($0.id) && !addedListIDs.contains($0.id) }
+            if let existing = unmatched.first(where: { $0.id == list.id })
+                ?? unmatched.first(where: { $0.name == list.name && $0.mode == list.mode }) {
                 listIDs[list.id] = existing.id
+                matchedLocalIDs.insert(existing.id)
             } else {
                 var imported = list
                 imported.id = UUID()
