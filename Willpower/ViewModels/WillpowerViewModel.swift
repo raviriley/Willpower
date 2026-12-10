@@ -810,9 +810,13 @@ final class WillpowerViewModel {
         return block.isLocked
     }
 
+    var liveBlocks: [ActiveBlock] {
+        activeBlocks.filter { !$0.isExpired }
+    }
+
     /// Total unique domains being blocked
     var totalDomainsBlocked: Int {
-        Set(activeBlocks.filter { !$0.isExpired && $0.mode == .block }.flatMap { $0.domains }).count
+        Set(liveBlocks.filter { $0.mode == .block }.flatMap { $0.domains }).count
     }
 
     /// Get schedule triggers for a blocklist
