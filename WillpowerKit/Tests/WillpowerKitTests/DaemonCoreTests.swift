@@ -51,15 +51,35 @@ struct DaemonCoreTests {
         let visitBlock = ActiveBlock(blocklistId: patternId, domains: ["visit.com"], mode: .block, expiresAt: nil, reason: .visitCountTrigger)
         var state = WillpowerState(blocklists: [kept, deleted], activeBlocks: [keepBlock, deletedBlock, visitBlock])
 
-        #expect(!DaemonCore.apply(.updateBlocklists([]), to: &state, now: now))
-        #expect(state.blocklists.count == 2)
         var updated = kept
         updated.domains = ["old.com", "new.com"]
         #expect(DaemonCore.apply(.updateBlocklists([updated]), to: &state, now: now))
         #expect(state.blocklists.map(\.id) == [kept.id])
-        #expect(state.activeBlocks.count == 2)
+        #expect(state.activeBlocks.count == 3)
+        #expect(state.activeBlocks.contains(deletedBlock))
         #expect(state.activeBlocks.contains { $0.id == visitBlock.id })
         #expect(Set(state.activeBlocks.first { $0.id == keepBlock.id }!.domains) == ["old.com", "removed.com", "new.com"])
+    }
+
+    @Test func emptyListUpdateKeepsOnlyLockedUnexpiredAndVisitBlocks() {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "Deleted", domains: ["blocked.com"])
+        let locked = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: now.addingTimeInterval(60), isLocked: true)
+        let indefinite = ActiveBlock(list: list, reason: .scheduleBasedTrigger, startedAt: now, expiresAt: nil, isLocked: true)
+        let unlocked = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: nil, isLocked: false)
+        let expired = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: now, isLocked: true)
+        let visit = ActiveBlock(blocklistId: UUID(), domains: ["video.com"], mode: .block, expiresAt: now, reason: .visitCountTrigger, isLocked: false)
+        var state = WillpowerState(blocklists: [list], activeBlocks: [locked, indefinite, unlocked, expired, visit])
+        #expect(DaemonCore.apply(.updateBlocklists([]), to: &state, now: now))
+        #expect(state.blocklists.isEmpty)
+        #expect(state.activeBlocks == [locked, indefinite, visit])
+    }
+
+    @Test func emptyIndependentTriggerUpdateClearsConfiguration() {
+        let trigger = IndependentTrigger(name: "Deleted", urlPatterns: [], maxVisits: 2, blockDurationSeconds: 60)
+        var state = WillpowerState(independentTriggers: [trigger])
+        #expect(DaemonCore.apply(.updateIndependentTriggers([]), to: &state, now: date(5, 12)))
+        #expect(state.independentTriggers.isEmpty)
     }
 
     @Test func visitReportsUsePatternAndIncrementExistingRecord() {
