@@ -60,23 +60,17 @@ struct TriggerBlockGroupView: View {
     let trigger: IndependentTrigger
     let blocks: [ActiveBlock]
 
-    private var blockedDomains: [String] {
-        blocks.flatMap(\.domains)
-    }
-
-    private var firstBlock: ActiveBlock? {
-        blocks.first
-    }
-
     var body: some View {
-        ActiveBlockCard(
-            title: trigger.name,
-            reason: .visitCountTrigger,
-            domains: blockedDomains,
-            expiresAt: firstBlock?.expiresAt,
-            isLocked: firstBlock?.isLocked ?? false,
-            isAllowList: firstBlock?.mode == .allow
-        )
+        ForEach(blocks) { block in
+            ActiveBlockCard(
+                title: trigger.name,
+                reason: .visitCountTrigger,
+                domains: block.domains,
+                expiresAt: block.expiresAt,
+                isLocked: block.isLocked,
+                isAllowList: block.mode == .allow
+            )
+        }
     }
 }
 
