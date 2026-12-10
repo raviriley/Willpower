@@ -16,10 +16,7 @@ struct ActiveBlocksDetailView: View {
         var result: [(trigger: IndependentTrigger, blocks: [ActiveBlock])] = []
 
         for trigger in viewModel.independentTriggers {
-            let patternIds = Set(trigger.urlPatterns.map(\.id))
-            let matchingBlocks = viewModel.activeBlocks.filter { block in
-                block.reason == .visitCountTrigger && patternIds.contains(block.blocklistId)
-            }
+            let matchingBlocks = viewModel.activeBlocks(for: trigger)
             if !matchingBlocks.isEmpty {
                 result.append((trigger: trigger, blocks: matchingBlocks))
             }
@@ -29,10 +26,8 @@ struct ActiveBlocksDetailView: View {
 
     /// Blocks not associated with an independent trigger (blocklist-based blocks)
     private var blocklistBlocks: [ActiveBlock] {
-        let triggerPatternIds = Set(viewModel.independentTriggers.flatMap { $0.urlPatterns.map(\.id) })
-        return viewModel.activeBlocks.filter { block in
-            block.reason != .visitCountTrigger || !triggerPatternIds.contains(block.blocklistId)
-        }
+        let groupedIds = Set(groupedTriggerBlocks.flatMap { $0.blocks.map(\.id) })
+        return viewModel.activeBlocks.filter { !groupedIds.contains($0.id) }
     }
 
     var body: some View {
@@ -79,7 +74,8 @@ struct TriggerBlockGroupView: View {
             reason: .visitCountTrigger,
             domains: blockedDomains,
             expiresAt: firstBlock?.expiresAt,
-            isLocked: firstBlock?.isLocked ?? false
+            isLocked: firstBlock?.isLocked ?? false,
+            isAllowList: firstBlock?.mode == .allow
         )
     }
 }

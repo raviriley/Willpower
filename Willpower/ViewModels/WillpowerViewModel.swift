@@ -659,6 +659,19 @@ final class WillpowerViewModel {
         activeBlocks.first { $0.blocklistId == blocklist.id && !$0.isExpired }
     }
 
+    /// Visit-count blocks caused by this trigger's domain or list actions.
+    func activeBlocks(for trigger: IndependentTrigger) -> [ActiveBlock] {
+        let ids = Set(trigger.urlPatterns.map { pattern -> UUID in
+            switch pattern.blockAction {
+            case .blockDomain: return pattern.id
+            case .activateBlocklist(let blocklistId): return blocklistId
+            }
+        })
+        return activeBlocks.filter {
+            !$0.isExpired && $0.reason == .visitCountTrigger && ids.contains($0.blocklistId)
+        }
+    }
+
     /// Check if blocklist is currently active
     func isBlocklistActive(_ blocklist: BlocklistConfig) -> Bool {
         activeBlock(for: blocklist) != nil
