@@ -23,6 +23,9 @@ struct ContentView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 900, minHeight: 600)
+        .sheet(item: $viewModel.activationTarget) { target in
+            ActivationSheet(viewModel: viewModel, listId: target.listId, mode: target.mode)
+        }
         .alert("Error", isPresented: .init(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.clearError() } }

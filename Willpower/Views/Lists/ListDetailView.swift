@@ -363,9 +363,6 @@ struct ListDetailView: View {
                 }
                 .formStyle(.grouped)
                 .navigationTitle(style.navigationTitle)
-                .sheet(item: $viewModel.activationTarget) { target in
-                    ActivationSheet(viewModel: viewModel, listId: target.listId, mode: target.mode)
-                }
                 .alert(style.deactivateTitle, isPresented: $isShowingDeactivateConfirmation) {
                     Button("Cancel", role: .cancel) { }
                     Button("Deactivate", role: .destructive) {
