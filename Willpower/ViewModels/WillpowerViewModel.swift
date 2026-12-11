@@ -253,20 +253,22 @@ final class WillpowerViewModel {
         if !heartbeatIsFresh {
             heartbeatWasFresh = false
         } else if !heartbeatWasFresh {
-            if !hasSavedConfiguration {
+            if !savedConfigurationDecoded {
+                logger.error("Skipping daemon configuration resend because saved configuration could not be decoded")
                 heartbeatWasFresh = true
-            } else if savedConfigurationDecoded {
+            } else {
                 do {
-                    try ipcManager.updateBlocklists(blocklists)
-                    try ipcManager.updateIndependentTriggers(independentTriggers)
-                    try ipcManager.updateDailyResetTime(hour: dailyResetHour, minute: dailyResetMinute)
+                    if hasSavedConfiguration {
+                        try ipcManager.updateBlocklists(blocklists)
+                        try ipcManager.updateIndependentTriggers(independentTriggers)
+                    }
+                    if hasSavedConfiguration || defaults.object(forKey: localDailyResetHourKey) != nil {
+                        try ipcManager.updateDailyResetTime(hour: dailyResetHour, minute: dailyResetMinute)
+                    }
                     heartbeatWasFresh = true
                 } catch {
                     logger.error("Could not resend configuration after daemon reconnect: \(error.localizedDescription)")
                 }
-            } else {
-                logger.error("Skipping daemon configuration resend because saved configuration could not be decoded")
-                heartbeatWasFresh = true
             }
         }
 
