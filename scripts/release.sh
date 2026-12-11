@@ -102,10 +102,10 @@ PBXPROJ="$PROJECT_DIR/Willpower.xcodeproj/project.pbxproj"
 CURRENT_BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PBXPROJ" | sed 's/.*= \([0-9]*\);/\1/')
 NEW_BUILD=$(next_build_number)
 
-# Update MARKETING_VERSION (appears twice - Debug and Release configs)
+# Update MARKETING_VERSION in every build configuration of both targets
 sed -i '' "s/MARKETING_VERSION = [^;]*;/MARKETING_VERSION = $VERSION;/g" "$PBXPROJ"
 
-# Update CURRENT_PROJECT_VERSION (appears twice - Debug and Release configs)
+# Update CURRENT_PROJECT_VERSION in every build configuration of both targets
 sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $NEW_BUILD;/g" "$PBXPROJ"
 
 log_info "MARKETING_VERSION = $VERSION"
