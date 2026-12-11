@@ -163,8 +163,10 @@ public final class IPCManager: @unchecked Sendable {
 
     /// Falls back to backup file if main state file is corrupted
     public func loadState() throws -> WillpowerState? {
-        if let state = try? loadStateFromFile(stateFile) {
-            return state
+        do {
+            if let state = try loadStateFromFile(stateFile) { return state }
+        } catch {
+            logger.error("Cannot decode state.json: \(error)")
         }
 
         if fileManager.fileExists(atPath: stateBackupFile) {

@@ -4,7 +4,7 @@ import WillpowerKit
 import AppKit
 import os.log
 
-private let logger = Logger(subsystem: "raviriley.Willpower", category: "DaemonManager")
+private let logger = WillpowerLogger.logger(subsystem: WillpowerLogger.appSubsystem, category: .daemonManager)
 
 @MainActor @Observable
 final class DaemonManager {
@@ -52,10 +52,7 @@ final class DaemonManager {
     }
 
     private func logBundleInfo() {
-        guard let bundlePath = Bundle.main.bundlePath as String? else {
-            logger.error("Could not get bundle path")
-            return
-        }
+        let bundlePath = Bundle.main.bundlePath
 
         logger.info("App bundle path: \(bundlePath)")
 

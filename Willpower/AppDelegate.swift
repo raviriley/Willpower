@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 import ServiceManagement
+import WillpowerKit
 import os.log
 
-private let logger = Logger(subsystem: "raviriley.Willpower", category: "AppDelegate")
+private let logger = WillpowerLogger.logger(subsystem: WillpowerLogger.appSubsystem, category: .appDelegate)
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -354,9 +355,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func forceQuit() {
-        viewModel?.stopStateSync()
-        iconUpdateTimer?.invalidate()
-        iconUpdateTimer = nil
-        exit(0)
+        NSApp.terminate(nil)
     }
 }
