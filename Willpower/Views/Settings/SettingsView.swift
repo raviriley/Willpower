@@ -267,7 +267,7 @@ struct SettingsView: View {
             if viewModel.liveBlocks.isEmpty {
                 return "Ready"
             } else {
-                return "Blocking \(viewModel.totalDomainsBlocked) domains"
+                return viewModel.blockingSummary
             }
         case .notInstalled:
             return "Not Installed"

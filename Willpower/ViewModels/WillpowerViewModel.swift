@@ -631,11 +631,17 @@ final class WillpowerViewModel {
     }
 
     var hasActiveAllowList: Bool {
-        activeBlocks.contains { !$0.isExpired && $0.mode == .allow }
+        liveBlocks.contains { $0.mode == .allow }
     }
 
     var totalDomainsAllowed: Int {
-        Set(activeBlocks.filter { !$0.isExpired && $0.mode == .allow }.flatMap { $0.domains }).count
+        Set(liveBlocks.filter { $0.mode == .allow }.flatMap { $0.domains }).count
+    }
+
+    /// An allowlist block blocks everything it does not allow, so its count is the one that matters.
+    var blockingSummary: String {
+        let (verb, count) = hasActiveAllowList ? ("Allowing only", totalDomainsAllowed) : ("Blocking", totalDomainsBlocked)
+        return "\(verb) \(count) domain\(count == 1 ? "" : "s")"
     }
 
     var selectedSchedule: (blocklist: BlocklistConfig, trigger: TriggerConfig)? {

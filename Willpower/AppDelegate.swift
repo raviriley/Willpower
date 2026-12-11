@@ -218,10 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let menu = statusMenu, let viewModel = viewModel else { return }
 
         if let statusItem = menu.item(withTag: 100) {
-            let activeCount = viewModel.liveBlocks.count
-            if activeCount > 0 {
-                let domainCount = viewModel.totalDomainsBlocked
-                statusItem.title = "Blocking \(domainCount) domain\(domainCount == 1 ? "" : "s")"
+            if !viewModel.liveBlocks.isEmpty {
+                statusItem.title = viewModel.blockingSummary
             } else {
                 statusItem.title = "Status: Ready"
             }
