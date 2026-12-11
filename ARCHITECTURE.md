@@ -74,4 +74,4 @@ A locked block exists to hold you to a decision you made earlier. So a change to
 
 At launch, the app shows onboarding the first time and the helper setup sheet whenever the helper is not running. When the heartbeat turns fresh after being stale, the app sends its lists, triggers, and daily reset time again. Commands sent while the helper was down expire after 30 seconds, so the helper may have missed changes.
 
-Once per launch, the app compares `daemonVersion` in `state.json` with its own version. If they differ, it reinstalls the helper. `daemonVersion` is a constant in `WillpowerDaemon/main.swift` that `scripts/release.sh` rewrites for each release.
+Once per launch, the app compares `daemonVersion` in `state.json` with its own version. If they differ, it reinstalls the helper. The daemon reads `daemonVersion` from the embedded Info.plist, which uses the project's `MARKETING_VERSION`.

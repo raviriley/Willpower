@@ -18,7 +18,7 @@ Put new daemon rules in `DaemonCore` and test them in `DaemonCoreTests`. The app
 ## Rules
 
 - Never launch a development build of the app. It shares the bundle ID `raviriley.Willpower`, the preferences, and the IPC folder with the installed app and daemon. It reads and changes the user's lists, sends them to the installed daemon, and reinstalls the daemon from the build when the versions differ.
-- Release only with `scripts/github-release.sh <version>`. It builds, signs, notarizes, and creates the DMG. It commits the version bump in `project.pbxproj` and `WillpowerDaemon/main.swift` and pushes `main`. It writes `appcast.xml` for Sparkle and creates the GitHub release. Then it commits the new download link in `docs/index.html`, pushes `main` again, and fetches the release tag. Run `scripts/github-release.sh <version> --check` first.
+- Release only with `scripts/github-release.sh <version>`. It builds, signs, notarizes, and creates the DMG. It commits the version bump in `project.pbxproj` and pushes `main`. It writes `appcast.xml` for Sparkle and creates the GitHub release. Then it commits the new download link in `docs/index.html`, pushes `main` again, and fetches the release tag. Run `scripts/github-release.sh <version> --check` first.
 
 ## Build settings
 

@@ -50,7 +50,7 @@ log_header "GitHub Release: v$VERSION"
 
 # Preflight established that these files were clean before the build.
 restore_version_files() {
-    git -C "$PROJECT_DIR" restore -- Willpower.xcodeproj/project.pbxproj WillpowerDaemon/main.swift
+    git -C "$PROJECT_DIR" restore -- Willpower.xcodeproj/project.pbxproj
 }
 
 # Step 1: Build release
@@ -63,9 +63,9 @@ fi
 trap - INT TERM
 
 # Commit only when release.sh actually updated the project.
-if ! git -C "$PROJECT_DIR" diff --quiet -- Willpower.xcodeproj/project.pbxproj WillpowerDaemon/main.swift; then
+if ! git -C "$PROJECT_DIR" diff --quiet -- Willpower.xcodeproj/project.pbxproj; then
     log_step "Committing version changes..."
-    git -C "$PROJECT_DIR" add Willpower.xcodeproj/project.pbxproj WillpowerDaemon/main.swift
+    git -C "$PROJECT_DIR" add Willpower.xcodeproj/project.pbxproj
     git -C "$PROJECT_DIR" commit -m "Bump version to $VERSION"
     git -C "$PROJECT_DIR" push origin main
 fi

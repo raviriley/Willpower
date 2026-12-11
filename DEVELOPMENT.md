@@ -46,4 +46,4 @@ The daemon's state rules live in `WillpowerKit/Sources/WillpowerKit/DaemonCore.s
 
 ## Publish a release
 
-Run `scripts/github-release.sh <version>`. The script builds, signs, notarizes, and publishes the release. It needs the maintainer's Developer ID certificate and the `willpower-notary` notary profile.
+Run `scripts/github-release.sh <version>`. The script updates `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.pbxproj`; both the app and daemon Info.plists use those values. It builds, signs, notarizes, and publishes the release. It needs the maintainer's Developer ID certificate and the `willpower-notary` notary profile.

@@ -1,7 +1,7 @@
 import Foundation
 import WillpowerKit
 
-private let daemonVersion = "1.0.11"
+private let daemonVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
 private let runLoopInterval: TimeInterval = 5.0
 private let staleCommandAge: TimeInterval = 30
 
