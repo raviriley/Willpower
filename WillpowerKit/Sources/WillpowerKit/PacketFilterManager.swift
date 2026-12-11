@@ -132,6 +132,7 @@ public final class PacketFilterManager: Sendable {
         )
 
         if loadedRules.withLock({ $0 }) != rules {
+            loadedRules.withLock { $0 = nil }
             try load(rules)
             loadedRules.withLock { $0 = rules }
             logger.info("Applied unified rules: \(blockedIPs.count) blocked IPs, \(allowedIPs.count) allowed IPs, allowList=\(isAllowListActive)")
