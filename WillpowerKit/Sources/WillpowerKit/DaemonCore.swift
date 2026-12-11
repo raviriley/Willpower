@@ -161,6 +161,11 @@ public enum DaemonCore {
             }
         }
 
+        if isLocked && expiresAt == nil {
+            log.warning("SKIPPED: locked activation of \(blocklistId) has no end time")
+            return state
+        }
+
         let block = ActiveBlock(
             list: blocklist,
             reason: reason,
