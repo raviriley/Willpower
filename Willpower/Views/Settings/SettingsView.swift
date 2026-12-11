@@ -21,7 +21,7 @@ struct SettingsView: View {
         Form {
             Section {
                 HStack {
-                    Label("Blocking Status", systemImage: viewModel.activeBlocks.isEmpty ? "shield" : "shield.fill")
+                    Label("Blocking Status", systemImage: viewModel.liveBlocks.isEmpty ? "shield" : "shield.fill")
                     Spacer()
                     HStack(spacing: 6) {
                         Circle()
@@ -256,7 +256,7 @@ struct SettingsView: View {
 
     private var blockingStatusColor: Color {
         if viewModel.isDaemonRunning {
-            return viewModel.activeBlocks.isEmpty ? .green : .blue
+            return viewModel.liveBlocks.isEmpty ? .green : .blue
         }
         return .red
     }
@@ -264,7 +264,7 @@ struct SettingsView: View {
     private var blockingStatusText: String {
         switch daemonManager.health {
         case .running:
-            if viewModel.activeBlocks.isEmpty {
+            if viewModel.liveBlocks.isEmpty {
                 return "Ready"
             } else {
                 return "Blocking \(viewModel.totalDomainsBlocked) domains"
@@ -279,7 +279,7 @@ struct SettingsView: View {
     }
 
     private var hasLockedBlocks: Bool {
-        viewModel.activeBlocks.contains { $0.isLocked && !$0.isExpired }
+        viewModel.liveBlocks.contains { $0.isLocked }
     }
 
     private var appVersionShort: String {

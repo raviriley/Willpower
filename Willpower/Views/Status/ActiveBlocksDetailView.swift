@@ -18,7 +18,7 @@ struct ActiveBlocksDetailView: View {
 
     private var blocklistBlocks: [ActiveBlock] {
         let groupedIds = Set(groupedTriggerBlocks.flatMap { $0.blocks.map(\.id) })
-        return viewModel.activeBlocks.filter { !groupedIds.contains($0.id) }
+        return viewModel.liveBlocks.filter { !groupedIds.contains($0.id) }
     }
 
     var body: some View {
