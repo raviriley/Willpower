@@ -296,6 +296,8 @@ struct SettingsView: View {
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
+        // Reverting the toggle after a failure calls this again; stop when it already matches.
+        guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
         do {
             if enabled {
                 try SMAppService.mainApp.register()
@@ -304,6 +306,7 @@ struct SettingsView: View {
             }
         } catch {
             logger.error("Failed to set launch at login: \(error.localizedDescription)")
+            viewModel.errorMessage = "Could not change Launch at Login: \(error.localizedDescription)"
             launchAtLogin = !enabled
         }
     }
