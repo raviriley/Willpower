@@ -107,7 +107,9 @@ final class WillpowerViewModel {
     private let localDailyResetHourKey = "willpower.local.dailyResetHour"
     private let localDailyResetMinuteKey = "willpower.local.dailyResetMinute"
 
-    private var pendingOptimisticBlockIds: Set<UUID> = []
+    private var pendingOptimisticBlocks: [UUID: Date] = [:]
+    /// The daemon drops commands older than 30 s, and its loop runs every 5 s.
+    private static let optimisticBlockTimeout: TimeInterval = 35
     private let defaults: UserDefaults
 
     init(ipcManager: IPCManager = IPCManager(role: .app), defaults: UserDefaults = .standard) {
@@ -278,11 +280,19 @@ final class WillpowerViewModel {
             let daemonBlocks = state.activeBlocks.filter { !$0.isExpired }
             let daemonBlocklistIds = Set(daemonBlocks.map { $0.blocklistId })
 
-            let confirmedIds = pendingOptimisticBlockIds.intersection(daemonBlocklistIds)
-            pendingOptimisticBlockIds.subtract(confirmedIds)
+            let now = Date()
+            let unconfirmed = pendingOptimisticBlocks.filter { blocklistId, sentAt in
+                !daemonBlocklistIds.contains(blocklistId) && now.timeIntervalSince(sentAt) >= Self.optimisticBlockTimeout
+            }
+            pendingOptimisticBlocks = pendingOptimisticBlocks.filter { blocklistId, sentAt in
+                !daemonBlocklistIds.contains(blocklistId) && now.timeIntervalSince(sentAt) < Self.optimisticBlockTimeout
+            }
+            if let name = unconfirmed.keys.compactMap({ id in blocklists.first { $0.id == id }?.name }).first {
+                errorMessage = "The background helper did not start \(name). Try activating it again."
+            }
 
             var mergedBlocks = daemonBlocks
-            for blocklistId in pendingOptimisticBlockIds {
+            for blocklistId in pendingOptimisticBlocks.keys {
                 if let optimisticBlock = activeBlocks.first(where: { $0.blocklistId == blocklistId && !$0.isExpired }) {
                     mergedBlocks.append(optimisticBlock)
                 }
@@ -469,13 +479,13 @@ final class WillpowerViewModel {
         activeBlocks.removeAll { $0.blocklistId == blocklist.id }
         activeBlocks.append(optimisticBlock)
 
-        pendingOptimisticBlockIds.insert(blocklist.id)
+        pendingOptimisticBlocks[blocklist.id] = Date()
 
         do {
             try ipcManager.activateBlocklist(blocklist.id, trigger: trigger, isLocked: isLocked)
         } catch {
             activeBlocks.removeAll { $0.blocklistId == blocklist.id }
-            pendingOptimisticBlockIds.remove(blocklist.id)
+            pendingOptimisticBlocks[blocklist.id] = nil
             errorMessage = "Failed to activate blocklist: \(error.localizedDescription)"
         }
     }
@@ -495,7 +505,7 @@ final class WillpowerViewModel {
 
         let removedBlock = activeBlocks.first { $0.blocklistId == blocklist.id }
         activeBlocks.removeAll { $0.blocklistId == blocklist.id }
-        pendingOptimisticBlockIds.remove(blocklist.id)
+        pendingOptimisticBlocks[blocklist.id] = nil
 
         do {
             try ipcManager.deactivateBlocklist(blocklist.id)
