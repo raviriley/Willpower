@@ -8,9 +8,10 @@ struct IPCCommandQueueTests {
             .appendingPathComponent("IPCCommandQueueTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let app = IPCManager(role: .app, baseDirectory: directory.path)
-        let daemon = IPCManager(role: .daemon, baseDirectory: directory.path)
-        try await body(directory.path, app, daemon)
+        let base = directory.appendingPathComponent("ipc").path
+        let app = IPCManager(role: .app, baseDirectory: base)
+        let daemon = IPCManager(role: .daemon, baseDirectory: base)
+        try await body(base, app, daemon)
     }
 
     private func commandID(_ wrapper: CommandWrapper) throws -> UUID {
@@ -40,11 +41,11 @@ struct IPCCommandQueueTests {
             try app.queueCommand(.deactivateBlocklist(blocklistId: first))
             let pending = try #require(daemon.loadPendingCommands().first)
             try app.queueCommand(.deactivateBlocklist(blocklistId: second))
-            try daemon.markCommandProcessed(pending.handle)
-            try daemon.markCommandProcessed(pending.handle)
+            daemon.markCommandProcessed(pending.handle)
+            daemon.markCommandProcessed(pending.handle)
             #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == [second])
             for command in try daemon.loadPendingCommands() {
-                try daemon.markCommandProcessed(command.handle)
+                daemon.markCommandProcessed(command.handle)
             }
             #expect(try daemon.loadPendingCommands().isEmpty)
         }
@@ -101,6 +102,40 @@ struct IPCCommandQueueTests {
         }
     }
 
+    @Test func undeletableCommandRunsOnceAndDoesNotBlockTheQueue() async throws {
+        try await withQueue { path, app, daemon in
+            let commands = URL(fileURLWithPath: path).appendingPathComponent("commands").path
+            let stuck = UUID()
+            let next = UUID()
+            try app.queueCommand(.deactivateBlocklist(blocklistId: stuck))
+            let pending = try #require(daemon.loadPendingCommands().first)
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: commands)
+            daemon.markCommandProcessed(pending.handle)
+            #expect(try daemon.loadPendingCommands().isEmpty)
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o770], ofItemAtPath: commands)
+            try app.queueCommand(.deactivateBlocklist(blocklistId: next))
+            #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == [next])
+            #expect(try FileManager.default.contentsOfDirectory(atPath: commands).count == 1)
+        }
+    }
+
+    @Test func daemonStartupClosesWorldWritableFolders() async throws {
+        try await withQueue { path, _, _ in
+            let parent = (path as NSString).deletingLastPathComponent
+            for folder in [parent, path] {
+                try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: folder)
+            }
+            _ = IPCManager(role: .daemon, baseDirectory: path)
+            let mode = { (folder: String) in
+                try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions] as? Int
+            }
+            #expect(try mode(parent) == 0o750)
+            #expect(try mode(path) == 0o770)
+        }
+    }
+
     @Test func sameSecondLegacyCommandsKeepTheirQueueOrder() async throws {
         try await withQueue { path, _, _ in
             let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")
@@ -149,7 +184,7 @@ struct IPCCommandQueueTests {
                     while received.count < ids.count && ContinuousClock.now < deadline {
                         for pending in try daemon.loadPendingCommands() {
                             received.append(try commandID(pending.wrapper))
-                            try daemon.markCommandProcessed(pending.handle)
+                            daemon.markCommandProcessed(pending.handle)
                         }
                         try await Task.sleep(for: .milliseconds(1))
                     }

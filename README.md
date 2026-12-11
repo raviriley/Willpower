@@ -42,10 +42,10 @@ Willpower's helper writes these system files:
 
 - A block of entries in `/etc/hosts` between `## WILLPOWER-START` and `## WILLPOWER-END`.
 - The PF anchor file `/etc/pf.anchors/com.willpower`.
-- Three lines at the end of `/etc/pf.conf`: `# Willpower blocking rules`, `anchor "com.willpower"`, and `load anchor "com.willpower" from "/etc/pf.anchors/com.willpower"`.
+- Three lines at the end of `/etc/pf.conf`, after a blank line: `# Willpower blocking rules`, `anchor "com.willpower"`, and `load anchor "com.willpower" from "/etc/pf.anchors/com.willpower"`.
 - `/etc/pf.conf.willpower.backup`, a copy of `/etc/pf.conf` from before the helper first changed it.
 - The folder `/Library/Application Support/Willpower`.
-- The lock file `/tmp/willpower_hosts.lock`.
+- The lock file `/tmp/willpower_hosts.lock`, left by versions before 1.0.12.
 
 The helper runs from inside `Willpower.app`. After you delete the app, nothing removes these files, and any blocked sites stay blocked. These steps end every running block.
 
@@ -70,7 +70,7 @@ The helper runs from inside `Willpower.app`. After you delete the app, nothing r
 
 	```sh
 	sudo pfctl -a com.willpower -F all
-	sudo sed -i '' -e '/^# Willpower blocking rules$/d' -e '/^anchor "com.willpower"$/d' -e '\#^load anchor "com.willpower" from "/etc/pf.anchors/com.willpower"$#d' /etc/pf.conf
+	sudo sed -i '' -e '/^$/{$!N;/^\n# Willpower blocking rules$/d;P;D;}' -e '/^# Willpower blocking rules$/d' -e '/^anchor "com.willpower"$/d' -e '\#^load anchor "com.willpower" from "/etc/pf.anchors/com.willpower"$#d' /etc/pf.conf
 	sudo pfctl -f /etc/pf.conf
 	```
 

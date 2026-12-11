@@ -4,7 +4,7 @@ import WillpowerKit
 import AppKit
 import os.log
 
-private let logger = Logger(subsystem: "raviriley.Willpower", category: "DaemonManager")
+private let logger = WillpowerLogger.logger(subsystem: WillpowerLogger.appSubsystem, category: .daemonManager)
 
 @MainActor @Observable
 final class DaemonManager {
@@ -52,10 +52,7 @@ final class DaemonManager {
     }
 
     private func logBundleInfo() {
-        guard let bundlePath = Bundle.main.bundlePath as String? else {
-            logger.error("Could not get bundle path")
-            return
-        }
+        let bundlePath = Bundle.main.bundlePath
 
         logger.info("App bundle path: \(bundlePath)")
 
@@ -102,25 +99,8 @@ final class DaemonManager {
             logger.info("Daemon registration succeeded")
             refreshStatus()
         } catch let error as NSError {
-            logger.error("Daemon registration failed: \(error.localizedDescription)")
-            logger.error("Error domain: \(error.domain), code: \(error.code)")
-            logger.error("Error userInfo: \(error.userInfo)")
-
-            if error.domain == "SMAppServiceErrorDomain" {
-                switch error.code {
-                case 1:
-                    lastError = "Invalid plist or daemon not found in bundle"
-                case 2:
-                    lastError = "Authorization denied"
-                case 3:
-                    lastError = "Daemon already registered"
-                default:
-                    lastError = "\(error.localizedDescription) (code: \(error.code))"
-                }
-            } else {
-                lastError = error.localizedDescription
-            }
-
+            logger.error("Daemon registration failed: \(error.domain) \(error.code) \(error.localizedDescription)")
+            lastError = DaemonHealth.registrationMessage(for: error)
             refreshStatus()
         }
     }
@@ -146,6 +126,9 @@ final class DaemonManager {
                 for attempt in 0..<4 {
                     do {
                         try service.register()
+                        registrationError = nil
+                        break
+                    } catch where DaemonHealth.registrationMessage(for: error) == nil {
                         registrationError = nil
                         break
                     } catch {
@@ -180,7 +163,7 @@ final class DaemonManager {
                     lastError = "Enable Willpower in System Settings > General > Login Items, then refresh status."
                     openSystemSettings()
                 } else {
-                    lastError = error.localizedDescription
+                    lastError = DaemonHealth.registrationMessage(for: error)
                 }
             }
         }

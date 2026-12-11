@@ -17,7 +17,8 @@ public final class FirewallWorker: Sendable {
     private let now: @Sendable () -> Date
 
     /// A failed update is retried with the same targets at most once per `retryInterval`,
-    /// because each PF update flushes the connection state table.
+    /// because each PF update flushes the connection state table. A failed update may have
+    /// changed PF, so any other targets, including the last applied ones, apply right away.
     public init(
         retryInterval: TimeInterval = 60,
         now: @escaping @Sendable () -> Date = Date.init,
@@ -66,7 +67,10 @@ public final class FirewallWorker: Sendable {
                 }
             } catch {
                 let failedAt = now()
-                state.withLock { $0.lastFailure = (targets, failedAt) }
+                state.withLock {
+                    $0.applied = nil
+                    $0.lastFailure = (targets, failedAt)
+                }
                 onError(error)
             }
         }

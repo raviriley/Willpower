@@ -19,7 +19,7 @@ The two processes talk through files, not an App Group container. macOS attaches
 Every 5 seconds the daemon runs these steps:
 
 1. Write the current time to `heartbeat`.
-2. Read each command file in name order, apply it with `DaemonCore.apply`, and delete it. A command older than 30 seconds is deleted without being applied.
+2. Read each command file in name order, apply it with `DaemonCore.apply`, and delete it. A command older than 30 seconds is deleted without being applied. If a file cannot be deleted, later loops skip it and retry the delete, so one stuck file cannot stop the queue.
 3. Reset visit counts once the daily reset time passes.
 4. Start blocks for active schedule windows and for visit counts that reached their limit.
 5. Remove expired blocks.
@@ -32,21 +32,21 @@ While the helper runs, the app reads `state.json` every 2 seconds. It takes acti
 
 A block starts in one of three ways.
 
-- **Manual activation.** The app refuses unless the helper is running. It shows the new block at once, so the UI does not wait up to 5 seconds for the daemon. Then it queues `activateBlocklist` with the chosen duration and lock setting.
+- **Manual activation.** The app refuses unless the helper is running. It shows the new block at once, so the UI does not wait up to 5 seconds for the daemon. Then it queues `activateBlocklist` with the chosen duration and lock setting. If the daemon has not confirmed the block within 35 seconds, the command has expired, so the app removes the block and says the helper did not start it.
 - **Schedule.** When a list's schedule window is active and the list has no running block, the daemon starts a locked block that ends with the window.
 - **Visit count.** `BrowserMonitor` checks the active tab of each running browser every second. It reports a match at most once every 30 seconds per pattern. When the visits for a trigger's patterns reach its limit, the daemon starts a locked block for the trigger's duration and resets the counts. The block covers either one domain or a whole list, depending on the pattern's action.
 
-A block that starts from a list copies the list's domains, its mode, and its allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended. It also never starts a block from a list with no domains, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
+A block that starts from a list copies the list's domains, its mode, and its allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended. It also ignores a locked start request with no end time, because nothing could ever remove that block. It also never starts a block from a list with no domains, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
 
 ## How the daemon enforces blocks
 
 `DaemonCore.enforcementTargets` turns the running blocks into two domain sets. Blocked domains come from blocklists. Allowed domains come from allowlists. A domain in both sets is blocked.
 
-The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each domain and its `www.` form point at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. The daemon rewrites the file only when the blocked set changes.
+The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each domain and its `www.` form point at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. The daemon rewrites the file only when the blocked set changes. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
 
 The PF layer stops connections to addresses a browser already has cached. `PacketFilterManager` looks up each domain and its `www.` form with `dig @8.8.8.8`, which skips `/etc/hosts`. It writes rules to `/etc/pf.anchors/com.willpower`. If `/etc/pf.conf` lacks the anchor, it adds three lines at the end. Before that first change, it saves the old file as `/etc/pf.conf.willpower.backup` unless a backup already exists. Then it runs `pfctl -E -f /etc/pf.conf -F states`. The rules always pass DNS, DHCP, loopback, and private network traffic. They block the addresses of blocked domains and of the iCloud Private Relay servers. While an allowlist runs, they pass the allowed domains and a fixed list of Apple service domains, and they block all other traffic to ports 80 and 443.
 
-DNS lookups can be slow, so `FirewallWorker` runs PF updates on their own queue, and the loop does not wait for them. Lookups run in parallel. When new targets arrive during an update, the worker applies the newest ones as soon as that update finishes. A failed update is retried with the same targets at most once a minute, because each update flushes the connection table.
+DNS lookups can be slow, so `FirewallWorker` runs PF updates on their own queue, and the loop does not wait for them. Lookups run in parallel. When new targets arrive during an update, the worker applies the newest ones as soon as that update finishes. A failed update is retried with the same targets at most once a minute, because each update flushes the connection table. A lookup that times out also counts as a failure: the worker applies the rules it could resolve and retries later. A retry that produces the same rules does not reload PF.
 
 ## How a block ends
 
@@ -72,6 +72,6 @@ A locked block exists to hold you to a decision you made earlier. So a change to
 - If the helper needs approval, the app asks you to turn it on in **System Settings** > **General** > **Login Items**.
 - If the helper is registered but its heartbeat is stale, the app offers to reinstall it.
 
-At launch, the app shows onboarding the first time and the helper setup sheet whenever the helper is not running. When the heartbeat turns fresh after being stale, the app sends its lists, triggers, and daily reset time again. Commands sent while the helper was down expire after 30 seconds, so the helper may have missed changes.
+At launch, the app shows onboarding the first time and the helper setup sheet whenever the helper is not running. When the heartbeat turns fresh after being stale, the app sends its lists, triggers, and daily reset time again if this account has saved lists or triggers. If it saved only a reset time, it sends that alone. An account with nothing saved sends nothing, so a new account on the same Mac does not replace the lists the daemon has. Commands sent while the helper was down expire after 30 seconds, so the helper may have missed changes.
 
-Once per launch, the app compares `daemonVersion` in `state.json` with its own version. If they differ, it reinstalls the helper. `daemonVersion` is a constant in `WillpowerDaemon/main.swift` that `scripts/release.sh` rewrites for each release.
+Once per launch, the app compares `daemonVersion` in `state.json` with its own version. If they differ, it reinstalls the helper. The daemon reads `daemonVersion` from the embedded Info.plist, which uses the project's `MARKETING_VERSION`.

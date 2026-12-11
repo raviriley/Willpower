@@ -374,8 +374,11 @@ public struct WillpowerState: Codable, Sendable {
         daemonVersion = try container.decode(String.self, forKey: .daemonVersion)
         let decodedHour = try container.decodeIfPresent(Int.self, forKey: .dailyResetHour) ?? 5
         let decodedMinute = try container.decodeIfPresent(Int.self, forKey: .dailyResetMinute) ?? 0
-        dailyResetHour = min(max(decodedHour, 0), 23)
-        dailyResetMinute = min(max(decodedMinute, 0), 59)
+        (dailyResetHour, dailyResetMinute) = Self.clampedResetTime(hour: decodedHour, minute: decodedMinute)
+    }
+
+    static func clampedResetTime(hour: Int, minute: Int) -> (hour: Int, minute: Int) {
+        (min(max(hour, 0), 23), min(max(minute, 0), 59))
     }
 
     public init(
