@@ -8,9 +8,10 @@ struct IPCCommandQueueTests {
             .appendingPathComponent("IPCCommandQueueTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let app = IPCManager(role: .app, baseDirectory: directory.path)
-        let daemon = IPCManager(role: .daemon, baseDirectory: directory.path)
-        try await body(directory.path, app, daemon)
+        let base = directory.appendingPathComponent("ipc").path
+        let app = IPCManager(role: .app, baseDirectory: base)
+        let daemon = IPCManager(role: .daemon, baseDirectory: base)
+        try await body(base, app, daemon)
     }
 
     private func commandID(_ wrapper: CommandWrapper) throws -> UUID {
@@ -117,6 +118,21 @@ struct IPCCommandQueueTests {
             try app.queueCommand(.deactivateBlocklist(blocklistId: next))
             #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == [next])
             #expect(try FileManager.default.contentsOfDirectory(atPath: commands).count == 1)
+        }
+    }
+
+    @Test func daemonStartupClosesWorldWritableFolders() async throws {
+        try await withQueue { path, _, _ in
+            let parent = (path as NSString).deletingLastPathComponent
+            for folder in [parent, path] {
+                try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: folder)
+            }
+            _ = IPCManager(role: .daemon, baseDirectory: path)
+            let mode = { (folder: String) in
+                try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions] as? Int
+            }
+            #expect(try mode(parent) == 0o750)
+            #expect(try mode(path) == 0o770)
         }
     }
 

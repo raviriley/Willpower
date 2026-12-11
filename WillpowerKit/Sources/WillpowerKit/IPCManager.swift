@@ -51,6 +51,14 @@ public final class IPCManager: @unchecked Sendable {
         decoder.dateDecodingStrategy = .iso8601
 
         ensureIPCDirectory()
+        if role == .daemon {
+            // Daemons from before 1.0.0 created these folders world-writable.
+            let parentPath = (baseDirectory as NSString).deletingLastPathComponent
+            for (path, mode) in [(parentPath, 0o750), (baseDirectory, 0o770)] {
+                try? fileManager.setAttributes([.posixPermissions: mode], ofItemAtPath: path)
+                try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: path)
+            }
+        }
         do {
             try ensureCommandsDirectory()
             if role == .daemon {
