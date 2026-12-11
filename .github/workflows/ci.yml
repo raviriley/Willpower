@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Test WillpowerKit
-        run: swift test --package-path WillpowerKit
+        run: swift test --package-path WillpowerKit -Xswiftc -warnings-as-errors
 
       - name: Build app and daemon
         run: |
@@ -28,5 +28,6 @@ jobs:
               -scheme "$scheme" \
               -configuration Debug \
               -destination 'platform=macOS' \
-              CODE_SIGNING_ALLOWED=NO
+              CODE_SIGNING_ALLOWED=NO \
+              SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
           done
