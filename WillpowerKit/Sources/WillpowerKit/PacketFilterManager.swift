@@ -45,7 +45,28 @@ public final class PacketFilterManager: Sendable {
         }
     }
 
-    public init() {}
+    struct Resolution: Sendable {
+        var addresses: [String]
+        var failed: Bool
+    }
+
+    private let resolve: @Sendable (String) -> Resolution
+    private let load: @Sendable (String) throws -> Void
+    private let loadedRules = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    public convenience init() {
+        self.init(resolve: Self.resolveHostname, load: { rules in
+            guard getuid() == 0 else { throw PFError.permissionDenied }
+            try Self.writeAnchorFile(rules: rules)
+            try Self.ensureAnchorInPfConf()
+            try Self.enablePF()
+        })
+    }
+
+    init(resolve: @escaping @Sendable (String) -> Resolution, load: @escaping @Sendable (String) throws -> Void) {
+        self.resolve = resolve
+        self.load = load
+    }
 
     /// iCloud Private Relay domains - blocking these disables Private Relay
     /// This is necessary because Private Relay bypasses local network controls
@@ -61,18 +82,17 @@ public final class PacketFilterManager: Sendable {
             throw PFError.permissionDenied
         }
 
-        try writeAnchorFile(rules: "")
+        loadedRules.withLock { $0 = nil }
+        try Self.writeAnchorFile(rules: "")
 
-        try reloadAnchor()
+        try Self.reloadAnchor()
 
         logger.info("Stopped pf blocking")
     }
 
+    /// Applies the rules it could resolve, then throws if any lookup failed so the caller retries.
+    /// A retry that produces the same rules does not reload PF, which would flush its connection states.
     public func applyRules(blockedDomains: [String], allowedDomains: [String], isAllowListActive: Bool) throws {
-        guard getuid() == 0 else {
-            throw PFError.permissionDenied
-        }
-
         if blockedDomains.isEmpty && !isAllowListActive {
             try stopBlock()
             return
@@ -94,34 +114,38 @@ public final class PacketFilterManager: Sendable {
         }
 
         let hostnames = Array(blockedHostnames.union(allowedHostnames))
-        let resolved = OSAllocatedUnfairLock(initialState: [String: [String]]())
+        let resolved = OSAllocatedUnfairLock(initialState: [String: Resolution]())
         DispatchQueue.concurrentPerform(iterations: hostnames.count) { index in
             let hostname = hostnames[index]
-            let ips = resolveHostname(hostname)
-            resolved.withLock { $0[hostname] = ips }
+            let resolution = resolve(hostname)
+            resolved.withLock { $0[hostname] = resolution }
         }
-        let addresses = resolved.withLock { $0 }
-        let blockedIPs = Set(blockedHostnames.flatMap { addresses[$0] ?? [] })
-        var allowedIPs = Set(allowedHostnames.flatMap { addresses[$0] ?? [] })
+        let results = resolved.withLock { $0 }
+        let blockedIPs = Set(blockedHostnames.flatMap { results[$0]?.addresses ?? [] })
+        var allowedIPs = Set(allowedHostnames.flatMap { results[$0]?.addresses ?? [] })
         allowedIPs.subtract(blockedIPs)
 
         let rules = generateUnifiedRules(
-            blockedIPs: Array(blockedIPs),
-            allowedIPs: Array(allowedIPs),
+            blockedIPs: blockedIPs.sorted(),
+            allowedIPs: allowedIPs.sorted(),
             isAllowListActive: isAllowListActive
         )
 
-        try writeAnchorFile(rules: rules)
+        if loadedRules.withLock({ $0 }) != rules {
+            try load(rules)
+            loadedRules.withLock { $0 = rules }
+            logger.info("Applied unified rules: \(blockedIPs.count) blocked IPs, \(allowedIPs.count) allowed IPs, allowList=\(isAllowListActive)")
+        }
 
-        try ensureAnchorInPfConf()
-
-        try enablePF()
-
-        logger.info("Applied unified rules: \(blockedIPs.count) blocked IPs, \(allowedIPs.count) allowed IPs, allowList=\(isAllowListActive)")
+        let unresolved = hostnames.filter { results[$0]?.failed ?? true }.sorted()
+        if !unresolved.isEmpty {
+            throw PFError.resolutionFailed(unresolved.joined(separator: ", "))
+        }
     }
 
-    private func resolveHostname(_ hostname: String) -> [String] {
+    private static func resolveHostname(_ hostname: String) -> Resolution {
         var ips: [String] = []
+        var failed = false
 
         // Use dig to query external DNS directly, bypassing hosts file
         // This is critical because the hosts file may already have the domain blocked
@@ -144,6 +168,7 @@ public final class PacketFilterManager: Sendable {
                 }
             }
         } catch {
+            failed = true
             logger.debug("dig failed for \(hostname): \(error.localizedDescription)")
         }
 
@@ -166,6 +191,7 @@ public final class PacketFilterManager: Sendable {
                 }
             }
         } catch {
+            failed = true
             logger.debug("dig AAAA failed for \(hostname): \(error.localizedDescription)")
         }
 
@@ -175,7 +201,7 @@ public final class PacketFilterManager: Sendable {
             logger.debug("Resolved \(hostname) -> \(ips)")
         }
 
-        return ips
+        return Resolution(addresses: ips, failed: failed)
     }
 
     private func generateUnifiedRules(blockedIPs: [String], allowedIPs: [String], isAllowListActive: Bool) -> String {
@@ -217,7 +243,7 @@ public final class PacketFilterManager: Sendable {
         return rules.joined(separator: "\n") + "\n"
     }
 
-    private func writeAnchorFile(rules: String) throws {
+    private static func writeAnchorFile(rules: String) throws {
         let url = URL(fileURLWithPath: Self.anchorPath)
 
         do {
@@ -228,7 +254,7 @@ public final class PacketFilterManager: Sendable {
         }
     }
 
-    private func ensureAnchorInPfConf() throws {
+    private static func ensureAnchorInPfConf() throws {
         let anchorLine = "anchor \"\(Self.anchorName)\""
         let loadLine = "load anchor \"\(Self.anchorName)\" from \"\(Self.anchorPath)\""
 
@@ -262,7 +288,7 @@ public final class PacketFilterManager: Sendable {
         }
     }
 
-    private func enablePF() throws {
+    private static func enablePF() throws {
         // Use -E (reference-counted enable) with -f (load config) and -F states (flush)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/sbin/pfctl")
@@ -275,7 +301,7 @@ public final class PacketFilterManager: Sendable {
         logger.info("pf enabled and rules loaded (pfctl -E -f -F states)")
     }
 
-    private func reloadAnchor() throws {
+    private static func reloadAnchor() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/sbin/pfctl")
         process.arguments = ["-a", Self.anchorName, "-f", Self.anchorPath]
