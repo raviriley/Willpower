@@ -15,4 +15,9 @@ struct HostsManagerTests {
         let startOnly = "a\n## WILLPOWER-START\n10.0.0.1 nas\n"
         #expect(HostsManager.removingWillpowerSection(from: startOnly) == "a\n10.0.0.1 nas\n")
     }
+
+    @Test func crlfMarkersAreStillRecognized() {
+        let crlf = "a\r\n\r\n## WILLPOWER-START\r\n127.0.0.1 example.com\r\n## WILLPOWER-END\r\nb\r\n"
+        #expect(HostsManager.removingWillpowerSection(from: crlf) == "a\r\nb\r\n")
+    }
 }

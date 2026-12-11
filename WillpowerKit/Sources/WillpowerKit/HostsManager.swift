@@ -106,7 +106,7 @@ public final class HostsManager: Sendable {
     /// with no END after it loses only its own line, so hand edits never remove user lines.
     static func removingWillpowerSection(from contents: String) -> String {
         var lines = contents.components(separatedBy: "\n")
-        let isMarker = { (line: String, marker: String) in line.trimmingCharacters(in: .whitespaces) == marker }
+        let isMarker = { (line: String, marker: String) in line.trimmingCharacters(in: .whitespacesAndNewlines) == marker }
         var searchFrom = 0
         while let start = lines[searchFrom...].firstIndex(where: { isMarker($0, markerStart) }) {
             guard let end = lines[(start + 1)...].firstIndex(where: { isMarker($0, markerEnd) }) else {
@@ -115,7 +115,7 @@ public final class HostsManager: Sendable {
                 continue
             }
             var first = start
-            while first > 0 && lines[first - 1].trimmingCharacters(in: .whitespaces).isEmpty {
+            while first > 0 && lines[first - 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 first -= 1
             }
             lines.removeSubrange(first...end)
