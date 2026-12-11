@@ -10,7 +10,7 @@ The app and the daemon exchange JSON and text files in `/Library/Application Sup
 | `/Library/Application Support/Willpower/ipc` | `0770` | `admin` |
 | `/Library/Application Support/Willpower/ipc/commands` | `0770` | `admin` |
 
-Whichever process runs first creates the folders. The daemon sets the group to `admin`, GID 80, on folders it creates, on `commands`, and on every file it writes. With these modes, a user outside the `admin` group cannot open a folder that the daemon created.
+Whichever process runs first creates the folders. At every start the daemon sets these modes and the group `admin`, GID 80, on all three folders, which also closes folders that daemons before 1.0.0 created with mode `0777`. It sets the group on every file it writes too. With these modes, a user outside the `admin` group cannot open a folder that the daemon created.
 
 ## Files
 
@@ -72,10 +72,10 @@ sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swi
 
 | Case | Values | App sends it when | Daemon does |
 | --- | --- | --- | --- |
-| `activateBlocklist` | `blocklistId`, `trigger`, `isLocked` | You start a list | Starts a block for the list. Ignored if the list does not exist or has a locked block that has not ended. |
+| `activateBlocklist` | `blocklistId`, `trigger`, `isLocked` | You start a list | Starts a block for the list. Ignored if the list does not exist, has no domains, or has a locked block that has not ended. A locked request without an end time is ignored too. |
 | `deactivateBlocklist` | `blocklistId` | You stop a list | Ends the list's block. Rejected while the block is locked and has not ended. |
-| `updateBlocklists` | `[BlocklistConfig]` | Any list changes, and when the heartbeat turns fresh | Replaces all lists and updates running blocks by the rules in [ARCHITECTURE.md](ARCHITECTURE.md#rules-for-changing-a-running-block). |
-| `updateIndependentTriggers` | `[IndependentTrigger]` | Any trigger changes, and when the heartbeat turns fresh | Replaces all visit-count triggers. |
+| `updateBlocklists` | `[BlocklistConfig]` | Any list changes, and when the heartbeat turns fresh if this account has saved lists or triggers | Replaces all lists and updates running blocks by the rules in [ARCHITECTURE.md](ARCHITECTURE.md#rules-for-changing-a-running-block). |
+| `updateIndependentTriggers` | `[IndependentTrigger]` | Any trigger changes, and when the heartbeat turns fresh if this account has saved lists or triggers | Replaces all visit-count triggers. |
 | `deleteIndependentTrigger` | `triggerId` | You delete a trigger | Removes that trigger. |
 | `reportVisit` | `patternId`, `url` | `BrowserMonitor` matches a URL pattern | Adds one visit to the pattern's count. |
-| `updateDailyResetTime` | `hour`, `minute` | You change the reset time, and when the heartbeat turns fresh | Sets the daily visit count reset time. Clamps `hour` to 0 through 23 and `minute` to 0 through 59. |
+| `updateDailyResetTime` | `hour`, `minute` | You change the reset time, and when the heartbeat turns fresh if this account saved a reset time, lists, or triggers | Sets the daily visit count reset time. Clamps `hour` to 0 through 23 and `minute` to 0 through 59. |
