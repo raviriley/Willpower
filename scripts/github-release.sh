@@ -48,13 +48,19 @@ fi
 
 log_header "GitHub Release: v$VERSION"
 
+# Preflight established that these files were clean before the build.
+restore_version_files() {
+    git -C "$PROJECT_DIR" restore -- Willpower.xcodeproj/project.pbxproj WillpowerDaemon/main.swift
+}
+
 # Step 1: Build release
 log_step "Building release..."
+trap 'restore_version_files; exit 130' INT TERM
 if ! "$SCRIPTS_DIR/release.sh" "$VERSION"; then
-    # Preflight established that these files were clean before the build.
-    git -C "$PROJECT_DIR" restore -- Willpower.xcodeproj/project.pbxproj WillpowerDaemon/main.swift
+    restore_version_files
     exit 1
 fi
+trap - INT TERM
 
 # Commit only when release.sh actually updated the project.
 if ! git -C "$PROJECT_DIR" diff --quiet -- Willpower.xcodeproj/project.pbxproj WillpowerDaemon/main.swift; then
