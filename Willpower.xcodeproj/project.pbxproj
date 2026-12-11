@@ -46,15 +46,6 @@
 			name = "Copy Daemon Plist";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		BA68A52D2F03466D00112297 /* CopyFiles */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = /usr/share/man/man1/;
-			dstSubfolderSpec = 0;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 1;
-		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -189,7 +180,6 @@
 			buildPhases = (
 				BA68A52B2F03466D00112297 /* Sources */,
 				BA68A52C2F03466D00112297 /* Frameworks */,
-				BA68A52D2F03466D00112297 /* CopyFiles */,
 			);
 			buildRules = (
 			);
