@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os
 import SwiftUI
 
 #if canImport(Sparkle)
@@ -25,11 +26,10 @@ final class UpdaterController {
             userDriverDelegate: nil
         )
 
-        delegateHandler.onUpdateFound = { [weak self] in
-            Task { @MainActor in self?.isUpdateAvailable = true }
-        }
-        delegateHandler.onNoUpdateFound = { [weak self] in
-            Task { @MainActor in self?.isUpdateAvailable = false }
+        delegateHandler.onResult.withLock {
+            $0 = { [weak self] found in
+                Task { @MainActor in self?.isUpdateAvailable = found }
+            }
         }
 
         refreshUpdateBadge()
@@ -57,16 +57,16 @@ final class UpdaterController {
 
 }
 
-private class UpdaterDelegateHandler: NSObject, SPUUpdaterDelegate {
-    var onUpdateFound: (() -> Void)?
-    var onNoUpdateFound: (() -> Void)?
+/// Sparkle may call its delegate on any thread, so this type is not main-actor isolated.
+private nonisolated final class UpdaterDelegateHandler: NSObject, SPUUpdaterDelegate, Sendable {
+    let onResult = OSAllocatedUnfairLock<(@Sendable (Bool) -> Void)?>(initialState: nil)
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        onUpdateFound?()
+        onResult.withLock { $0 }?(true)
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: any Error) {
-        onNoUpdateFound?()
+        onResult.withLock { $0 }?(false)
     }
 }
 
