@@ -9,13 +9,10 @@ public final class HostsManager: Sendable {
     public static let markerStart = "## WILLPOWER-START"
     public static let markerEnd = "## WILLPOWER-END"
 
-    private static let lockPath = "/tmp/willpower_hosts.lock"
-
     public enum HostsError: Error, LocalizedError {
         case fileNotFound
         case readError(underlying: Error)
         case writeError(underlying: Error)
-        case lockAcquisitionFailed
         case invalidHostsFormat
         case permissionDenied
 
@@ -27,8 +24,6 @@ public final class HostsManager: Sendable {
                 return "Failed to read hosts file: \(e.localizedDescription)"
             case .writeError(let e):
                 return "Failed to write hosts file: \(e.localizedDescription)"
-            case .lockAcquisitionFailed:
-                return "Could not acquire lock for hosts file modification"
             case .invalidHostsFormat:
                 return "Hosts file has invalid format"
             case .permissionDenied:
@@ -40,28 +35,22 @@ public final class HostsManager: Sendable {
     public init() {}
 
     public func applyBlocklist(domains: [String]) throws {
-        try withFileLock {
-            var contents = try readHostsFile()
+        let contents = Self.removingWillpowerSection(from: try readHostsFile())
 
-            contents = removeWillpowerBlock(from: contents)
-
-            guard !domains.isEmpty else {
-                try writeHostsFile(contents)
-                return
-            }
-
-            let blockEntries = generateBlockEntries(for: domains)
-
-            var newContents = contents.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !newContents.isEmpty {
-                newContents += "\n\n"
-            }
-            newContents += Self.markerStart + "\n"
-            newContents += blockEntries
-            newContents += Self.markerEnd + "\n"
-
-            try writeHostsFile(newContents)
+        guard !domains.isEmpty else {
+            try writeHostsFile(contents)
+            return
         }
+
+        var newContents = contents.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !newContents.isEmpty {
+            newContents += "\n\n"
+        }
+        newContents += Self.markerStart + "\n"
+        newContents += generateBlockEntries(for: domains)
+        newContents += Self.markerEnd + "\n"
+
+        try writeHostsFile(newContents)
     }
 
     public func flushDNSCache() throws {
@@ -113,30 +102,26 @@ public final class HostsManager: Sendable {
         }
     }
 
-    private func removeWillpowerBlock(from contents: String) -> String {
-        guard let startRange = contents.range(of: Self.markerStart),
-              let endRange = contents.range(of: Self.markerEnd) else {
-            return contents
-        }
-
-        var removeEnd = endRange.upperBound
-        if removeEnd < contents.endIndex && contents[removeEnd] == "\n" {
-            removeEnd = contents.index(after: removeEnd)
-        }
-
-        var removeStart = startRange.lowerBound
-        while removeStart > contents.startIndex {
-            let prev = contents.index(before: removeStart)
-            if contents[prev] == "\n" {
-                removeStart = prev
-            } else {
-                break
+    /// Removes each marked section and the blank lines before it. A START marker
+    /// with no END after it loses only its own line, so hand edits never remove user lines.
+    static func removingWillpowerSection(from contents: String) -> String {
+        var lines = contents.components(separatedBy: "\n")
+        let isMarker = { (line: String, marker: String) in line.trimmingCharacters(in: .whitespaces) == marker }
+        var searchFrom = 0
+        while let start = lines[searchFrom...].firstIndex(where: { isMarker($0, markerStart) }) {
+            guard let end = lines[(start + 1)...].firstIndex(where: { isMarker($0, markerEnd) }) else {
+                lines.remove(at: start)
+                searchFrom = start
+                continue
             }
+            var first = start
+            while first > 0 && lines[first - 1].trimmingCharacters(in: .whitespaces).isEmpty {
+                first -= 1
+            }
+            lines.removeSubrange(first...end)
+            searchFrom = first
         }
-
-        var result = contents
-        result.removeSubrange(removeStart..<removeEnd)
-        return result
+        return lines.joined(separator: "\n")
     }
 
     private func generateBlockEntries(for domains: [String]) -> String {
@@ -157,21 +142,6 @@ public final class HostsManager: Sendable {
         }
 
         return entries.joined(separator: "\n") + "\n"
-    }
-
-    private func withFileLock<T>(_ operation: () throws -> T) throws -> T {
-        let lockFD = open(Self.lockPath, O_CREAT | O_RDWR, 0o644)
-        guard lockFD >= 0 else {
-            throw HostsError.lockAcquisitionFailed
-        }
-        defer { close(lockFD) }
-
-        guard flock(lockFD, LOCK_EX) == 0 else {
-            throw HostsError.lockAcquisitionFailed
-        }
-        defer { flock(lockFD, LOCK_UN) }
-
-        return try operation()
     }
 }
 

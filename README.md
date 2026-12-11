@@ -45,7 +45,7 @@ Willpower's helper writes these system files:
 - Three lines at the end of `/etc/pf.conf`, after a blank line: `# Willpower blocking rules`, `anchor "com.willpower"`, and `load anchor "com.willpower" from "/etc/pf.anchors/com.willpower"`.
 - `/etc/pf.conf.willpower.backup`, a copy of `/etc/pf.conf` from before the helper first changed it.
 - The folder `/Library/Application Support/Willpower`.
-- The lock file `/tmp/willpower_hosts.lock`.
+- The lock file `/tmp/willpower_hosts.lock`, left by versions before 1.0.12.
 
 The helper runs from inside `Willpower.app`. After you delete the app, nothing removes these files, and any blocked sites stay blocked. These steps end every running block.
 
