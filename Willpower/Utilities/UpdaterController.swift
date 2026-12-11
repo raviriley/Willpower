@@ -3,7 +3,6 @@ import Foundation
 import os
 import SwiftUI
 
-#if canImport(Sparkle)
 import Sparkle
 
 @MainActor
@@ -80,29 +79,3 @@ struct CheckForUpdatesView: View {
         .disabled(!updaterController.canCheckForUpdates)
     }
 }
-
-#else
-
-@MainActor
-@Observable
-final class UpdaterController {
-    var isUpdateAvailable: Bool = false
-    var canCheckForUpdates: Bool { false }
-
-    init() {
-        print("[UpdaterController] Sparkle not available - updates disabled")
-    }
-
-    func checkForUpdates() {
-        print("[UpdaterController] Sparkle not available")
-    }
-}
-
-struct CheckForUpdatesView: View {
-    var body: some View {
-        Button("Check for Updates...") { }
-            .disabled(true)
-    }
-}
-
-#endif
