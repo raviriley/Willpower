@@ -40,11 +40,11 @@ struct IPCCommandQueueTests {
             try app.queueCommand(.deactivateBlocklist(blocklistId: first))
             let pending = try #require(daemon.loadPendingCommands().first)
             try app.queueCommand(.deactivateBlocklist(blocklistId: second))
-            try daemon.markCommandProcessed(pending.handle)
-            try daemon.markCommandProcessed(pending.handle)
+            daemon.markCommandProcessed(pending.handle)
+            daemon.markCommandProcessed(pending.handle)
             #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == [second])
             for command in try daemon.loadPendingCommands() {
-                try daemon.markCommandProcessed(command.handle)
+                daemon.markCommandProcessed(command.handle)
             }
             #expect(try daemon.loadPendingCommands().isEmpty)
         }
@@ -101,6 +101,25 @@ struct IPCCommandQueueTests {
         }
     }
 
+    @Test func undeletableCommandRunsOnceAndDoesNotBlockTheQueue() async throws {
+        try await withQueue { path, app, daemon in
+            let commands = URL(fileURLWithPath: path).appendingPathComponent("commands").path
+            let stuck = UUID()
+            let next = UUID()
+            try app.queueCommand(.deactivateBlocklist(blocklistId: stuck))
+            let pending = try #require(daemon.loadPendingCommands().first)
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: commands)
+            daemon.markCommandProcessed(pending.handle)
+            #expect(try daemon.loadPendingCommands().isEmpty)
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o770], ofItemAtPath: commands)
+            try app.queueCommand(.deactivateBlocklist(blocklistId: next))
+            #expect(try daemon.loadPendingCommands().map { try commandID($0.wrapper) } == [next])
+            #expect(try FileManager.default.contentsOfDirectory(atPath: commands).count == 1)
+        }
+    }
+
     @Test func sameSecondLegacyCommandsKeepTheirQueueOrder() async throws {
         try await withQueue { path, _, _ in
             let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")
@@ -149,7 +168,7 @@ struct IPCCommandQueueTests {
                     while received.count < ids.count && ContinuousClock.now < deadline {
                         for pending in try daemon.loadPendingCommands() {
                             received.append(try commandID(pending.wrapper))
-                            try daemon.markCommandProcessed(pending.handle)
+                            daemon.markCommandProcessed(pending.handle)
                         }
                         try await Task.sleep(for: .milliseconds(1))
                     }

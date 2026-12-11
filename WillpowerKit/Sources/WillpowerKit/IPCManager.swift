@@ -33,6 +33,8 @@ public final class IPCManager: @unchecked Sendable {
     private let role: IPCRole
     private let commandClockLock = NSLock()
     private var lastCommandMilliseconds: Int64 = 0
+    private let acknowledgedLock = NSLock()
+    private var undeletedCommands: Set<String> = []
 
     public var isAvailable: Bool {
         return fileManager.fileExists(atPath: baseDirectory) ||
@@ -211,19 +213,28 @@ public final class IPCManager: @unchecked Sendable {
     }
 
     /// Load each published command independently. The daemon is the sole consumer.
+    /// A command whose file could not be deleted is never returned again.
     public func loadPendingCommands() throws -> [(wrapper: CommandWrapper, handle: CommandHandle)] {
         let filenames = try fileManager.contentsOfDirectory(atPath: commandsDirectory)
             .filter { !$0.hasPrefix(".") }.sorted()
+        let undeleted = acknowledgedLock.withLock {
+            undeletedCommands.formIntersection(filenames)
+            return undeletedCommands
+        }
         var pending: [(wrapper: CommandWrapper, handle: CommandHandle)] = []
         for filename in filenames {
             let handle = CommandHandle(filename: filename)
+            if undeleted.contains(filename) {
+                markCommandProcessed(handle)
+                continue
+            }
             do {
                 let data = try Data(contentsOf: URL(fileURLWithPath: commandsDirectory + "/" + filename))
                 let wrapper = try decoder.decode(CommandWrapper.self, from: data)
                 pending.append((wrapper, handle))
             } catch is DecodingError {
                 logger.error("Removing undecodable command: \(filename)")
-                try markCommandProcessed(handle)
+                markCommandProcessed(handle)
             } catch {
                 logger.error("Cannot read command \(filename): \(error.localizedDescription)")
             }
@@ -232,10 +243,17 @@ public final class IPCManager: @unchecked Sendable {
     }
 
     /// Remove only this command. Repeated acknowledgements are harmless.
-    public func markCommandProcessed(_ handle: CommandHandle) throws {
+    /// If the file cannot be deleted, later loads skip it and retry the delete.
+    public func markCommandProcessed(_ handle: CommandHandle) {
         let path = commandsDirectory + "/" + handle.filename
-        if unlink(path) != 0 && errno != ENOENT {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        let error = unlink(path) == 0 ? 0 : errno
+        let deleted = error == 0 || error == ENOENT
+        acknowledgedLock.withLock {
+            if deleted {
+                undeletedCommands.remove(handle.filename)
+            } else if undeletedCommands.insert(handle.filename).inserted {
+                logger.error("Cannot delete processed command \(handle.filename): \(String(cString: strerror(error)))")
+            }
         }
     }
 

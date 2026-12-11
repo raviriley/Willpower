@@ -62,7 +62,7 @@ Task {
 
         var configChanged = false
         do {
-            let (updatedState, changed) = try await processCommands(
+            let (updatedState, changed) = try processCommands(
                 ipcManager: ipcManager,
                 state: state,
                 log: log
@@ -103,13 +103,11 @@ Task {
     }
 }
 
-dispatchMain()
-
 func processCommands(
     ipcManager: IPCManager,
     state: WillpowerState,
     log: DaemonLogger
-) async throws -> (WillpowerState, Bool) {
+) throws -> (WillpowerState, Bool) {
     var mutableState = state
     var configChanged = false
     let commands = try ipcManager.loadPendingCommands()
@@ -122,7 +120,7 @@ func processCommands(
         let commandAge = Date().timeIntervalSince(wrapper.timestamp)
         if commandAge > staleCommandAge {
             log.debug("SKIPPED: Stale command (age: \(Int(commandAge))s) - \(wrapper.command)")
-            try ipcManager.markCommandProcessed(handle)
+            ipcManager.markCommandProcessed(handle)
             continue
         }
 
@@ -130,7 +128,7 @@ func processCommands(
 
         configChanged = DaemonCore.apply(wrapper.command, to: &mutableState, now: Date()) || configChanged
 
-        try ipcManager.markCommandProcessed(handle)
+        ipcManager.markCommandProcessed(handle)
     }
 
     return (mutableState, configChanged)
@@ -155,3 +153,5 @@ func applyBlocks(
         log.error("Hosts file update failed; will retry: \(error)")
     }
 }
+
+dispatchMain()
