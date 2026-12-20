@@ -12,15 +12,18 @@ struct ScheduleDetailView: View {
     @State private var isShowingDeleteConfirmation = false
     @State private var daysError: String?
 
+    private var uses12Hour: Bool { Locale.current.uses12HourClock }
+
     private func hourBinding(start: Bool) -> Binding<Int> {
         Binding(
             get: {
                 let hour = start ? window.startHour : window.endHour
+                guard uses12Hour else { return hour }
                 return hour % 12 == 0 ? 12 : hour % 12
             },
             set: { hour in
                 let previous = start ? window.startHour : window.endHour
-                let converted = hour % 12 + (previous < 12 ? 0 : 12)
+                let converted = uses12Hour ? hour % 12 + (previous < 12 ? 0 : 12) : hour
                 if start { window.startHour = converted }
                 else { window.endHour = converted }
             }
@@ -37,6 +40,38 @@ struct ScheduleDetailView: View {
                 else { window.endHour = converted }
             }
         )
+    }
+
+    private func timeFields(start: Bool) -> some View {
+        HStack(spacing: 4) {
+            Picker("Hour", selection: hourBinding(start: start)) {
+                ForEach(uses12Hour ? Array(1...12) : Array(0...23), id: \.self) { hour in
+                    Text(uses12Hour ? "\(hour)" : String(format: "%02d", hour)).tag(hour)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 50)
+
+            Text(":")
+                .foregroundStyle(.secondary)
+
+            Picker("Minute", selection: start ? $window.startMinute : $window.endMinute) {
+                ForEach([0, 15, 30, 45], id: \.self) {
+                    Text(String(format: "%02d", $0)).tag($0)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 50)
+
+            if uses12Hour {
+                Picker("AM/PM", selection: periodBinding(start: start)) {
+                    Text("AM").tag(true)
+                    Text("PM").tag(false)
+                }
+                .labelsHidden()
+                .frame(width: 55)
+            }
+        }
     }
 
     var schedule: (blocklist: BlocklistConfig, trigger: TriggerConfig)? {
@@ -79,65 +114,13 @@ struct ScheduleDetailView: View {
                     Section("Time Range") {
                         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
                             GridRow {
-                                HStack(spacing: 4) {
-                                    Picker("Hour", selection: hourBinding(start: true)) {
-                                        ForEach(1...12, id: \.self) {
-                                            Text("\($0)").tag($0)
-                                        }
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 50)
-
-                                    Text(":")
-                                        .foregroundStyle(.secondary)
-
-                                    Picker("Minute", selection: $window.startMinute) {
-                                        ForEach([0, 15, 30, 45], id: \.self) {
-                                            Text(String(format: "%02d", $0)).tag($0)
-                                        }
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 50)
-
-                                    Picker("AM/PM", selection: periodBinding(start: true)) {
-                                        Text("AM").tag(true)
-                                        Text("PM").tag(false)
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 55)
-                                }
+                                timeFields(start: true)
 
                                 Image(systemName: "arrow.right")
                                     .foregroundStyle(.tertiary)
                                     .font(.title3)
 
-                                HStack(spacing: 4) {
-                                    Picker("Hour", selection: hourBinding(start: false)) {
-                                        ForEach(1...12, id: \.self) {
-                                            Text("\($0)").tag($0)
-                                        }
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 50)
-
-                                    Text(":")
-                                        .foregroundStyle(.secondary)
-
-                                    Picker("Minute", selection: $window.endMinute) {
-                                        ForEach([0, 15, 30, 45], id: \.self) {
-                                            Text(String(format: "%02d", $0)).tag($0)
-                                        }
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 50)
-
-                                    Picker("AM/PM", selection: periodBinding(start: false)) {
-                                        Text("AM").tag(true)
-                                        Text("PM").tag(false)
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 55)
-                                }
+                                timeFields(start: false)
                             }
                         }
 
