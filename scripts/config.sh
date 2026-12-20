@@ -57,11 +57,25 @@ log_header() {
     echo ""
 }
 
+# Print the bullet lines under "### <version>" in CHANGELOG.md. They become
+# the release notes in Sparkle's update window and on the GitHub release.
+changelog_notes() {
+    awk -v heading="### $1" '
+        $0 == heading { found = 1; next }
+        found && /^#/ { exit }
+        found && /^- / { print }
+    ' "$PROJECT_DIR/CHANGELOG.md"
+}
+
 # Read-only release preflight. Fetch updates refs but never changes the worktree.
 release_preflight() {
     local version="$1" tag="v$1"
     if [ -n "$(git -C "$PROJECT_DIR" status --porcelain)" ]; then
         echo "Working tree is dirty; commit or discard changes before releasing." >&2
+        return 1
+    fi
+    if [ -z "$(changelog_notes "$version")" ]; then
+        echo "CHANGELOG.md has no notes under '### $version'; rename the Unreleased section before releasing." >&2
         return 1
     fi
     if [ "$(git -C "$PROJECT_DIR" branch --show-current)" != main ]; then

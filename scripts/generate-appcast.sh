@@ -74,6 +74,21 @@ rm -rf "$STAGING_DIR"
 mkdir -p "$STAGING_DIR"
 cp "$DMG_PATH" "$STAGING_DIR/"
 
+# generate_appcast embeds an HTML file named after the archive as the
+# item's release notes, which Sparkle shows in its update window.
+NOTES=$(changelog_notes "$VERSION")
+if [ -z "$NOTES" ]; then
+    log_error "CHANGELOG.md has no notes under '### $VERSION'."
+    exit 1
+fi
+{
+    echo "<h2>What's New in $VERSION</h2>"
+    echo "<ul>"
+    printf '%s\n' "$NOTES" | sed -e 's/^- //' -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' \
+        -e 's|^|<li>|' -e 's|$|</li>|'
+    echo "</ul>"
+} > "$STAGING_DIR/Willpower-$VERSION.html"
+
 # Generate appcast
 log_step "Generating appcast.xml..."
 
@@ -104,6 +119,17 @@ fi
 # Move generated files to output
 if [ ! -s "$STAGING_DIR/appcast.xml" ]; then
     log_error "generate_appcast did not produce appcast.xml."
+    exit 1
+fi
+if ! grep -q "What's New in $VERSION" "$STAGING_DIR/appcast.xml"; then
+    log_error "generate_appcast did not embed the release notes."
+    exit 1
+fi
+# generate_appcast only warns when the Keychain key does not match the app's
+# SUPublicEDKey, and then writes the update without a signature, which every
+# installed copy would reject.
+if ! grep -q 'sparkle:edSignature=' "$STAGING_DIR/appcast.xml"; then
+    log_error "The update in appcast.xml is not signed. Check that the Keychain key matches SUPublicEDKey."
     exit 1
 fi
 mv "$STAGING_DIR/appcast.xml" "$OUTPUT_DIR/"
