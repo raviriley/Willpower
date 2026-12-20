@@ -2,7 +2,18 @@
 
 ## Releases
 
-### Unreleased
+### 1.0.12
+- Lines you add to /etc/hosts after Willpower's section are no longer joined to the line above when the helper rewrites the section
+- A stray Willpower marker in /etc/hosts no longer crashes the helper
+- The helper no longer uses a lock file in /tmp that another user could hold to stall it
+- A site whose address lookup times out is looked up again, so it does not stay out of the firewall rules
+- A change the helper cannot clear from its queue no longer stops later changes from reaching it
+- The helper closes the world-writable folders that versions before 1.0.0 created
+- Settings and the menu bar no longer count expired blocks, and an allowlist block reads "Allowing only N domains"
+- A block the helper never confirms disappears after 35 seconds with a message, instead of staying on screen until its end time
+- A daily reset time you saved is sent again when the helper comes back, even if you have no lists or triggers
+- Background helper installation errors show the right message
+- A failed Launch at Login change no longer flips the toggle back and forth
 - A visit-count trigger that starts an allowlist now starts it as an allowlist, not a blocklist
 - Editing or deleting lists no longer ends a locked block early
 - Deleting your last list or last trigger now reaches the helper
