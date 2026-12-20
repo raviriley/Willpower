@@ -112,6 +112,9 @@ log_step "Creating GitHub Release v$VERSION..."
 RELEASE_NOTES=$(cat << EOF
 ## Willpower v$VERSION
 
+### What's New
+$(changelog_notes "$VERSION")
+
 ### Installation
 1. Download \`Willpower-$VERSION.dmg\`
 2. Open the DMG

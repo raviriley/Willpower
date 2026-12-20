@@ -4,6 +4,7 @@
 
 ### Unreleased
 - Updates use Sparkle 2.11.0, which fixes three security issues in how updates are downloaded and installed
+- The update window lists what changed in the new version
 
 ### 1.0.12
 - Lines you add to /etc/hosts after Willpower's section are no longer joined to the line above when the helper rewrites the section
