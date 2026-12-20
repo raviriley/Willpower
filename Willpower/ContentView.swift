@@ -62,7 +62,7 @@ struct DetailView: View {
         Group {
             switch viewModel.selectedCategory {
             case .status:
-                if viewModel.activeBlocks.isEmpty {
+                if viewModel.liveBlocks.isEmpty {
                     ContentUnavailableView(
                         "No Active Blocks",
                         systemImage: "checkmark.shield",

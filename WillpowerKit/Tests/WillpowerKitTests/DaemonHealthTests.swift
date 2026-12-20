@@ -21,4 +21,14 @@ struct DaemonHealthTests {
             #expect(DaemonHealth.derive(status: .enabled, heartbeat: heartbeat, now: now) == .unresponsive)
         }
     }
+
+    @Test func registrationErrorsExplainWhatToDo() {
+        let error = { (code: Int) in NSError(domain: "SMAppServiceErrorDomain", code: code) }
+        #expect(DaemonHealth.registrationMessage(for: error(kSMErrorAlreadyRegistered)) == nil)
+        #expect(DaemonHealth.registrationMessage(for: error(kSMErrorLaunchDeniedByUser))?.contains("Login Items") == true)
+        #expect(DaemonHealth.registrationMessage(for: error(kSMErrorInvalidSignature))?.contains("signed") == true)
+        #expect(DaemonHealth.registrationMessage(for: error(kSMErrorInternalFailure))?.contains("code 2") == true)
+        let other = NSError(domain: NSPOSIXErrorDomain, code: 1)
+        #expect(DaemonHealth.registrationMessage(for: other) == other.localizedDescription)
+    }
 }

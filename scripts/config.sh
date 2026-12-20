@@ -122,6 +122,7 @@ notarize_and_staple() {
     local artifact="$1" staple_target="${2:-$1}" output status
     output=$(xcrun notarytool submit "$artifact" --keychain-profile "$NOTARY_PROFILE" \
         --wait --output-format json) || {
+        printf '%s\n' "$output" >&2
         log_error "Notary submission failed for $artifact."
         return 1
     }

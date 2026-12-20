@@ -111,4 +111,25 @@ struct FirewallWorkerTests {
         try #require(succeeded.wait(timeout: .now() + 5) == .success)
         #expect(received.withLock { $0 } == [a, b])
     }
+
+    @Test func previouslyAppliedTargetsApplyAgainAfterAFailure() throws {
+        enum ApplyError: Error { case failed }
+        let a = targets("a.example")
+        let b = targets("b.example")
+        let received = OSAllocatedUnfairLock(initialState: [EnforcementTargets]())
+        let done = DispatchSemaphore(value: 0)
+        let worker = FirewallWorker(retryInterval: 3_600, apply: { targets in
+            received.withLock { $0.append(targets) }
+            if targets == b { throw ApplyError.failed }
+            done.signal()
+        }, onError: { _ in done.signal() })
+
+        worker.submit(a)
+        try #require(done.wait(timeout: .now() + 5) == .success)
+        worker.submit(b)
+        try #require(done.wait(timeout: .now() + 5) == .success)
+        worker.submit(a)
+        _ = done.wait(timeout: .now() + 1)
+        #expect(received.withLock { $0 } == [a, b, a])
+    }
 }

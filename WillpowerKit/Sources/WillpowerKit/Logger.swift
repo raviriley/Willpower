@@ -17,6 +17,8 @@ public enum WillpowerLogger {
         case viewModel = "ViewModel"
         case daemon = "Daemon"
         case settings = "Settings"
+        case daemonManager = "DaemonManager"
+        case appDelegate = "AppDelegate"
     }
 
     public static func logger(subsystem: String, category: Category) -> Logger {
@@ -48,23 +50,19 @@ public enum WillpowerLogger {
     }
 }
 
-/// Special logger for daemon that flushes stdout (needed for launchd logging)
+/// Logs daemon messages publicly; launchd discards the daemon's stdout.
 public struct DaemonLogger: Sendable {
     private let osLogger: Logger
-    private let prefix: String
 
     public init(category: WillpowerLogger.Category = .daemon) {
         self.osLogger = WillpowerLogger.logger(
             subsystem: WillpowerLogger.daemonSubsystem,
             category: category
         )
-        self.prefix = "[WillpowerDaemon]"
     }
 
     public func info(_ message: String) {
         osLogger.info("\(message, privacy: .public)")
-        print("\(prefix) \(message)")
-        fflush(stdout)
     }
 
     public func debug(_ message: String) {
@@ -73,19 +71,13 @@ public struct DaemonLogger: Sendable {
 
     public func warning(_ message: String) {
         osLogger.warning("\(message, privacy: .public)")
-        print("\(prefix) WARNING: \(message)")
-        fflush(stdout)
     }
 
     public func error(_ message: String) {
         osLogger.error("\(message, privacy: .public)")
-        print("\(prefix) ERROR: \(message)")
-        fflush(stdout)
     }
 
     public func fault(_ message: String) {
         osLogger.fault("\(message, privacy: .public)")
-        print("\(prefix) FATAL: \(message)")
-        fflush(stdout)
     }
 }

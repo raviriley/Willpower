@@ -18,7 +18,7 @@ struct DaemonCoreTests {
         let now = date(5, 12)
         for domains in [[], ["example.com"]] {
             let list = BlocklistConfig(name: "List", domains: domains, mode: mode)
-            let state = DaemonCore.activateBlocklist(list.id, trigger: nil, isLocked: true, state: WillpowerState(blocklists: [list]), now: now)
+            let state = DaemonCore.activateBlocklist(list.id, trigger: .timeBased(TimeBasedTrigger(durationSeconds: 600)), isLocked: true, state: WillpowerState(blocklists: [list]), now: now)
             #expect(state.activeBlocks.count == (domains.isEmpty ? 0 : 1))
             #expect(state.blocklists[0].isActive == !domains.isEmpty)
         }
@@ -90,6 +90,18 @@ struct DaemonCoreTests {
         _ = DaemonCore.apply(.deactivateBlocklist(blocklistId: list.id), to: &state, now: now)
         #expect(state.activeBlocks.isEmpty)
         #expect(!state.blocklists[0].isActive)
+    }
+
+    @Test func lockedActivationNeedsAnEndTime() {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "List", domains: ["example.com"])
+        for trigger: TriggerConfig? in [nil, .timeBased(TimeBasedTrigger(durationSeconds: nil, endTime: nil))] {
+            var state = WillpowerState(blocklists: [list])
+            _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: trigger, isLocked: true), to: &state, now: now)
+            #expect(state.activeBlocks.isEmpty)
+            _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: trigger, isLocked: false), to: &state, now: now)
+            #expect(state.activeBlocks.map(\.isLocked) == [false])
+        }
     }
 
     @Test func blocklistUpdatePreservesActiveDomainsAndVisitBlocks() {
@@ -330,7 +342,7 @@ extension DaemonCoreTests {
         let now = date(5, 12)
         var list = try listWithAdditions(allowsAdditions, mode: mode)
         var state = WillpowerState(blocklists: [list])
-        _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: nil, isLocked: true), to: &state, now: now)
+        _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: .timeBased(TimeBasedTrigger(durationSeconds: 600)), isLocked: true), to: &state, now: now)
         let original = try #require(state.activeBlocks.first)
         #expect(try jsonObject(original)["allowsAdditions"] as? Bool == allowsAdditions)
 

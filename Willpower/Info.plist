@@ -17,6 +17,8 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
 
     <!-- Sparkle Configuration -->
     <!-- URL where your appcast.xml is hosted -->

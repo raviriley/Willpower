@@ -102,8 +102,7 @@ public enum DaemonCore {
             mutableState.lastUpdated = now
 
         case .updateDailyResetTime(let hour, let minute):
-            mutableState.dailyResetHour = min(max(hour, 0), 23)
-            mutableState.dailyResetMinute = min(max(minute, 0), 59)
+            (mutableState.dailyResetHour, mutableState.dailyResetMinute) = WillpowerState.clampedResetTime(hour: hour, minute: minute)
             mutableState.lastUpdated = now
             configChanged = true
             log.info("Updated global daily reset time to \(mutableState.dailyResetHour):\(String(format: "%02d", mutableState.dailyResetMinute))")
@@ -161,6 +160,11 @@ public enum DaemonCore {
             }
         }
 
+        if isLocked && expiresAt == nil {
+            log.warning("SKIPPED: locked activation of \(blocklistId) has no end time")
+            return state
+        }
+
         let block = ActiveBlock(
             list: blocklist,
             reason: reason,
@@ -205,8 +209,7 @@ public enum DaemonCore {
     public static func performDailyResets(state: WillpowerState, now: Date, calendar: Calendar) -> WillpowerState {
         var mutableState = state
 
-        let hour = min(max(state.dailyResetHour, 0), 23)
-        let minute = min(max(state.dailyResetMinute, 0), 59)
+        let (hour, minute) = WillpowerState.clampedResetTime(hour: state.dailyResetHour, minute: state.dailyResetMinute)
 
         guard let todayResetTime = calendar.date(
             bySettingHour: hour, minute: minute, second: 0, of: now

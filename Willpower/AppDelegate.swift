@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 import ServiceManagement
+import WillpowerKit
 import os.log
 
-private let logger = Logger(subsystem: "raviriley.Willpower", category: "AppDelegate")
+private let logger = WillpowerLogger.logger(subsystem: WillpowerLogger.appSubsystem, category: .appDelegate)
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -140,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func updateMenuBarIcon() {
         guard let button = statusItem?.button else { return }
 
-        let isBlocking = !(viewModel?.activeBlocks.isEmpty ?? true)
+        let isBlocking = !(viewModel?.liveBlocks.isEmpty ?? true)
 
         if isBlocking {
             if let image = NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "Willpower Active") {
@@ -218,10 +219,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let menu = statusMenu, let viewModel = viewModel else { return }
 
         if let statusItem = menu.item(withTag: 100) {
-            let activeCount = viewModel.activeBlocks.count
-            if activeCount > 0 {
-                let domainCount = viewModel.totalDomainsBlocked
-                statusItem.title = "Blocking \(domainCount) domain\(domainCount == 1 ? "" : "s")"
+            if !viewModel.liveBlocks.isEmpty {
+                statusItem.title = viewModel.blockingSummary
             } else {
                 statusItem.title = "Status: Ready"
             }
@@ -356,9 +355,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func forceQuit() {
-        viewModel?.stopStateSync()
-        iconUpdateTimer?.invalidate()
-        iconUpdateTimer = nil
-        exit(0)
+        NSApp.terminate(nil)
     }
 }
