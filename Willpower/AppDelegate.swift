@@ -17,7 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var openMainWindow: (() -> Void)?
     private var isWindowVisible = false
     private var iconUpdateTimer: Timer?
-    private var quitShortcutMonitor: Any?
     private lazy var logoIcon: NSImage = createLogoIcon()
 
     override init() {
@@ -27,19 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBarItem()
-        quitShortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            guard modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "q" else {
-                return event
-            }
-            Task { @MainActor [weak self] in
-                logger.info("Command-Q: hiding window and continuing browser monitoring")
-                self?.hideMainWindow()
-            }
-            return nil
-        }
 
-        logger.info("Starting state sync and browser monitoring from app lifecycle")
         viewModel.startStateSync()
 
         let launchedAtLogin = isLaunchedAtLogin()
@@ -57,34 +44,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startIconUpdateTimer()
     }
 
+    // A Window scene quits the app when its window closes. Willpower keeps running in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        logger.info("Last window closed; continuing browser monitoring")
-        return false
+        false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        logger.info("App termination requested")
         return .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        logger.info("App terminating; browser monitoring will stop")
-        if let quitShortcutMonitor { NSEvent.removeMonitor(quitShortcutMonitor) }
-        quitShortcutMonitor = nil
+        logger.info("App terminating; browser monitoring stops")
         viewModel.stopStateSync()
         iconUpdateTimer?.invalidate()
         iconUpdateTimer = nil
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        // Let SwiftUI create its singleton if no content view has been mounted yet.
-        if !flag && mainWindow == nil && findMainContentWindow() == nil && openMainWindow == nil {
-            return true
-        }
         if !flag {
             showMainWindow()
         }
-        return false // This delegate handled reopening; do not also ask SwiftUI.
+        return true
     }
 
     private func isLaunchedAtLogin() -> Bool {
@@ -329,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         isWindowVisible = false
-        logger.info("Window hidden; continuing browser monitoring")
+        logger.debug("Window hidden - running in background")
     }
 
     func windowDidBecomeVisible(_ window: NSWindow) {
