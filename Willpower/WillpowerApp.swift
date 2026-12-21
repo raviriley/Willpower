@@ -57,10 +57,7 @@ struct WillpowerApp: App {
         .defaultSize(width: 1000, height: 700)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Willpower") {
-                    appDelegate.showMainWindow()
-                    viewModel.selectedCategory = .settings
-                }
+                AboutCommand(appDelegate: appDelegate, viewModel: viewModel)
 
                 CheckForUpdatesView()
                     .environment(updaterController)
@@ -83,12 +80,26 @@ struct WillpowerApp: App {
     }
 }
 
-struct WindowAccessor: NSViewRepresentable {
+/// SwiftUI builds menu commands at launch, before any window exists, so this view hands
+/// AppKit the way to open the main window even when SwiftUI has not built it yet.
+struct AboutCommand: View {
     let appDelegate: AppDelegate
+    let viewModel: WillpowerViewModel
     @Environment(\.openWindow) private var openWindow
 
+    var body: some View {
+        let _ = appDelegate.openMainWindow = { openWindow(id: "main") }
+        Button("About Willpower") {
+            appDelegate.showMainWindow()
+            viewModel.selectedCategory = .settings
+        }
+    }
+}
+
+struct WindowAccessor: NSViewRepresentable {
+    let appDelegate: AppDelegate
+
     func makeNSView(context: Context) -> NSView {
-        appDelegate.openMainWindow = { openWindow(id: "main") }
         let view = NSView()
         DispatchQueue.main.async {
             if let window = view.window {
