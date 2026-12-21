@@ -62,22 +62,25 @@ extension TriggerConfig {
     }
 }
 
+extension Locale {
+    /// False when 24-hour time is on in System Settings > General > Date & Time.
+    var uses12HourClock: Bool {
+        hourCycle == .oneToTwelve || hourCycle == .zeroToEleven
+    }
+}
+
 extension ScheduleBasedTrigger.ScheduleWindow {
     var timeRangeDescription: String {
-        func format12Hour(_ hour: Int, _ minute: Int) -> String {
-            let isAM = hour < 12
-            var hour12 = hour % 12
-            if hour12 == 0 { hour12 = 12 }
-            let period = isAM ? "AM" : "PM"
-            if minute == 0 {
-                return "\(hour12) \(period)"
-            } else {
-                return "\(hour12):\(String(format: "%02d", minute)) \(period)"
-            }
-        }
-        let startTime = format12Hour(startHour, startMinute)
-        let endTime = format12Hour(endHour, endMinute)
-        return "\(startTime) - \(endTime)"
+        "\(Self.timeOfDay(startHour, startMinute)) - \(Self.timeOfDay(endHour, endMinute))"
+    }
+
+    /// "9 AM" and "9:30 AM", or "09:00" and "09:30" with 24-hour time.
+    private static func timeOfDay(_ hour: Int, _ minute: Int) -> String {
+        // A fixed day, so a daylight saving change today cannot shift the hour.
+        let components = DateComponents(year: 2001, month: 1, day: 1, hour: hour, minute: minute)
+        let date = Calendar.current.date(from: components) ?? .now
+        let hourOnly = minute == 0 && Locale.current.uses12HourClock
+        return date.formatted(hourOnly ? .dateTime.hour() : .dateTime.hour().minute())
     }
 
     var weekdaysDescription: String {
