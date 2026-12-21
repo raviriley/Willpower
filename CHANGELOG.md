@@ -6,6 +6,8 @@
 - Updates use Sparkle 2.11.0, which fixes three security issues in how updates are downloaded and installed
 - The update window lists what changed in the new version
 - Schedules show 24-hour times when 24-hour time is on in System Settings, like the rest of the app
+- Reopening Willpower from the Dock no longer opens a second window
+- Visit counting starts when Willpower launches instead of when its window first appears
 
 ### 1.0.12
 - Lines you add to /etc/hosts after Willpower's section are no longer joined to the line above when the helper rewrites the section

@@ -11,30 +11,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
-    private var viewModel: WillpowerViewModel?
+    let viewModel = WillpowerViewModel()
+    let daemonManager = DaemonManager()
     private var mainWindow: NSWindow?
+    var openMainWindow: (() -> Void)?
     private var isWindowVisible = false
     private var iconUpdateTimer: Timer?
     private lazy var logoIcon: NSImage = createLogoIcon()
 
-    func configure(with viewModel: WillpowerViewModel) {
-        self.viewModel = viewModel
-
-        if statusItem == nil {
-            setupMenuBarItem()
-            startIconUpdateTimer()
-            logger.info("Menu bar item created in configure()")
-        }
-
-        viewModel.startStateSync()
-
-        updateMenuBarIcon()
+    override init() {
+        super.init()
+        viewModel.daemonManager = daemonManager
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBarItem()
 
-        viewModel?.startStateSync()
+        viewModel.startStateSync()
 
         let launchedAtLogin = isLaunchedAtLogin()
 
@@ -51,12 +44,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startIconUpdateTimer()
     }
 
+    // A Window scene quits the app when its window closes. Willpower keeps running in the menu bar.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         return .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        viewModel?.stopStateSync()
+        logger.info("App terminating; browser monitoring stops")
+        viewModel.stopStateSync()
         iconUpdateTimer?.invalidate()
         iconUpdateTimer = nil
     }
@@ -141,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func updateMenuBarIcon() {
         guard let button = statusItem?.button else { return }
 
-        let isBlocking = !(viewModel?.liveBlocks.isEmpty ?? true)
+        let isBlocking = !viewModel.liveBlocks.isEmpty
 
         if isBlocking {
             if let image = NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "Willpower Active") {
@@ -216,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusMenuItem() {
-        guard let menu = statusMenu, let viewModel = viewModel else { return }
+        guard let menu = statusMenu else { return }
 
         if let statusItem = menu.item(withTag: 100) {
             if !viewModel.liveBlocks.isEmpty {
@@ -288,9 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func requestNewWindow() {
-        if #available(macOS 13.0, *) {
-            NSApp.sendAction(#selector(NSResponder.newWindowForTab(_:)), to: nil, from: nil)
-        }
+        openMainWindow?()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             if let window = self?.findMainContentWindow() {
@@ -304,7 +301,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func hideMainWindow() {
-        mainWindow?.orderOut(nil)
+        let window = mainWindow ?? findMainContentWindow()
+        window?.orderOut(nil)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             NSApp.setActivationPolicy(.accessory)
@@ -325,10 +323,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func quitCompletely() {
-        if let viewModel = viewModel, viewModel.requiresBackgroundMonitoring {
+        if viewModel.requiresBackgroundMonitoring {
             showQuitWarningThenTerminate()
         } else {
-            viewModel?.stopStateSync()
+            viewModel.stopStateSync()
             NSApp.terminate(nil)
         }
     }

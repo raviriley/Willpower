@@ -10,8 +10,8 @@ enum LaunchSheet: String, Identifiable {
 
 @main
 struct WillpowerApp: App {
-    @State private var viewModel = WillpowerViewModel()
-    @State private var daemonManager = DaemonManager()
+    private var viewModel: WillpowerViewModel { appDelegate.viewModel }
+    private var daemonManager: DaemonManager { appDelegate.daemonManager }
     @State private var updaterController = UpdaterController()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var launchSheet: LaunchSheet?
@@ -19,14 +19,12 @@ struct WillpowerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
-        WindowGroup {
+        Window("Willpower", id: "main") {
             ContentView(viewModel: viewModel)
                 .environment(daemonManager)
                 .environment(updaterController)
                 .background(WindowAccessor(appDelegate: appDelegate))
                 .onAppear {
-                    appDelegate.configure(with: viewModel)
-                    viewModel.daemonManager = daemonManager
                     viewModel.syncState()
 
                     if !hasCompletedOnboarding {
@@ -59,17 +57,14 @@ struct WillpowerApp: App {
         .defaultSize(width: 1000, height: 700)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Willpower") {
-                    appDelegate.showMainWindow()
-                    viewModel.selectedCategory = .settings
-                }
+                AboutCommand(appDelegate: appDelegate, viewModel: viewModel)
 
                 CheckForUpdatesView()
                     .environment(updaterController)
             }
 
             CommandGroup(replacing: .appTermination) {
-                Button("Close Window") {
+                Button("Hide Window") {
                     appDelegate.hideMainWindow()
                 }
                 .keyboardShortcut("q", modifiers: .command)
@@ -81,6 +76,22 @@ struct WillpowerApp: App {
                 }
                 .keyboardShortcut("q", modifiers: [.command, .option])
             }
+        }
+    }
+}
+
+/// SwiftUI builds menu commands at launch, before any window exists, so this view hands
+/// AppKit the way to open the main window even when SwiftUI has not built it yet.
+struct AboutCommand: View {
+    let appDelegate: AppDelegate
+    let viewModel: WillpowerViewModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let _ = appDelegate.openMainWindow = { openWindow(id: "main") }
+        Button("About Willpower") {
+            appDelegate.showMainWindow()
+            viewModel.selectedCategory = .settings
         }
     }
 }
