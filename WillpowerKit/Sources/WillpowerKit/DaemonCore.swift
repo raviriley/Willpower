@@ -272,15 +272,20 @@ public enum DaemonCore {
                 if case .active(let expiresAt) = result {
                     log.info("Schedule window active for '\(blocklist.name)'")
 
-                    let block = ActiveBlock(
-                        list: blocklist,
-                        reason: .scheduleBasedTrigger,
-                        startedAt: now,
-                        expiresAt: expiresAt,
-                        isLocked: true
-                    )
-
-                    mutableState.activeBlocks.append(block)
+                    if let expiredScheduleIndex = mutableState.activeBlocks.firstIndex(where: {
+                        $0.blocklistId == blocklist.id && $0.reason == .scheduleBasedTrigger && $0.isExpired(at: now)
+                    }) {
+                        mutableState.activeBlocks[expiredScheduleIndex].expiresAt = expiresAt
+                    } else {
+                        let block = ActiveBlock(
+                            list: blocklist,
+                            reason: .scheduleBasedTrigger,
+                            startedAt: now,
+                            expiresAt: expiresAt,
+                            isLocked: true
+                        )
+                        mutableState.activeBlocks.append(block)
+                    }
                     mutableState.blocklists[idx].isActive = true
                     mutableState.lastUpdated = now
                     break

@@ -243,11 +243,15 @@ struct DaemonCoreTests {
             var state = WillpowerState(blocklists: [list])
 
             for now in [date(5, 11, 59).addingTimeInterval(58), date(5, 12).addingTimeInterval(3), date(5, 12).addingTimeInterval(8)] {
+                let previous = state.activeBlocks
                 state = DaemonCore.evaluateTriggers(state: state, triggerEvaluator: evaluator, now: now, calendar: calendar)
                 state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
                 #expect(DaemonCore.enforcementTargets(for: state, now: now).blockedDomains == ["social.com"])
                 #expect(state.activeBlocks.count == 1)
                 #expect(state.activeBlocks.first?.expiresAt == (now < date(5, 12) ? date(5, 12) : date(5, 17)))
+                if now >= date(5, 12) {
+                    #expect(BlockTransitions.changes(from: previous, to: state.activeBlocks, now: now).isEmpty)
+                }
             }
         }
 
