@@ -2,8 +2,12 @@
 
 ## Releases
 
-### Unreleased
+### 1.1.0
 - You can extend a running block, locked ones included, from its list
+- Willpower can notify you when a schedule or visit trigger starts a block and when a block ends. Turn it on in Settings
+- Settings shows which browsers Willpower can read tabs from, and links to the setting that allows the rest
+- Back-to-back or overlapping schedules on one list no longer leave its sites unblocked for a few seconds at the handoff
+- The background helper ignores list entries that are not plain host names
 
 ### 1.0.13
 - Updates use Sparkle 2.11.0, which fixes several security issues in how updates are installed
