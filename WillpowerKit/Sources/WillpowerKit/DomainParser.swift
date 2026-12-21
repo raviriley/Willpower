@@ -57,8 +57,8 @@ public enum DomainParser {
         return value.isEmpty ? nil : value
     }
 
-    public static func hostName(_ input: String) -> String? {
-        let value = normalized(input, keepPath: false)
+    public static func hostName(_ input: String, normalize: Bool = true) -> String? {
+        let value = normalize ? normalized(input, keepPath: false) : input.lowercased()
         guard !value.isEmpty, value.count <= 253,
               !value.hasPrefix("-"), !value.hasPrefix(".") else { return nil }
         let validCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))

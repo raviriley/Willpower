@@ -161,6 +161,8 @@ extension DomainParserTests {
         #expect(DomainParser.hostName("my_site.example") == "my_site.example")
         #expect(DomainParser.hostName("bücher.de") == "bücher.de")
         #expect(DomainParser.hostName("https://www.Example.COM/path") == "example.com")
+        #expect(DomainParser.hostName("www.-example.com", normalize: false) == "www.-example.com")
+        #expect(DomainParser.hostName("example.com/path", normalize: false) == nil)
     }
 
     @Test func enforcementTargetsKeepPlainHosts() {

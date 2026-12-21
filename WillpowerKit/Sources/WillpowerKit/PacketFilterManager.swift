@@ -145,8 +145,7 @@ public final class PacketFilterManager: Sendable {
     }
 
     private static func resolveHostname(_ hostname: String) -> Resolution {
-        guard let host = DomainParser.hostName(hostname),
-              hostname.lowercased() == host || hostname.lowercased() == "www.\(host)" else {
+        guard DomainParser.hostName(hostname, normalize: false) != nil else {
             logger.warning("Skipping domain that is not a plain host name")
             return Resolution(addresses: [], failed: false)
         }
