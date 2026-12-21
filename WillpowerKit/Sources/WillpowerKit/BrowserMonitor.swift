@@ -1,7 +1,15 @@
 import Foundation
 import AppKit
+import ApplicationServices
 
 private let logger = WillpowerLogger.browser
+
+public enum BrowserAccess: Sendable {
+    case allowed
+    case denied
+    case notAskedYet
+    case notRunning
+}
 
 public actor BrowserMonitor {
 
@@ -71,6 +79,22 @@ public actor BrowserMonitor {
                 return ""
                 """
             }
+        }
+    }
+
+    public nonisolated static func access(for browser: Browser) -> BrowserAccess {
+        let target = NSAppleEventDescriptor(bundleIdentifier: browser.bundleIdentifier)
+        let status = AEDeterminePermissionToAutomateTarget(
+            target.aeDesc, typeWildCard, typeWildCard, false
+        )
+        switch status {
+        case noErr: return .allowed
+        case OSStatus(errAEEventNotPermitted): return .denied
+        case OSStatus(errAEEventWouldRequireUserConsent): return .notAskedYet
+        case OSStatus(procNotFound): return .notRunning
+        default:
+            logger.error("Unexpected Automation status for \(browser.rawValue): \(status)")
+            return .notAskedYet
         }
     }
 
