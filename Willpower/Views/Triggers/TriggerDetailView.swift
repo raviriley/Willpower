@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import WillpowerKit
 
 struct TriggerDetailView: View {
@@ -18,6 +19,7 @@ struct TriggerDetailView: View {
     @State private var patternValidationError: String?
 
     @State private var isShowingDeleteConfirmation = false
+    @State private var deniedBrowsers: [BrowserMonitor.Browser] = []
 
     var trigger: IndependentTrigger? {
         viewModel.selectedTrigger
@@ -89,6 +91,18 @@ struct TriggerDetailView: View {
                     }
 
                     Section("Status") {
+                        if !deniedBrowsers.isEmpty {
+                            HStack {
+                                Text("Willpower can't see \(deniedBrowsers.map(\.rawValue).joined(separator: ", ")) tabs; visits there won't count.")
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                                Spacer()
+                                Button("Settings") {
+                                    viewModel.selectedCategory = .settings
+                                }
+                                .buttonStyle(.link)
+                            }
+                        }
                         HStack {
                             Text("Visit Count")
                             Spacer()
@@ -314,6 +328,17 @@ struct TriggerDetailView: View {
         }
         .onAppear {
             loadTriggerData()
+            refreshBrowserAccess()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshBrowserAccess()
+        }
+    }
+
+    private func refreshBrowserAccess() {
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        deniedBrowsers = BrowserMonitor.Browser.allCases.filter {
+            running.contains($0.bundleIdentifier) && BrowserMonitor.access(for: $0) == .denied
         }
     }
 
