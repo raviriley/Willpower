@@ -408,6 +408,7 @@ public struct WillpowerState: Codable, Sendable {
 
 public enum DaemonCommand: Codable, Sendable {
     case activateBlocklist(blocklistId: UUID, trigger: TriggerConfig?, isLocked: Bool)
+    case extendBlock(blocklistId: UUID, until: Date)
     /// Deactivate a blocklist (will fail if locked and not expired)
     case deactivateBlocklist(blocklistId: UUID)
     case updateBlocklists([BlocklistConfig])

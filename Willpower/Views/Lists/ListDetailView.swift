@@ -130,6 +130,12 @@ struct ListDetailView: View {
                             }
                             .padding(.vertical, 4)
 
+                            if activeBlock.expiresAt != nil {
+                                Button("Extend…") {
+                                    viewModel.activationTarget = ActivationTarget(listId: listId, mode: mode)
+                                }
+                            }
+
                             if activeBlock.isLocked {
                                 Label {
                                     Text(style.lockedDescription)

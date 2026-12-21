@@ -305,6 +305,10 @@ public final class IPCManager: @unchecked Sendable {
         try queueCommand(.activateBlocklist(blocklistId: blocklistId, trigger: trigger, isLocked: isLocked))
     }
 
+    public func extendBlock(_ blocklistId: UUID, until: Date) throws {
+        try queueCommand(.extendBlock(blocklistId: blocklistId, until: until))
+    }
+
     public func deactivateBlocklist(_ blocklistId: UUID) throws {
         try queueCommand(.deactivateBlocklist(blocklistId: blocklistId))
     }

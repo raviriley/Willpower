@@ -64,6 +64,42 @@ struct DaemonCoreTests {
         #expect(evaluated.activeBlocks == [block])
     }
 
+    @Test func extensionPreservesLockedBlock() {
+        let now = date(5, 12)
+        var list = BlocklistConfig(name: "List", domains: ["original.com"])
+        let block = ActiveBlock(list: list, reason: .timeBasedTrigger, startedAt: now.addingTimeInterval(-60), expiresAt: now.addingTimeInterval(600), isLocked: true)
+        list.domains = ["changed.com"]
+        var state = WillpowerState(blocklists: [list], activeBlocks: [block])
+        let until = now.addingTimeInterval(86400 * 3)
+
+        #expect(!DaemonCore.apply(.extendBlock(blocklistId: list.id, until: until), to: &state, now: now))
+        var expected = block
+        expected.expiresAt = until
+        #expect(state.activeBlocks == [expected])
+        #expect(state.activeBlocks[0].domains == ["original.com"])
+        #expect(!DaemonCore.apply(.extendBlock(blocklistId: list.id, until: now.addingTimeInterval(300)), to: &state, now: now))
+        #expect(state.activeBlocks == [expected])
+    }
+
+    @Test func extensionRequiresTimedBlockStillInState() {
+        let now = date(5, 12)
+        let list = BlocklistConfig(name: "List", domains: ["example.com"])
+        let until = now.addingTimeInterval(3600)
+        for block: ActiveBlock? in [nil,
+                                   ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: nil, isLocked: false)] {
+            var state = WillpowerState(blocklists: [list], activeBlocks: block.map { [$0] } ?? [])
+            #expect(!DaemonCore.apply(.extendBlock(blocklistId: list.id, until: until), to: &state, now: now))
+            #expect(state.activeBlocks == (block.map { [$0] } ?? []))
+        }
+
+        let expired = ActiveBlock(list: list, reason: .manualActivation, startedAt: now.addingTimeInterval(-1200), expiresAt: now.addingTimeInterval(-1), isLocked: true)
+        var state = WillpowerState(blocklists: [list], activeBlocks: [expired])
+        #expect(!DaemonCore.apply(.extendBlock(blocklistId: list.id, until: until), to: &state, now: now))
+        var expected = expired
+        expected.expiresAt = until
+        #expect(state.activeBlocks == [expected])
+    }
+
     @Test func activationAndLockedDeactivation() {
         let now = date(5, 12)
         let list = BlocklistConfig(name: "Allowed", domains: ["example.com"], mode: .allow)

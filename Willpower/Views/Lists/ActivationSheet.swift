@@ -16,6 +16,15 @@ struct ActivationSheet: View {
         viewModel.blocklists.first { $0.id == listId }
     }
 
+    private var runningBlock: ActiveBlock? {
+        guard let blocklist else { return nil }
+        return viewModel.activeBlock(for: blocklist).flatMap { $0.expiresAt == nil ? nil : $0 }
+    }
+
+    private func formattedEnd(_ date: Date) -> String {
+        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
+    }
+
     private let minDuration: Double = 1
     private let maxDuration: Double = 1440
 
@@ -46,12 +55,19 @@ struct ActivationSheet: View {
                     .font(.system(size: 40))
                     .foregroundStyle(mode == .block ? Color.red : style.tint)
 
-                Text("Activate \(blocklist.name)")
+                Text("\(runningBlock == nil ? "Activate" : "Extend") \(blocklist.name)")
                     .font(.title2)
                     .fontWeight(.semibold)
 
-                Text("\(blocklist.domains.count) domain\(blocklist.domains.count == 1 ? "" : "s") will be \(style.activationVerb)")
-                    .foregroundStyle(.secondary)
+                if let runningBlock, let expiresAt = runningBlock.expiresAt {
+                    Text("Current end: \(formattedEnd(expiresAt))")
+                        .foregroundStyle(.secondary)
+                    Text("New end: \(formattedEnd(expiresAt.addingTimeInterval(TimeInterval(durationSeconds))))")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("\(blocklist.domains.count) domain\(blocklist.domains.count == 1 ? "" : "s") will be \(style.activationVerb)")
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Divider()
@@ -91,25 +107,31 @@ struct ActivationSheet: View {
             }
             .padding(.horizontal)
 
-            GroupBox {
-                Toggle(isOn: $isLocked) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Image(systemName: isLocked ? "lock.fill" : "lock.open")
-                                .foregroundStyle(isLocked ? style.lockedTint : .secondary)
-                            Text(style.lockLabel)
-                                .font(.headline)
+            if runningBlock == nil {
+                GroupBox {
+                    Toggle(isOn: $isLocked) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Image(systemName: isLocked ? "lock.fill" : "lock.open")
+                                    .foregroundStyle(isLocked ? style.lockedTint : .secondary)
+                                Text(style.lockLabel)
+                                    .font(.headline)
+                            }
+                            Text(isLocked ? "Cannot be disabled until time expires" : "Can be disabled at any time")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        Text(isLocked ? "Cannot be disabled until time expires" : "Can be disabled at any time")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
+                    .toggleStyle(.switch)
                 }
-                .toggleStyle(.switch)
+                .backgroundStyle(isLocked ? style.lockedTint.opacity(0.1) : Color.clear)
             }
-            .backgroundStyle(isLocked ? style.lockedTint.opacity(0.1) : Color.clear)
 
-            if isLocked {
+            if runningBlock?.isLocked == true {
+                Text("The extra time cannot be taken back.")
+                    .font(.callout)
+                    .foregroundStyle(.orange.opacity(0.8))
+            } else if runningBlock == nil && isLocked {
                 Label(style.lockWarning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange.opacity(0.8))
@@ -124,13 +146,13 @@ struct ActivationSheet: View {
                 .keyboardShortcut(.escape)
                 .buttonStyle(.bordered)
 
-                Button(style.startLabel) {
+                Button(runningBlock == nil ? style.startLabel : "Extend") {
                     activateAndDismiss()
                 }
                 .keyboardShortcut(.return)
                 .buttonStyle(.borderedProminent)
                 .tint(mode == .block ? (isLocked ? .red : .accentColor) : style.tint)
-                .disabled(blocklist.domains.isEmpty)
+                .disabled(runningBlock == nil && blocklist.domains.isEmpty)
             }
         }
         .padding(24)
@@ -144,8 +166,13 @@ struct ActivationSheet: View {
     }
 
     private func activateAndDismiss() {
-        guard let blocklist, !blocklist.domains.isEmpty else { return }
-        viewModel.activateBlocklist(blocklist, durationSeconds: durationSeconds, isLocked: isLocked)
+        guard let blocklist else { return }
+        if runningBlock != nil {
+            viewModel.extendBlock(blocklist, bySeconds: durationSeconds)
+        } else {
+            guard !blocklist.domains.isEmpty else { return }
+            viewModel.activateBlocklist(blocklist, durationSeconds: durationSeconds, isLocked: isLocked)
+        }
         dismiss()
     }
 }

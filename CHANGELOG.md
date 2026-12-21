@@ -2,6 +2,9 @@
 
 ## Releases
 
+### Unreleased
+- You can extend a running block, locked ones included, from its list
+
 ### 1.0.13
 - Updates use Sparkle 2.11.0, which fixes several security issues in how updates are installed
 - The update window lists what changed in the new version

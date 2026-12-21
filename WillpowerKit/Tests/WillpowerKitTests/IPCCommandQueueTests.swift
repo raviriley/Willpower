@@ -23,6 +23,21 @@ struct IPCCommandQueueTests {
 
     private struct UnexpectedCommand: Error {}
 
+    @Test func extensionCommandRoundTrip() async throws {
+        try await withQueue { _, app, daemon in
+            let id = UUID()
+            let until = Date(timeIntervalSince1970: 1_800_000_000.3)
+            try app.extendBlock(id, until: until)
+            let decoded = try #require(daemon.loadPendingCommands().first?.wrapper)
+            guard case .extendBlock(let decodedId, let decodedUntil) = decoded.command else {
+                Issue.record("Expected extendBlock command")
+                return
+            }
+            #expect(decodedId == id)
+            #expect(decodedUntil == Date(timeIntervalSince1970: floor(until.timeIntervalSince1970)))
+        }
+    }
+
     @Test func commandsLoadInQueuedOrder() async throws {
         try await withQueue { _, app, daemon in
             let ids = (0..<100).map { _ in UUID() }

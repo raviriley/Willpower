@@ -64,7 +64,7 @@ A command file holds a `CommandWrapper`:
 
 ## Command list
 
-`DaemonCommand` in `WillpowerKit/Sources/WillpowerKit/Models.swift` has seven cases. Print them with this command:
+`DaemonCommand` in `WillpowerKit/Sources/WillpowerKit/Models.swift` has eight cases. Print them with this command:
 
 ```sh
 sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swift
@@ -73,6 +73,7 @@ sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swi
 | Case | Values | App sends it when | Daemon does |
 | --- | --- | --- | --- |
 | `activateBlocklist` | `blocklistId`, `trigger`, `isLocked` | You start a list | Starts a block for the list. Ignored if the list does not exist, has no domains, or has a locked block that has not ended. A locked request without an end time is ignored too. |
+| `extendBlock` | `blocklistId`, `until` | You extend a running list | Moves the end later for a timed block still in daemon state, even if its old end passed before processing. Keeps its copied settings; ignored if no timed block remains or `until` is not later. |
 | `deactivateBlocklist` | `blocklistId` | You stop a list | Ends the list's block. Rejected while the block is locked and has not ended. |
 | `updateBlocklists` | `[BlocklistConfig]` | Any list changes, and when the heartbeat turns fresh if this account has saved lists or triggers | Replaces all lists and updates running blocks by the rules in [ARCHITECTURE.md](ARCHITECTURE.md#rules-for-changing-a-running-block). |
 | `updateIndependentTriggers` | `[IndependentTrigger]` | Any trigger changes, and when the heartbeat turns fresh if this account has saved lists or triggers | Replaces all visit-count triggers. |

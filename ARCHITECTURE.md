@@ -58,6 +58,7 @@ You can stop an unlocked block from the app at any time. The daemon rejects a st
 
 A locked block exists to hold you to a decision you made earlier. So a change to a list never loosens a running locked block beyond what the list allowed when the block started. `DaemonCoreTests.swift` covers the daemon side of each rule below.
 
+- Extending a timed block still in daemon state only moves its end later, even if its old end passed before the command was processed. Commands run before expired blocks are removed in each loop. The block keeps its copied domains, mode, addition setting, lock, reason, and start time.
 - A running block keeps the mode and allowlist addition setting it copied at the start. The app disables the **Allow sites I add during a block right away** toggle while the list runs.
 - On a blocklist, sites you add are blocked at once. Sites you remove stay blocked until the block ends. The app hides the delete button for sites that the running block copied.
 - On an allowlist, sites you remove lose access at once. Sites you add become reachable at once only if the list allowed additions when the block started. Otherwise the running block ignores them.
