@@ -57,6 +57,15 @@ public enum DomainParser {
         return value.isEmpty ? nil : value
     }
 
+    public static func hostName(_ input: String, normalize: Bool = true) -> String? {
+        let value = normalize ? normalized(input, keepPath: false) : input.lowercased()
+        guard !value.isEmpty, value.count <= 253,
+              !value.hasPrefix("-"), !value.hasPrefix(".") else { return nil }
+        let validCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
+        guard value.unicodeScalars.allSatisfy({ validCharacters.contains($0) }) else { return nil }
+        return value
+    }
+
     public static func paste(_ input: String, existing: [String], exampleDomain: String) -> DomainInputResult {
         let hosts = input
             .replacingOccurrences(of: "https?://", with: " ", options: [.regularExpression, .caseInsensitive])
