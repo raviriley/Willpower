@@ -26,7 +26,7 @@ Every 5 seconds the daemon runs these steps:
 6. Apply the blocks to `/etc/hosts` and PF.
 7. Write `state.json`. After a configuration change, copy the old file to `state.json.backup` first.
 
-While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, visit counts, and the daemon version from it.
+While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, visit counts, and the daemon version from it. While running, the app can post opt-in block start and expiry notifications; the root daemon cannot post them in the user's session.
 
 ## How a block starts
 
@@ -40,7 +40,7 @@ A block that starts from a list copies the list's domains, its mode, and its all
 
 ## How the daemon enforces blocks
 
-`DaemonCore.enforcementTargets` turns the running blocks into two domain sets. Blocked domains come from blocklists. Allowed domains come from allowlists. A domain in both sets is blocked.
+`DaemonCore.enforcementTargets` turns the running blocks into two domain sets. Blocked domains come from blocklists. Allowed domains come from allowlists. The helper skips any domain that is not a plain host name. A domain in both sets is blocked.
 
 The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each domain and its `www.` form point at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. The daemon rewrites the file only when the blocked set changes. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
 

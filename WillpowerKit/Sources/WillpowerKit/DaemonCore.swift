@@ -409,7 +409,11 @@ public enum DaemonCore {
         var blockedDomains = Set<String>()
         for block in state.activeBlocks where !block.isExpired(at: now) && block.mode == .block {
             for domain in block.domains {
-                blockedDomains.insert(domain.lowercased())
+                if let host = DomainParser.hostName(domain) {
+                    blockedDomains.insert(host)
+                } else {
+                    log.warning("Skipping domain that is not a plain host name")
+                }
             }
         }
     
@@ -417,7 +421,11 @@ public enum DaemonCore {
         let isAllowListActive = state.activeBlocks.contains { !$0.isExpired(at: now) && $0.mode == .allow }
         for block in state.activeBlocks where !block.isExpired(at: now) && block.mode == .allow {
             for domain in block.domains {
-                allowedDomains.insert(domain.lowercased())
+                if let host = DomainParser.hostName(domain) {
+                    allowedDomains.insert(host)
+                } else {
+                    log.warning("Skipping domain that is not a plain host name")
+                }
             }
         }
     
