@@ -36,9 +36,9 @@ final class BlockNotifier: NSObject, UNUserNotificationCenterDelegate {
                 content.body = action
             }
         case .ended(let block):
-            content.title = "Block ended"
+            content.title = block.mode == .allow ? "Allowlist ended" : "Block ended"
             content.body = block.mode == .allow
-                ? "The \(name) allowlist has ended"
+                ? "\(name) has ended"
                 : "\(name) is no longer blocked"
         }
         content.sound = .default

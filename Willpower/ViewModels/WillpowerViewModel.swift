@@ -326,14 +326,17 @@ final class WillpowerViewModel {
                        !blocklists.contains(where: { $0.id == block.blocklistId }) {
                         name = trigger.name
                     } else {
-                        name = blocklists.first(where: { $0.id == block.blocklistId })?.name ?? "A block"
+                        name = blocklists.first(where: { $0.id == block.blocklistId })?.name
+                            ?? (block.mode == .allow ? "An allowlist" : "A block")
                     }
                     BlockNotifier.shared.post(transition, name: name)
                 }
             }
-            previousDaemonBlocks = daemonBlocks + state.activeBlocks.filter {
-                $0.isExpired(at: now) && pendingBlocks[$0.blocklistId]?.isExtension == true
+            let retainedExtensions = (previousDaemonBlocks ?? []).filter { block in
+                block.isExpired(at: now) && pendingBlocks[block.blocklistId]?.isExtension == true &&
+                    !daemonBlocks.contains(where: { $0.id == block.id })
             }
+            previousDaemonBlocks = daemonBlocks + retainedExtensions
             for (id, pending) in pendingBlocks {
                 if daemonBlocks.contains(where: { $0.blocklistId == id && ($0.expiresAt.map { $0 >= pending.expectedEnd } ?? false) }) {
                     pendingBlocks[id] = nil
