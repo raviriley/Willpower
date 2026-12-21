@@ -26,14 +26,20 @@ final class BlockNotifier: NSObject, UNUserNotificationCenterDelegate {
         switch transition {
         case .started(let block):
             content.title = "Block started"
+            let action = block.mode == .allow
+                ? "Only sites in \(name) are now allowed"
+                : "\(name) is now blocked"
             if let expiry = block.expiresAt {
-                content.body = "\(name) is now blocked until \(expiry.formatted(date: .omitted, time: .shortened))"
+                let dateStyle: Date.FormatStyle.DateStyle = Calendar.current.isDateInToday(expiry) ? .omitted : .abbreviated
+                content.body = "\(action) until \(expiry.formatted(date: dateStyle, time: .shortened))"
             } else {
-                content.body = "\(name) is now blocked"
+                content.body = action
             }
-        case .ended:
+        case .ended(let block):
             content.title = "Block ended"
-            content.body = "\(name) is no longer blocked"
+            content.body = block.mode == .allow
+                ? "The \(name) allowlist has ended"
+                : "\(name) is no longer blocked"
         }
         content.sound = .default
         center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))

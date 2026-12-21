@@ -11,6 +11,7 @@ struct SettingsView: View {
     @Bindable var viewModel: WillpowerViewModel
     @Bindable var daemonManager: DaemonManager
     @Environment(UpdaterController.self) private var updaterController
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var isShowingResetConfirmation = false
     @State private var isShowingImportSheet = false
@@ -242,6 +243,11 @@ struct SettingsView: View {
                 second: 0,
                 of: Date()
             ) ?? Date()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await viewModel.refreshNotificationPermission() }
+            }
         }
         .alert("Reset All Data?", isPresented: $isShowingResetConfirmation) {
             Button("Cancel", role: .cancel) { }

@@ -178,13 +178,15 @@ final class WillpowerViewModel {
 
     func setNotifyBlockChanges(_ enabled: Bool) {
         notifyBlockChanges = enabled
-        defaults.set(enabled, forKey: localNotificationsKey)
         if enabled {
             Task {
                 await BlockNotifier.shared.requestAuthorization()
+                guard notifyBlockChanges else { return }
+                defaults.set(true, forKey: localNotificationsKey)
                 await refreshNotificationPermission()
             }
         } else {
+            defaults.set(false, forKey: localNotificationsKey)
             notificationsDenied = false
         }
     }
@@ -312,7 +314,10 @@ final class WillpowerViewModel {
                 for transition in BlockTransitions.changes(from: previousDaemonBlocks, to: state.activeBlocks, now: now) {
                     let block: ActiveBlock
                     switch transition {
-                    case .started(let value), .ended(let value): block = value
+                    case .started(let value): block = value
+                    case .ended(let value):
+                        guard pendingBlocks[value.blocklistId]?.isExtension != true else { continue }
+                        block = value
                     }
                     let name: String
                     if block.reason == .visitCountTrigger,
@@ -326,7 +331,9 @@ final class WillpowerViewModel {
                     BlockNotifier.shared.post(transition, name: name)
                 }
             }
-            previousDaemonBlocks = daemonBlocks
+            previousDaemonBlocks = daemonBlocks + state.activeBlocks.filter {
+                $0.isExpired(at: now) && pendingBlocks[$0.blocklistId]?.isExtension == true
+            }
             for (id, pending) in pendingBlocks {
                 if daemonBlocks.contains(where: { $0.blocklistId == id && ($0.expiresAt.map { $0 >= pending.expectedEnd } ?? false) }) {
                     pendingBlocks[id] = nil
