@@ -114,10 +114,15 @@ struct SettingsView: View {
                         let minute = Calendar.current.component(.minute, from: newValue)
                         viewModel.updateDailyResetTime(hour: hour, minute: minute)
                     }
+
+                notificationPreference
             } header: {
                 Text("Preferences")
             } footer: {
-                Text("Visit counts for all triggers reset daily at this time.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Visit counts for all triggers reset daily at this time.")
+                    notificationPreference.footer
+                }
             }
 
             Section {
@@ -230,6 +235,7 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .onAppear {
             loadLaunchAtLoginState()
+            Task { await viewModel.refreshNotificationPermission() }
             dailyResetTime = Calendar.current.date(
                 bySettingHour: viewModel.dailyResetHour,
                 minute: viewModel.dailyResetMinute,
@@ -252,6 +258,21 @@ struct SettingsView: View {
         ) { result in
             handleImport(result)
         }
+    }
+
+    private var notificationPreference: BlockNotificationPreference {
+        BlockNotificationPreference(
+            isOn: Binding(
+                get: { viewModel.notifyBlockChanges },
+                set: { viewModel.setNotifyBlockChanges($0) }
+            ),
+            isDenied: viewModel.notificationsDenied,
+            openSettings: {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        )
     }
 
     private var blockingStatusColor: Color {

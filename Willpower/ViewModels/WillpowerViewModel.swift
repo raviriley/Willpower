@@ -113,6 +113,10 @@ final class WillpowerViewModel {
         let isExtension: Bool
     }
     private var pendingBlocks: [UUID: PendingBlock] = [:]
+    private var previousDaemonBlocks: [ActiveBlock]?
+    var notifyBlockChanges = false
+    var notificationsDenied = false
+    private let localNotificationsKey = "willpower.local.blockNotifications"
     /// The daemon drops commands older than 30 s, and its loop runs every 5 s.
     private static let optimisticBlockTimeout: TimeInterval = 35
     private let defaults: UserDefaults
@@ -121,6 +125,7 @@ final class WillpowerViewModel {
         self.ipcManager = ipcManager
         self.defaults = defaults
         self.browserMonitor = BrowserMonitor()
+        _ = BlockNotifier.shared
 
         loadLocalState()
 
@@ -142,6 +147,7 @@ final class WillpowerViewModel {
     }
 
     private func loadLocalState() {
+        notifyBlockChanges = defaults.bool(forKey: localNotificationsKey)
         if let data = defaults.data(forKey: localBlocklistsKey) {
             do {
                 blocklists = try JSONDecoder().decode([BlocklistConfig].self, from: data)
@@ -168,6 +174,24 @@ final class WillpowerViewModel {
             dailyResetHour = defaults.integer(forKey: localDailyResetHourKey)
             dailyResetMinute = defaults.integer(forKey: localDailyResetMinuteKey)
         }
+    }
+
+    func setNotifyBlockChanges(_ enabled: Bool) {
+        notifyBlockChanges = enabled
+        defaults.set(enabled, forKey: localNotificationsKey)
+        if enabled {
+            Task {
+                await BlockNotifier.shared.requestAuthorization()
+                await refreshNotificationPermission()
+            }
+        } else {
+            notificationsDenied = false
+        }
+    }
+
+    func refreshNotificationPermission() async {
+        let denied = await BlockNotifier.shared.isDenied()
+        notificationsDenied = notifyBlockChanges && denied
     }
 
     private func canChangeConfiguration() -> Bool {
@@ -282,8 +306,27 @@ final class WillpowerViewModel {
         if isDaemonRunning {
             let state = ipcManager.loadStateOrDefault()
 
-            let daemonBlocks = state.activeBlocks.filter { !$0.isExpired }
             let now = Date()
+            let daemonBlocks = state.activeBlocks.filter { !$0.isExpired(at: now) }
+            if notifyBlockChanges {
+                for transition in BlockTransitions.changes(from: previousDaemonBlocks, to: state.activeBlocks, now: now) {
+                    let block: ActiveBlock
+                    switch transition {
+                    case .started(let value), .ended(let value): block = value
+                    }
+                    let name: String
+                    if block.reason == .visitCountTrigger,
+                       let triggerId = block.triggerId,
+                       let trigger = independentTriggers.first(where: { $0.id == triggerId }),
+                       !blocklists.contains(where: { $0.id == block.blocklistId }) {
+                        name = trigger.name
+                    } else {
+                        name = blocklists.first(where: { $0.id == block.blocklistId })?.name ?? "A block"
+                    }
+                    BlockNotifier.shared.post(transition, name: name)
+                }
+            }
+            previousDaemonBlocks = daemonBlocks
             for (id, pending) in pendingBlocks {
                 if daemonBlocks.contains(where: { $0.blocklistId == id && ($0.expiresAt.map { $0 >= pending.expectedEnd } ?? false) }) {
                     pendingBlocks[id] = nil
