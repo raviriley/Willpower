@@ -151,3 +151,24 @@ extension DomainParserTests {
         }
     }
 }
+
+extension DomainParserTests {
+    @Test func hostNameAcceptsPlainHosts() {
+        for input in ["example.com\nother.example", "-fexample.com", "some site.example", "site#name.example"] {
+            #expect(DomainParser.hostName(input) == nil)
+        }
+        #expect(DomainParser.hostName("example.com") == "example.com")
+        #expect(DomainParser.hostName("my_site.example") == "my_site.example")
+        #expect(DomainParser.hostName("bücher.de") == "bücher.de")
+        #expect(DomainParser.hostName("https://www.Example.COM/path") == "example.com")
+    }
+
+    @Test func enforcementTargetsKeepPlainHosts() {
+        let now = Date()
+        let blocked = ActiveBlock(blocklistId: UUID(), domains: ["example.com", "bad\nsite.example", "my_site.example"], mode: .block, expiresAt: nil, reason: .manualActivation)
+        let allowed = ActiveBlock(blocklistId: UUID(), domains: ["safe.example", "-bad.example"], mode: .allow, expiresAt: nil, reason: .manualActivation)
+        let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: [blocked, allowed]), now: now)
+        #expect(targets.blockedDomains == ["example.com", "my_site.example"])
+        #expect(targets.allowedDomains == ["safe.example"])
+    }
+}
