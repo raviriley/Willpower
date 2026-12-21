@@ -28,6 +28,11 @@ struct ListsView: View {
                         viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
                     }
                     .disabled(viewModel.isBlocklistActive(list) || list.domains.isEmpty)
+                    Button("Extend...") {
+                        selection.wrappedValue = list.id
+                        viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
+                    }
+                    .disabled(viewModel.activeBlock(for: list)?.expiresAt == nil)
                     Divider()
                     Button("Delete", role: .destructive) {
                         listToDelete = list

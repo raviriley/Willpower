@@ -107,7 +107,12 @@ final class WillpowerViewModel {
     private let localDailyResetHourKey = "willpower.local.dailyResetHour"
     private let localDailyResetMinuteKey = "willpower.local.dailyResetMinute"
 
-    private var pendingOptimisticBlocks: [UUID: Date] = [:]
+    private struct PendingBlock {
+        let expectedEnd: Date
+        let sentAt: Date
+        let isExtension: Bool
+    }
+    private var pendingBlocks: [UUID: PendingBlock] = [:]
     /// The daemon drops commands older than 30 s, and its loop runs every 5 s.
     private static let optimisticBlockTimeout: TimeInterval = 35
     private let defaults: UserDefaults
@@ -278,22 +283,22 @@ final class WillpowerViewModel {
             let state = ipcManager.loadStateOrDefault()
 
             let daemonBlocks = state.activeBlocks.filter { !$0.isExpired }
-            let daemonBlocklistIds = Set(daemonBlocks.map { $0.blocklistId })
-
             let now = Date()
-            let unconfirmed = pendingOptimisticBlocks.filter { blocklistId, sentAt in
-                !daemonBlocklistIds.contains(blocklistId) && now.timeIntervalSince(sentAt) >= Self.optimisticBlockTimeout
-            }
-            pendingOptimisticBlocks = pendingOptimisticBlocks.filter { blocklistId, sentAt in
-                !daemonBlocklistIds.contains(blocklistId) && now.timeIntervalSince(sentAt) < Self.optimisticBlockTimeout
-            }
-            if let name = unconfirmed.keys.compactMap({ id in blocklists.first { $0.id == id }?.name }).first {
-                errorMessage = "The background helper did not start \(name). Try activating it again."
+            for (id, pending) in pendingBlocks {
+                if daemonBlocks.contains(where: { $0.blocklistId == id && ($0.expiresAt.map { $0 >= pending.expectedEnd } ?? false) }) {
+                    pendingBlocks[id] = nil
+                } else if now.timeIntervalSince(pending.sentAt) >= Self.optimisticBlockTimeout {
+                    pendingBlocks[id] = nil
+                    let name = blocklists.first(where: { $0.id == id })?.name ?? "the list"
+                    errorMessage = pending.isExtension
+                        ? "The background helper did not extend \(name). Try again."
+                        : "The background helper did not start \(name). Try activating it again."
+                }
             }
 
-            var mergedBlocks = daemonBlocks
-            for blocklistId in pendingOptimisticBlocks.keys {
-                if let optimisticBlock = activeBlocks.first(where: { $0.blocklistId == blocklistId && !$0.isExpired }) {
+            var mergedBlocks = daemonBlocks.filter { pendingBlocks[$0.blocklistId] == nil }
+            for id in pendingBlocks.keys {
+                if let optimisticBlock = activeBlocks.first(where: { $0.blocklistId == id && !$0.isExpired }) {
                     mergedBlocks.append(optimisticBlock)
                 }
             }
@@ -479,14 +484,36 @@ final class WillpowerViewModel {
         activeBlocks.removeAll { $0.blocklistId == blocklist.id }
         activeBlocks.append(optimisticBlock)
 
-        pendingOptimisticBlocks[blocklist.id] = Date()
+        pendingBlocks[blocklist.id] = PendingBlock(expectedEnd: optimisticBlock.expiresAt!, sentAt: Date(), isExtension: false)
 
         do {
             try ipcManager.activateBlocklist(blocklist.id, trigger: trigger, isLocked: isLocked)
         } catch {
             activeBlocks.removeAll { $0.blocklistId == blocklist.id }
-            pendingOptimisticBlocks[blocklist.id] = nil
+            pendingBlocks[blocklist.id] = nil
             errorMessage = "Failed to activate blocklist: \(error.localizedDescription)"
+        }
+    }
+
+    func extendBlock(_ list: BlocklistConfig, bySeconds seconds: Int) {
+        daemonManager?.refreshStatus()
+        guard daemonHealth == .running else {
+            errorMessage = "Cannot extend block. \(daemonManager?.recoveryMessage ?? "Open Settings to set up the background helper.")"
+            return
+        }
+        guard seconds > 0,
+              let index = activeBlocks.firstIndex(where: { $0.blocklistId == list.id && !$0.isExpired }),
+              let expiresAt = activeBlocks[index].expiresAt else { return }
+
+        let until = expiresAt.addingTimeInterval(TimeInterval(seconds))
+        activeBlocks[index].expiresAt = until
+        pendingBlocks[list.id] = PendingBlock(expectedEnd: until, sentAt: Date(), isExtension: true)
+        do {
+            try ipcManager.extendBlock(list.id, until: until)
+        } catch {
+            activeBlocks[index].expiresAt = expiresAt
+            pendingBlocks[list.id] = nil
+            errorMessage = "Failed to extend block: \(error.localizedDescription)"
         }
     }
 
@@ -505,7 +532,7 @@ final class WillpowerViewModel {
 
         let removedBlock = activeBlocks.first { $0.blocklistId == blocklist.id }
         activeBlocks.removeAll { $0.blocklistId == blocklist.id }
-        pendingOptimisticBlocks[blocklist.id] = nil
+        pendingBlocks[blocklist.id] = nil
 
         do {
             try ipcManager.deactivateBlocklist(blocklist.id)

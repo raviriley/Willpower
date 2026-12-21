@@ -26,6 +26,17 @@ public enum DaemonCore {
                 now: now
             )
 
+        case .extendBlock(let blocklistId, let until):
+            if let index = mutableState.activeBlocks.firstIndex(where: { $0.blocklistId == blocklistId }),
+               !mutableState.activeBlocks[index].isExpired(at: now),
+               let expiresAt = mutableState.activeBlocks[index].expiresAt,
+               until > expiresAt {
+                mutableState.activeBlocks[index].expiresAt = until
+                log.info("Extended block \(blocklistId) until \(until)")
+            } else {
+                log.warning("SKIPPED: extendBlock for \(blocklistId): no live timed block or end is not later")
+            }
+
         case .deactivateBlocklist(let blocklistId):
             mutableState = deactivateBlocklist(blocklistId, state: mutableState, now: now)
 

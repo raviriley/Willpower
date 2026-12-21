@@ -26,11 +26,14 @@ struct TimeRemainingView: View {
     }
 
     private var formattedTime: String {
-        let hours = Int(timeRemaining) / 3600
+        let days = Int(timeRemaining) / 86400
+        let hours = (Int(timeRemaining) % 86400) / 3600
         let minutes = (Int(timeRemaining) % 3600) / 60
         let seconds = Int(timeRemaining) % 60
 
-        if hours > 0 {
+        if days > 0 {
+            return String(format: "%dd %02d:%02d:%02d", days, hours, minutes, seconds)
+        } else if hours > 0 {
             return String(format: "%d:%02d:%02d", hours, minutes, seconds)
         } else {
             return String(format: "%02d:%02d", minutes, seconds)
@@ -38,7 +41,7 @@ struct TimeRemainingView: View {
     }
 
     private var formattedEndTime: String {
-        expiresAt.formatted(date: .omitted, time: .shortened)
+        expiresAt.formatted(date: Calendar.current.isDateInToday(expiresAt) ? .omitted : .abbreviated, time: .shortened)
     }
 }
 
