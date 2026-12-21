@@ -26,7 +26,7 @@ Every 5 seconds the daemon runs these steps:
 6. Apply the blocks to `/etc/hosts` and PF.
 7. Write `state.json`. After a configuration change, copy the old file to `state.json.backup` first.
 
-While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, visit counts, and the daemon version from it.
+While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, visit counts, and the daemon version from it. While running, the app can post opt-in block start and expiry notifications; the root daemon cannot post them in the user's session.
 
 ## How a block starts
 
