@@ -246,10 +246,14 @@ struct DaemonCoreTests {
                 let previous = state.activeBlocks
                 state = DaemonCore.evaluateTriggers(state: state, triggerEvaluator: evaluator, now: now, calendar: calendar)
                 state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
-                #expect(DaemonCore.enforcementTargets(for: state, now: now).blockedDomains == ["social.com"])
+                let expectedDomains: Set<String> = now < date(5, 12) ? ["social.com"] : ["social.com", "new.com"]
+                #expect(DaemonCore.enforcementTargets(for: state, now: now).blockedDomains == expectedDomains)
                 #expect(state.activeBlocks.count == 1)
                 #expect(state.activeBlocks.first?.expiresAt == (now < date(5, 12) ? date(5, 12) : date(5, 17)))
-                if now >= date(5, 12) {
+                if now < date(5, 12) {
+                    state.blocklists[0].domains.append("new.com")
+                } else {
+                    #expect(state.activeBlocks.first?.id == previous.first?.id)
                     #expect(BlockTransitions.changes(from: previous, to: state.activeBlocks, now: now).isEmpty)
                 }
             }
