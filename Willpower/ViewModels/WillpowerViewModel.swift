@@ -484,7 +484,9 @@ final class WillpowerViewModel {
         activeBlocks.removeAll { $0.blocklistId == blocklist.id }
         activeBlocks.append(optimisticBlock)
 
-        pendingBlocks[blocklist.id] = PendingBlock(expectedEnd: optimisticBlock.expiresAt!, sentAt: Date(), isExtension: false)
+        // IPC's ISO 8601 dates lose fractional seconds.
+        let expectedEnd = Date(timeIntervalSince1970: floor(optimisticBlock.expiresAt!.timeIntervalSince1970))
+        pendingBlocks[blocklist.id] = PendingBlock(expectedEnd: expectedEnd, sentAt: Date(), isExtension: false)
 
         do {
             try ipcManager.activateBlocklist(blocklist.id, trigger: trigger, isLocked: isLocked)
@@ -505,7 +507,7 @@ final class WillpowerViewModel {
               let index = activeBlocks.firstIndex(where: { $0.blocklistId == list.id && !$0.isExpired }),
               let expiresAt = activeBlocks[index].expiresAt else { return }
 
-        let until = expiresAt.addingTimeInterval(TimeInterval(seconds))
+        let until = Date(timeIntervalSince1970: floor(expiresAt.addingTimeInterval(TimeInterval(seconds)).timeIntervalSince1970))
         activeBlocks[index].expiresAt = until
         pendingBlocks[list.id] = PendingBlock(expectedEnd: until, sentAt: Date(), isExtension: true)
         do {
