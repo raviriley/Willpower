@@ -272,7 +272,7 @@ public enum DaemonCore {
 
                 if case .active(let expiresAt) = result {
                     let existingScheduleBlock = mutableState.activeBlocks.first {
-                        $0.blocklistId == blocklist.id && $0.reason == .scheduleBasedTrigger
+                        $0.blocklistId == blocklist.id && $0.reason == .scheduleBasedTrigger && !$0.isExpired(at: now)
                     }
 
                     if existingScheduleBlock == nil {

@@ -231,6 +231,27 @@ struct DaemonCoreTests {
         #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(5, 18), calendar: calendar).activeBlocks.isEmpty)
     }
 
+    @Test func schedulesHandoffWithoutUnblocking() {
+        for nextStart in [11, 12] {
+            let morning = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 12, endMinute: 0, weekdays: [2])
+            let afternoon = ScheduleBasedTrigger.ScheduleWindow(startHour: nextStart, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [2])
+            let list = BlocklistConfig(name: "Work", domains: ["social.com"], triggers: [
+                .scheduleBased(ScheduleBasedTrigger(windows: [morning])),
+                .scheduleBased(ScheduleBasedTrigger(windows: [afternoon]))
+            ])
+            let evaluator = TriggerEvaluator()
+            var state = WillpowerState(blocklists: [list])
+
+            for now in [date(5, 11, 59).addingTimeInterval(58), date(5, 12).addingTimeInterval(3), date(5, 12).addingTimeInterval(8)] {
+                state = DaemonCore.evaluateTriggers(state: state, triggerEvaluator: evaluator, now: now, calendar: calendar)
+                state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
+                #expect(DaemonCore.enforcementTargets(for: state, now: now).blockedDomains == ["social.com"])
+                #expect(state.activeBlocks.count == 1)
+                #expect(state.activeBlocks.first?.expiresAt == (now < date(5, 12) ? date(5, 12) : date(5, 17)))
+            }
+        }
+    }
+
     @Test func overnightScheduleSpansEveningAndNextMorning() {
         let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 22, startMinute: 0, endHour: 6, endMinute: 0, weekdays: [2])
         let list = BlocklistConfig(name: "Night", domains: ["late.com"], triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [window]))])
