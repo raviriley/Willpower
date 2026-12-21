@@ -26,21 +26,21 @@ Every 5 seconds the daemon runs these steps:
 6. Apply the blocks to `/etc/hosts` and PF.
 7. Write `state.json`. After a configuration change, copy the old file to `state.json.backup` first.
 
-While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, visit counts, and the daemon version from it.
+While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, visit counts, and the daemon version from it. While running, the app can post opt-in block start and expiry notifications; the root daemon cannot post them in the user's session.
 
 ## How a block starts
 
 A block starts in one of three ways.
 
 - **Manual activation.** The app refuses unless the helper is running. It shows the new block at once, so the UI does not wait up to 5 seconds for the daemon. Then it queues `activateBlocklist` with the chosen duration and lock setting. If the daemon has not confirmed the block within 35 seconds, the command has expired, so the app removes the block and says the helper did not start it.
-- **Schedule.** When a list's schedule window is active and the list has no running block, the daemon starts a locked block that ends with the window.
+- **Schedule.** When a list's schedule window is active and the list has no running block, the daemon starts a locked block that ends with the window. If one schedule ends while another is active, the next window copies the list as it is at the handoff in the same loop pass, keeping the block ID so the sites stay blocked without a false end notification.
 - **Visit count.** `BrowserMonitor` checks the active tab of each running browser every second. It reports a match at most once every 30 seconds per pattern. When the visits for a trigger's patterns reach its limit, the daemon starts a locked block for the trigger's duration and resets the counts. The block covers either one domain or a whole list, depending on the pattern's action.
 
 A block that starts from a list copies the list's domains, its mode, and its allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended. It also ignores a locked start request with no end time, because nothing could ever remove that block. It also never starts a block from a list with no domains, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
 
 ## How the daemon enforces blocks
 
-`DaemonCore.enforcementTargets` turns the running blocks into two domain sets. Blocked domains come from blocklists. Allowed domains come from allowlists. A domain in both sets is blocked.
+`DaemonCore.enforcementTargets` turns the running blocks into two domain sets. Blocked domains come from blocklists. Allowed domains come from allowlists. The helper skips any domain that is not a plain host name. A domain in both sets is blocked.
 
 The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each domain and its `www.` form point at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. The daemon rewrites the file only when the blocked set changes. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
 

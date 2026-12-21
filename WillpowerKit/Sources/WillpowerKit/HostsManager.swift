@@ -125,7 +125,7 @@ public final class HostsManager: Sendable {
     }
 
     private func generateBlockEntries(for domains: [String]) -> String {
-        let uniqueDomains = Set(domains.compactMap { DomainParser.legacyDomain($0) })
+        let uniqueDomains = Set(domains.compactMap { DomainParser.hostName($0) })
 
         // Use ::1 and :: for IPv6 blocking (critical - browsers use IPv6!)
         var entries: [String] = []

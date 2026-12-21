@@ -262,8 +262,7 @@ public enum DaemonCore {
             let hasScheduleTrigger = blocklist.triggers.contains { $0.type == .scheduleBased && $0.isEnabled }
             guard hasScheduleTrigger else { continue }
 
-            if let existingBlock = mutableState.activeBlocks.first(where: { $0.blocklistId == blocklist.id }),
-               !existingBlock.isExpired(at: now) {
+            if mutableState.activeBlocks.contains(where: { $0.blocklistId == blocklist.id && !$0.isExpired(at: now) }) {
                 continue
             }
 
@@ -271,26 +270,25 @@ public enum DaemonCore {
                 let result = triggerEvaluator.evaluateTrigger(trigger, visitRecords: mutableState.visitRecords, now: now, calendar: calendar)
 
                 if case .active(let expiresAt) = result {
-                    let existingScheduleBlock = mutableState.activeBlocks.first {
-                        $0.blocklistId == blocklist.id && $0.reason == .scheduleBasedTrigger
-                    }
+                    log.info("Schedule window active for '\(blocklist.name)'")
 
-                    if existingScheduleBlock == nil {
-                        log.info("Schedule window active for '\(blocklist.name)'")
-
-                        let block = ActiveBlock(
-                            list: blocklist,
-                            reason: .scheduleBasedTrigger,
-                            startedAt: now,
-                            expiresAt: expiresAt,
-                            isLocked: true
-                        )
-
+                    var block = ActiveBlock(
+                        list: blocklist,
+                        reason: .scheduleBasedTrigger,
+                        startedAt: now,
+                        expiresAt: expiresAt,
+                        isLocked: true
+                    )
+                    if let expiredScheduleIndex = mutableState.activeBlocks.firstIndex(where: {
+                        $0.blocklistId == blocklist.id && $0.reason == .scheduleBasedTrigger && $0.isExpired(at: now)
+                    }) {
+                        block.id = mutableState.activeBlocks[expiredScheduleIndex].id
+                        mutableState.activeBlocks[expiredScheduleIndex] = block
+                    } else {
                         mutableState.activeBlocks.append(block)
-                        mutableState.blocklists[idx].isActive = true
-                        mutableState.lastUpdated = now
                     }
-
+                    mutableState.blocklists[idx].isActive = true
+                    mutableState.lastUpdated = now
                     break
                 }
             }
@@ -409,7 +407,11 @@ public enum DaemonCore {
         var blockedDomains = Set<String>()
         for block in state.activeBlocks where !block.isExpired(at: now) && block.mode == .block {
             for domain in block.domains {
-                blockedDomains.insert(domain.lowercased())
+                if let host = DomainParser.hostName(domain) {
+                    blockedDomains.insert(host)
+                } else {
+                    log.warning("Skipping domain that is not a plain host name")
+                }
             }
         }
     
@@ -417,7 +419,11 @@ public enum DaemonCore {
         let isAllowListActive = state.activeBlocks.contains { !$0.isExpired(at: now) && $0.mode == .allow }
         for block in state.activeBlocks where !block.isExpired(at: now) && block.mode == .allow {
             for domain in block.domains {
-                allowedDomains.insert(domain.lowercased())
+                if let host = DomainParser.hostName(domain) {
+                    allowedDomains.insert(host)
+                } else {
+                    log.warning("Skipping domain that is not a plain host name")
+                }
             }
         }
     

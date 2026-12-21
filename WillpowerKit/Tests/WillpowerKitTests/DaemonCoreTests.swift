@@ -231,6 +231,54 @@ struct DaemonCoreTests {
         #expect(DaemonCore.evaluateTriggers(state: initial, triggerEvaluator: evaluator, now: date(5, 18), calendar: calendar).activeBlocks.isEmpty)
     }
 
+    @Test func schedulesHandoffWithoutUnblocking() {
+        for nextStart in [11, 12] {
+            let morning = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 12, endMinute: 0, weekdays: [2])
+            let afternoon = ScheduleBasedTrigger.ScheduleWindow(startHour: nextStart, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [2])
+            let list = BlocklistConfig(name: "Work", domains: ["social.com"], triggers: [
+                .scheduleBased(ScheduleBasedTrigger(windows: [morning])),
+                .scheduleBased(ScheduleBasedTrigger(windows: [afternoon]))
+            ])
+            let evaluator = TriggerEvaluator()
+            var state = WillpowerState(blocklists: [list])
+
+            for now in [date(5, 11, 59).addingTimeInterval(58), date(5, 12).addingTimeInterval(3), date(5, 12).addingTimeInterval(8)] {
+                let previous = state.activeBlocks
+                state = DaemonCore.evaluateTriggers(state: state, triggerEvaluator: evaluator, now: now, calendar: calendar)
+                state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
+                let expectedDomains: Set<String> = now < date(5, 12) ? ["social.com"] : ["social.com", "new.com"]
+                #expect(DaemonCore.enforcementTargets(for: state, now: now).blockedDomains == expectedDomains)
+                #expect(state.activeBlocks.count == 1)
+                #expect(state.activeBlocks.first?.expiresAt == (now < date(5, 12) ? date(5, 12) : date(5, 17)))
+                if now < date(5, 12) {
+                    state.blocklists[0].domains.append("new.com")
+                } else {
+                    #expect(state.activeBlocks.first?.id == previous.first?.id)
+                    #expect(BlockTransitions.changes(from: previous, to: state.activeBlocks, now: now).isEmpty)
+                }
+            }
+        }
+
+        let morning = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 12, endMinute: 0, weekdays: [2])
+        let afternoon = ScheduleBasedTrigger.ScheduleWindow(startHour: 12, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [2])
+        let list = BlocklistConfig(name: "Work", domains: ["social.com"], triggers: [
+            .scheduleBased(ScheduleBasedTrigger(windows: [morning, afternoon]))
+        ])
+        let pattern = URLPattern(pattern: "social.com", associatedDomain: "social.com", blockAction: .activateBlocklist(blocklistId: list.id))
+        let visit = IndependentTrigger(name: "Visits", urlPatterns: [pattern], maxVisits: 1, blockDurationSeconds: 600)
+        let before = date(5, 11, 59).addingTimeInterval(58)
+        let now = date(5, 12).addingTimeInterval(3)
+        let record = VisitRecord(patternId: pattern.id, pattern: pattern.pattern, visitCount: 1, lastVisitAt: now, firstVisitAt: now)
+        let evaluator = TriggerEvaluator()
+        var state = DaemonCore.evaluateTriggers(state: WillpowerState(blocklists: [list], independentTriggers: [visit]), triggerEvaluator: evaluator, now: before, calendar: calendar)
+        state.visitRecords = [record]
+        state = DaemonCore.evaluateTriggers(state: state, triggerEvaluator: evaluator, now: now, calendar: calendar)
+        state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
+        #expect(state.activeBlocks.count == 1)
+        #expect(state.activeBlocks.first?.reason == .visitCountTrigger)
+        #expect(DaemonCore.enforcementTargets(for: state, now: now).blockedDomains == ["social.com"])
+    }
+
     @Test func overnightScheduleSpansEveningAndNextMorning() {
         let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 22, startMinute: 0, endHour: 6, endMinute: 0, weekdays: [2])
         let list = BlocklistConfig(name: "Night", domains: ["late.com"], triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [window]))])
