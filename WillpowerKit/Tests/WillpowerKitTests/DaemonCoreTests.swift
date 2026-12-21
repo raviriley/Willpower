@@ -81,16 +81,23 @@ struct DaemonCoreTests {
         #expect(state.activeBlocks == [expected])
     }
 
-    @Test func extensionRequiresLiveTimedBlock() {
+    @Test func extensionRequiresTimedBlockStillInState() {
         let now = date(5, 12)
         let list = BlocklistConfig(name: "List", domains: ["example.com"])
+        let until = now.addingTimeInterval(3600)
         for block: ActiveBlock? in [nil,
-                                   ActiveBlock(list: list, reason: .manualActivation, startedAt: now.addingTimeInterval(-1200), expiresAt: now.addingTimeInterval(-1), isLocked: true),
                                    ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: nil, isLocked: false)] {
             var state = WillpowerState(blocklists: [list], activeBlocks: block.map { [$0] } ?? [])
-            #expect(!DaemonCore.apply(.extendBlock(blocklistId: list.id, until: now.addingTimeInterval(3600)), to: &state, now: now))
+            #expect(!DaemonCore.apply(.extendBlock(blocklistId: list.id, until: until), to: &state, now: now))
             #expect(state.activeBlocks == (block.map { [$0] } ?? []))
         }
+
+        let expired = ActiveBlock(list: list, reason: .manualActivation, startedAt: now.addingTimeInterval(-1200), expiresAt: now.addingTimeInterval(-1), isLocked: true)
+        var state = WillpowerState(blocklists: [list], activeBlocks: [expired])
+        #expect(!DaemonCore.apply(.extendBlock(blocklistId: list.id, until: until), to: &state, now: now))
+        var expected = expired
+        expected.expiresAt = until
+        #expect(state.activeBlocks == [expected])
     }
 
     @Test func activationAndLockedDeactivation() {
