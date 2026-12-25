@@ -7,8 +7,8 @@ struct HardeningGuide: View {
     var body: some View {
         List {
             Section {
-                status(model.isAuthorized, "Screen Time access is on", "Willpower blocks through Screen Time. Without access it blocks nothing.")
-                status(model.areAppsKept, "Deleting apps is blocked", "This applies during a locked block, and between blocks with Commitment and Prevent Deleting Apps on.")
+                status(model.isAuthorized, "Screen Time access is on", "Without it, Willpower can't block anything.")
+                status(model.areAppsKept, "You can't delete apps", "Every locked block does this. To keep it on between blocks, turn on Commitment and Prevent App Uninstall.")
             }
 
             Section {
@@ -19,7 +19,7 @@ struct HardeningGuide: View {
                           ["Update this device to iOS 26.4 or later. Before that, the passcode doesn't protect an app's access."])
                 }
             } footer: {
-                Text("This is the strongest protection. Anyone who can open Settings can otherwise turn off Willpower's access, and no app can prevent that by itself. The rest of Settings keeps working.")
+                Text("This is the strongest protection. Without a passcode, you can turn off Willpower's access in Settings, and that ends every block. The rest of Settings keeps working.")
             }
 
             if #available(iOS 26, *) {
@@ -28,16 +28,16 @@ struct HardeningGuide: View {
                     // Not documented. Where it is unknown, Shortcuts just opens.
                     Link("Create the Automation", destination: URL(string: "shortcuts://create-automation")!)
                 } footer: {
-                    Text("Use this if nobody can keep a passcode for you. Opening Settings then brings you back to Willpower until the block ends. Settings still shows for a moment, so this only slows you down.")
+                    Text("Use this if nobody can keep a passcode for you. During a locked block, opening Settings brings you back to Willpower. Settings still shows for a moment, so you can get past this.")
                 }
             }
 
             Section {
-                Text("If access is turned off, your other synced devices show it, and your Mac reminds you every day.")
+                Text("If you turn off access, your synced devices show it and your Mac reminds you every day.")
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Harder to Turn Off")
+        .navigationTitle("Make It Harder to Turn Off")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -48,7 +48,7 @@ struct HardeningGuide: View {
             "Hand this device to someone you trust.",
             "They open Settings > Screen Time > \(path) and choose a passcode. For recovery they use their own Apple Account, not yours.",
             "In Screen Time, they also turn on Content & Privacy Restrictions. Without it, the passcode doesn't protect Willpower.",
-            "Check it: in Screen Time, open Apps With Screen Time Access and try to turn off Willpower. It has to ask for the passcode. If Settings > Apps > Willpower has a Screen Time switch, check that too.",
+            "To check, open Apps With Screen Time Access in Screen Time and try to turn off Willpower. It should ask for the passcode. If Settings > Apps > Willpower has a Screen Time switch, check that too.",
         ]
     }
 
@@ -56,8 +56,8 @@ struct HardeningGuide: View {
         [
             "Create an automation in Shortcuts and pick App at the bottom of the list.",
             "Choose Settings, Is Opened, and Run Immediately. Then tap Next.",
-            "Pick Willpower, then Return to Willpower. It does nothing while no locked block runs.",
-            "Add the Shortcuts app to your blocklists, or you can turn this off during a block.",
+            "Pick Willpower, then Return to Willpower. It works only during a locked block.",
+            "Add the Shortcuts app to your blocklists. Otherwise you can turn this off during a block.",
         ]
     }
 

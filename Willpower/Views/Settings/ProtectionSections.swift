@@ -31,7 +31,7 @@ struct CommitmentSection: View {
             Text("Protection")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("With Commitment on, a change that loosens a list, schedule, or trigger waits before it takes effect. So does turning Commitment off. Stricter changes apply right away.")
+                Text("With Commitment on, you have to wait before you can remove something from a blocklist, turn off a schedule or trigger, or turn off Commitment. You can block more right away.")
                 Text(emergencyUnlockNote(isSyncOn: viewModel.isSyncOn))
             }
         }

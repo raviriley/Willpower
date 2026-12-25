@@ -77,9 +77,9 @@ struct ListDetailView: View {
 
                     if let change = viewModel.pendingChange(forList: listId) {
                         Section {
-                            PendingChangeRow(title: "Part of this list is waiting to loosen", change: change) { viewModel.undo(change) }
+                            PendingChangeRow(title: "Your change to this list", change: change) { viewModel.undo(change) }
                         } footer: {
-                            Text("Until then the stricter rules stay on, even though they are not shown here.")
+                            Text("Until then, this list blocks everything it did before, including what is no longer shown here.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -101,7 +101,7 @@ struct ListDetailView: View {
                                             color: activeBlock.isLocked ? style.lockedTint : style.activeTint
                                         )
                                         if mode == .allow {
-                                            StatusBadge(text: "ALLOW LIST", color: .green)
+                                            StatusBadge(text: "ALLOWLIST", color: .green)
                                         }
                                         Text(activeBlock.reason.displayName)
                                             .font(.caption)
@@ -244,7 +244,7 @@ struct ListDetailView: View {
                                         VStack(alignment: .leading) {
                                             Text(preset.name)
                                                 .foregroundStyle(.primary)
-                                            Text("\(preset.domains.count) sites\(preset.subtitle.map { " - \($0)" } ?? "")")
+                                            Text("\(preset.domains.count) sites\(preset.subtitle.map { " \($0)" } ?? "")")
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                         }

@@ -21,7 +21,7 @@ struct ListRowView: View {
                 Circle()
                     .fill(isLocked ? style.lockedTint : style.activeTint)
                     .frame(width: 10, height: 10)
-                    .help(isLocked ? "Locked - cannot be deactivated" : "Active")
+                    .help(isLocked ? "Locked until its time is up" : "Active")
             }
         }
         .contentShape(Rectangle())

@@ -119,6 +119,8 @@ final class PhoneModel: EmergencyUnlocking {
         update(network: await networkClock.takeTime())
     }
 
+    func addBlocklist() -> UUID { addList(name: "Distracting Apps", mode: .block) }
+
     func addList(name: String, mode: BlocklistMode, preset: ListPreset? = nil) -> UUID {
         let list = BlocklistConfig(name: name, domains: preset?.domains ?? [], mode: mode)
         send(.updateBlocklists(lists + [list]))

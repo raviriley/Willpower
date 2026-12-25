@@ -26,10 +26,10 @@ struct DemoView: View {
 
     @ViewBuilder private var content: some View {
         switch screen {
-        case "setup": SetupView(model: model)
-        case "setup-access": SetupView(model: model, step: .access)
-        case "setup-sync": SetupView(model: model, step: .sync)
-        case "setup-commitment": SetupView(model: model, step: .commitment)
+        case "setup": SetupView(model: model, onFinish: { _ in })
+        case "setup-access": SetupView(model: model, onFinish: { _ in }, step: .access)
+        case "setup-sync": SetupView(model: model, onFinish: { _ in }, step: .sync)
+        case "setup-commitment": SetupView(model: model, onFinish: { _ in }, step: .commitment)
         case "home": HomeView(model: model)
         case "lists": ListsView(model: model)
         case "editor": if let list = model.lists.first { NavigationStack { ListEditorView(model: model, listId: list.id) } }

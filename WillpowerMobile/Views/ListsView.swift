@@ -4,7 +4,9 @@ import WillpowerKit
 
 struct ListsView: View {
     let model: PhoneModel
-    @State private var path: [UUID] = []
+    @State var path: [UUID] = []
+    /// The list just made from a template that needs a pick in Apple's app picker.
+    @State private var hint: (list: UUID, text: String)?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -19,7 +21,9 @@ struct ListsView: View {
                 }
             }
             .navigationTitle("Lists")
-            .navigationDestination(for: UUID.self) { ListEditorView(model: model, listId: $0) }
+            .navigationDestination(for: UUID.self) { id in
+                ListEditorView(model: model, listId: id, pickerHint: hint?.list == id ? hint?.text : nil)
+            }
             .toolbar {
                 Menu("New List", systemImage: "plus") { newListButtons }
             }
@@ -58,12 +62,14 @@ struct ListsView: View {
     }
 
     @ViewBuilder private var newListButtons: some View {
-        Button("New Blocklist", systemImage: "shield") { path = [model.addList(name: "New Blocklist", mode: .block)] }
+        Button("New Blocklist", systemImage: "shield") { path = [model.addBlocklist()] }
         Button("New Allowlist", systemImage: "checkmark.shield") { path = [model.addList(name: "New Allowlist", mode: .allow)] }
         Section("Templates") {
             ForEach(ListMode.forMode(.block).presets) { preset in
                 Button(preset.name, systemImage: preset.icon) {
-                    path = [model.addList(name: preset.name, mode: .block, preset: preset)]
+                    let id = model.addList(name: preset.name, mode: .block, preset: preset)
+                    hint = preset.pickerHint.map { (id, $0) }
+                    path = [id]
                 }
             }
         }
@@ -73,8 +79,11 @@ struct ListsView: View {
 struct ListEditorView: View {
     let model: PhoneModel
     let listId: UUID
+    /// Opens the app picker once with this text. Apple lets only the user pick a category.
+    var pickerHint: String?
 
     @Environment(\.dismiss) private var dismiss
+    @State private var hasShownHint = false
     @State private var name = ""
     @State private var newDomain = ""
     @State private var domainError: String?
@@ -96,7 +105,11 @@ struct ListEditorView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { name = list?.name ?? "" }
+        .onAppear {
+            name = list?.name ?? ""
+            if pickerHint != nil, !hasShownHint, model.isAuthorized { pickApps() }
+            hasShownHint = true
+        }
         .onChange(of: list?.name) { _, newName in
             if let newName, newName != name.trimmingCharacters(in: .whitespaces) { name = newName }
         }
@@ -105,17 +118,18 @@ struct ListEditorView: View {
 
     private func form(_ list: BlocklistConfig) -> some View {
         Form {
+            AccessWarning(model: model)
+
             Section {
                 TextField("Name", text: $name)
                     .onSubmit(saveName)
-                if block == nil {
-                    Button("Start Block", systemImage: "play.fill") { isStarting = true }
-                        .disabled(!model.hasContent(list))
-                } else {
+                if block != nil {
                     Label(list.mode == .block
-                          ? "This list is running. You can add to it but not take away."
-                          : "This list is running. Websites you remove are blocked at once.", systemImage: "lock.fill")
+                          ? "This list is running. You can add to it, but you can't remove anything."
+                          : "This list is running. Websites you remove are blocked right away.", systemImage: "lock.fill")
                         .foregroundStyle(.secondary)
+                } else if model.hasContent(list) {
+                    Button("Start Block", systemImage: "play.fill") { isStarting = true }
                 }
             }
 
@@ -140,8 +154,6 @@ struct ListEditorView: View {
                 Button("Add Schedule", systemImage: "plus") { editedSchedule = ScheduleDraft() }
             } header: {
                 Text("Schedules")
-            } footer: {
-                Text("A scheduled block is always locked. While a schedule is on, the date and time stay automatic on this device.")
             }
 
             if !list.apps.isEmpty || !list.keywords.isEmpty {
@@ -155,7 +167,7 @@ struct ListEditorView: View {
                 } header: {
                     Text("Only on Your Mac")
                 } footer: {
-                    Text("iOS doesn't let apps block Mac apps or keywords here. Change these on your Mac.")
+                    Text("Change these on your Mac.")
                 }
             }
 
@@ -165,7 +177,7 @@ struct ListEditorView: View {
             }
         }
         .navigationTitle(list.name)
-        .familyActivityPicker(isPresented: $isPickingApps, selection: $picked)
+        .familyActivityPicker(headerText: pickerHint, isPresented: $isPickingApps, selection: $picked)
         .onChange(of: isPickingApps) { _, isOpen in
             if !isOpen { model.setSelection(AppSelection(picked), for: listId) }
         }
@@ -189,13 +201,13 @@ struct ListEditorView: View {
         if change != nil || apps != nil {
             Section {
                 if let change {
-                    PendingChangeRow(title: "Part of this list is waiting to loosen", appliesAt: change.appliesAt) { model.undo(change) }
+                    PendingChangeRow(title: "Your change to this list", appliesAt: change.appliesAt) { model.undo(change) }
                 }
                 if let apps {
-                    PendingChangeRow(title: "Apps you removed stay blocked for now", appliesAt: apps.appliesAt) { model.undoSelection(for: listId) }
+                    PendingChangeRow(title: "Apps you removed", appliesAt: apps.appliesAt) { model.undoSelection(for: listId) }
                 }
             } footer: {
-                Text("Until then the stricter rules stay on.")
+                Text("Until then, this list blocks everything it did before.")
             }
         }
     }
@@ -206,15 +218,15 @@ struct ListEditorView: View {
             ForEach(Array(selection.categories), id: \.self) { Label($0) }
             ForEach(Array(selection.apps), id: \.self) { Label($0) }
             ForEach(Array(selection.websites), id: \.self) { Label($0) }
-            Button(selection.isEmpty ? "Choose Apps" : "Change Apps", systemImage: "square.grid.2x2") {
-                picked = selection.picked
-                isPickingApps = true
-            }
+            Button(selection.isEmpty ? "Choose Apps" : "Change Apps", systemImage: "square.grid.2x2", action: pickApps)
         } header: {
             Text("Apps on This Device")
-        } footer: {
-            Text("Choose Games to block every game at once. Apple keeps this choice on this device, so pick apps on each one.")
         }
+    }
+
+    private func pickApps() {
+        picked = model.selection(for: listId).picked
+        isPickingApps = true
     }
 
     private func websiteSection(_ list: BlocklistConfig) -> some View {

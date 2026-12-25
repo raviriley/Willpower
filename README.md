@@ -27,7 +27,7 @@ To build from source, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - **Schedules.** Start a blocklist or allowlist at set times on the weekdays you choose.
 - **Visit-count triggers.** Willpower reads the active tab URL in Safari, Google Chrome, Chromium, Brave Browser, Arc, Ardia, Microsoft Edge, and Firefox. Firefox has limited AppleScript support, so visits in Firefox may not count. Allow Willpower to control your browser when macOS asks for Automation permission.
 - **Blocks that outlast the app.** A helper that runs as root enforces each block, so a block keeps running after you quit Willpower or restart your Mac. You cannot stop a locked block from the app before it ends. Changing the clock or time zone does not end it either.
-- **Commitment.** Pick a wait from an hour to a week. After that, any change that loosens a list or schedule takes effect only when the wait is over. Stricter changes apply at once.
+- **Commitment.** Pick a wait from an hour to a week. You then have to wait that long to remove something from a blocklist, turn off a schedule, or turn off Commitment. You can block more right away.
 - **Emergency unlock.** Off by default. If you turn it on before a block, you can end one locked block a week early, after a 30-minute wait. With sync on, it ends the block on all your devices.
 - **Sync.** Share lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage. A block starts on every device unless you limit it to one, and only an emergency unlock can end another device's locked block.
 

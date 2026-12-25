@@ -66,7 +66,7 @@ struct SettingsView: View {
                     }
                 } else if let daemonVer = viewModel.daemonVersion, daemonVer != appVersionShort {
                     HStack {
-                        Text("Daemon version (\(daemonVer)) differs from app (\(appVersionShort))")
+                        Text("The background helper is version \(daemonVer), but the app is \(appVersionShort).")
                             .font(.callout)
                             .foregroundStyle(.orange)
                         Spacer()

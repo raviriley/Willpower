@@ -87,9 +87,9 @@ struct DetailView: View {
                     ListDetailView(viewModel: viewModel, listId: allowlistId, mode: .allow)
                 } else {
                     ContentUnavailableView(
-                        "Select an Allow List",
+                        "Select an Allowlist",
                         systemImage: "checkmark.shield",
-                        description: Text("Choose an allow list from the list to view details")
+                        description: Text("Choose an allowlist from the list to view details")
                     )
                 }
             case .schedules:

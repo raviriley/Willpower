@@ -37,6 +37,7 @@ struct WillpowerMobileApp: App {
 
 struct RootView: View {
     @Bindable var model: PhoneModel
+    @State private var finishedSetup: (isNow: Bool, list: UUID?) = (false, nil)
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -67,21 +68,25 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         if model.hasFinishedSetup {
-            MainView(model: model)
+            MainView(model: model, tab: finishedSetup.isNow ? .lists : .home, openList: finishedSetup.list)
         } else {
-            SetupView(model: model)
+            SetupView(model: model) { finishedSetup = (true, $0) }
         }
     }
 }
 
 struct MainView: View {
+    enum Page { case home, lists, settings }
+
     let model: PhoneModel
+    @State var tab = Page.home
+    var openList: UUID?
 
     var body: some View {
-        TabView {
-            Tab("Home", systemImage: "shield.fill") { HomeView(model: model) }
-            Tab("Lists", systemImage: "list.bullet.rectangle") { ListsView(model: model) }
-            Tab("Settings", systemImage: "gearshape") { SettingsView(model: model) }
+        TabView(selection: $tab) {
+            Tab("Home", systemImage: "shield.fill", value: .home) { HomeView(model: model) }
+            Tab("Lists", systemImage: "list.bullet.rectangle", value: .lists) { ListsView(model: model, path: openList.map { [$0] } ?? []) }
+            Tab("Settings", systemImage: "gearshape", value: .settings) { SettingsView(model: model) }
         }
     }
 }

@@ -47,7 +47,7 @@ struct ScheduleListView: View {
                 ContentUnavailableView {
                     Label("No Schedules", systemImage: "calendar.badge.clock")
                 } description: {
-                    Text("Schedules automatically activate blocklists or allowlists at specific times. Perfect for work hours, study sessions, or bedtime routines.")
+                    Text("A schedule starts a blocklist or allowlist at the times you pick.")
                 } actions: {
                     if !viewModel.blocklists.isEmpty {
                         Menu("Add Schedule") {

@@ -2,6 +2,9 @@ import SwiftUI
 import WillpowerKit
 import WillpowerSync
 
+/// Shown with the switch, in setup and in Settings.
+let appUninstallNote = "Blocks you from deleting Willpower. iOS only allows all or nothing, so no app can be deleted when this is on."
+
 struct SettingsView: View {
     let model: PhoneModel
 
@@ -18,7 +21,7 @@ struct SettingsView: View {
                     }
                     if model.settings.commitmentDelay > 0 || model.state.commitmentDelay > 0 {
                         Toggle(isOn: Binding(get: { model.preventsAppDeletion }, set: { model.setAppDeletionPrevented($0) })) {
-                            Label("Prevent Deleting Apps", systemImage: "trash.slash")
+                            Label("Prevent App Uninstall", systemImage: "trash.slash")
                         }
                     }
                     Toggle(isOn: Binding(get: { model.settings.emergencyUnlockEnabled }, set: { model.setEmergencyUnlockEnabled($0) })) {
@@ -36,10 +39,8 @@ struct SettingsView: View {
                     Text("Protection")
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("With Commitment on, a change that loosens a list or schedule waits before it takes effect. So does turning Commitment off. Stricter changes apply right away.")
-                        if model.state.commitmentDelay > 0 {
-                            Text("Prevent Deleting Apps covers every app on this device, because iOS can't protect Willpower alone. During a locked block it is always on.")
-                        }
+                        Text("With Commitment on, you have to wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. You can block more right away.")
+                        if model.settings.commitmentDelay > 0 && model.preventsAppDeletion { Text(appUninstallNote) }
                         Text(emergencyUnlockNote(isSyncOn: model.isSyncOn))
                     }
                 }
@@ -52,7 +53,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Devices")
                 } footer: {
-                    Text("Shares lists, schedules, and blocks with your Mac and other devices through your private iCloud storage. Turn it on there too.")
+                    Text("Shares lists, schedules, and blocks with your Mac and other devices through your private iCloud storage. Turn it on for each device.")
                 }
 
                 Section("About") {

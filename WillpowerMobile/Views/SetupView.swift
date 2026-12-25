@@ -5,53 +5,84 @@ struct SetupView: View {
     enum Step { case welcome, access, sync, commitment }
 
     let model: PhoneModel
+    /// Gets the new blocklist to open, or nil when another device already shared lists.
+    let onFinish: (UUID?) -> Void
     @State var step = Step.welcome
     @State private var delay = 86_400
     @State private var preventsAppDeletion = true
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            switch step {
-            case .welcome:
-                page("shield.fill", "Take Back Your Phone",
-                     "Willpower blocks the apps and websites you choose. A locked block stays on until its time is up.")
-            case .access:
-                page("hourglass.badge.plus", "Allow Screen Time Access",
-                     "iOS blocks apps and websites through Screen Time. Willpower can't see what you do on this device.")
-            case .sync:
-                page("macbook.and.iphone", "Block Everywhere at Once",
-                     "Share lists and blocks with your Mac through your private iCloud storage. A block you start on one device starts on the others.")
-            case .commitment:
-                page("hourglass", "Decide Now, Not in a Weak Moment",
-                     "With Commitment on, loosening a list takes effect after a wait. So does turning Commitment off.")
-                Picker("Wait", selection: $delay) { CommitmentChoices(includesOff: false) }
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Prevent Deleting Apps", isOn: $preventsAppDeletion)
-                    Text(preventsAppDeletion
-                         ? "No app can be deleted while Commitment is on. Deleting Willpower would end the blocking, and iOS can only protect all apps or none."
-                         : "Between blocks, you can delete any app, Willpower included. That ends the blocking.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            buttons
+        Group {
+            if step == .access { accessPage } else { centeredPage }
         }
         .padding(24)
         .frame(maxWidth: 520)
         .animation(.default, value: step)
     }
 
-    private func page(_ icon: String, _ title: String, _ text: String) -> some View {
+    /// Equal space above and below puts the copy in the middle, where iOS shows the real alert.
+    private var accessPage: some View {
+        VStack(spacing: 24) {
+            ViewThatFits(in: .vertical) {
+                page("hourglass.badge.plus", "Allow Screen Time Access", "Your screen time data never leaves your device.")
+                page(nil, "Allow Screen Time Access", "Your screen time data never leaves your device.")
+            }
+            .frame(maxHeight: .infinity)
+            ScreenTimeAlertCopy {
+                Task {
+                    if !model.isAuthorized { await model.requestAuthorization() }
+                    // Also after a refusal. The app keeps a warning on screen until access is on.
+                    step = .sync
+                }
+            }
+            Color.clear
+                .frame(maxHeight: .infinity)
+        }
+    }
+
+    private var centeredPage: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            switch step {
+            case .welcome:
+                page("shield.fill", "Take Back Your Time",
+                     "Willpower blocks the apps and websites that distract you. A locked block can't be turned off until its time is up.")
+            case .access:
+                EmptyView()
+            case .sync:
+                page("macbook.and.iphone", "Block Everywhere at Once",
+                     "Share lists and blocks with your Mac through your private iCloud storage. A block you start on one device starts on the others.")
+            case .commitment:
+                page("hourglass", "Commit Now, Not in a Weak Moment") { CommitmentSentence(delay: $delay) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Prevent App Uninstall", isOn: $preventsAppDeletion)
+                    if preventsAppDeletion {
+                        Text(appUninstallNote)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer()
+            buttons
+        }
+    }
+
+    private func page(_ icon: String?, _ title: String, _ text: String) -> some View {
+        page(icon, title) { Text(text) }
+    }
+
+    private func page(_ icon: String?, _ title: String, @ViewBuilder text: () -> some View) -> some View {
         VStack(spacing: 16) {
-            Image(systemName: icon)
-                .font(.system(size: 64))
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 64))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(.title.bold())
-            Text(text)
+            text()
                 .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
@@ -63,13 +94,7 @@ struct SetupView: View {
             case .welcome:
                 mainButton("Get Started") { step = .access }
             case .access:
-                mainButton("Allow Access") {
-                    Task {
-                        if !model.isAuthorized { await model.requestAuthorization() }
-                        if model.isAuthorized { step = .sync }
-                    }
-                }
-                Button("Not Now") { step = .sync }
+                EmptyView()
             case .sync:
                 mainButton("Turn On Sync") {
                     model.setSync(true)
@@ -80,11 +105,16 @@ struct SetupView: View {
                 mainButton("Turn On Commitment") {
                     model.setAppDeletionPrevented(preventsAppDeletion)
                     model.setCommitmentDelay(delay)
-                    model.hasFinishedSetup = true
+                    finish()
                 }
-                Button("Not Now") { model.hasFinishedSetup = true }
+                Button("Not Now", action: finish)
             }
         }
+    }
+
+    private func finish() {
+        onFinish(model.lists.isEmpty ? model.addBlocklist() : nil)
+        model.hasFinishedSetup = true
     }
 
     private func mainButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -94,5 +124,47 @@ struct SetupView: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
+    }
+}
+
+/// Copies the alert iOS shows after Continue, so the real Continue button appears in the same place.
+/// The sizes and words come from that alert on iOS 26 and 27.
+private struct ScreenTimeAlertCopy: View {
+    let onContinue: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("“Willpower” Would Like to Access Screen Time")
+                    .font(.headline)
+                Text("Providing “Willpower” access to Screen Time may allow it to see your activity data, restrict content, and limit the usage of apps and websites.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            HStack(spacing: 8) {
+                Button(action: onContinue) {
+                    label("Continue")
+                        .background(Color(.tertiarySystemFill), in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                label("Don’t Allow")
+                    .foregroundStyle(.white)
+                    .background(.blue, in: .capsule)
+                    .opacity(0.4)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(EdgeInsets(top: 22, leading: 16, bottom: 16, trailing: 16))
+        .frame(width: 320)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 36))
+    }
+
+    private func label(_ title: String) -> some View {
+        Text(title)
+            .fontWeight(.medium)
+            .frame(maxWidth: .infinity, minHeight: 48)
     }
 }

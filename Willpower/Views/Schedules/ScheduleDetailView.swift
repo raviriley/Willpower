@@ -97,9 +97,9 @@ struct ScheduleDetailView: View {
 
                     if let change = viewModel.pendingChange(forList: schedule.blocklist.id) {
                         Section {
-                            PendingChangeRow(title: "Part of this list is waiting to loosen", change: change) { viewModel.undo(change) }
+                            PendingChangeRow(title: "Your change to this list", change: change) { viewModel.undo(change) }
                         } footer: {
-                            Text("Until then the stricter schedule stays on.")
+                            Text("Until then, the old schedule stays on.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -135,7 +135,7 @@ struct ScheduleDetailView: View {
                         }
 
                         if isOvernightSchedule {
-                            Label("Overnight schedule (ends next day)", systemImage: "moon.stars")
+                            Label("Ends the next day", systemImage: "moon.stars")
                                 .font(.caption)
                                 .foregroundStyle(.blue)
                         }
@@ -145,7 +145,7 @@ struct ScheduleDetailView: View {
                         WeekdayPicker(selectedDays: $window.weekdays)
                         if let daysError { Text(daysError).font(.caption).foregroundStyle(.red) }
 
-                        Text("The \(schedule.blocklist.mode == .allow ? "allowlist" : "blocklist") will automatically activate during this time window on the selected days.")
+                        Text("The \(schedule.blocklist.mode == .allow ? "allowlist" : "blocklist") starts and ends at these times on the days you pick.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

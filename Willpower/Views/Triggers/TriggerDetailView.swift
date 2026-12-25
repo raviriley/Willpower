@@ -87,9 +87,9 @@ struct TriggerDetailView: View {
                 Form {
                     if let trigger, let change = viewModel.pendingChange(forTrigger: trigger.id) {
                         Section {
-                            PendingChangeRow(title: "Part of this trigger is waiting to loosen", change: change) { viewModel.undo(change) }
+                            PendingChangeRow(title: "Your change to this trigger", change: change) { viewModel.undo(change) }
                         } footer: {
-                            Text("Until then the stricter limits stay on.")
+                            Text("Until then, the old limits stay on.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -102,7 +102,7 @@ struct TriggerDetailView: View {
                     Section("Status") {
                         if !deniedBrowsers.isEmpty {
                             HStack {
-                                Text("Willpower can't see \(deniedBrowsers.map(\.rawValue).joined(separator: ", ")) tabs; visits there won't count.")
+                                Text("Willpower can't see \(deniedBrowsers.map(\.rawValue).joined(separator: ", ")) tabs. Visits there don't count.")
                                     .font(.caption)
                                     .foregroundStyle(.red)
                                 Spacer()

@@ -12,7 +12,7 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .welcome: return "Welcome to Willpower"
         case .daemonSetup: return "Install Background Helper"
-        case .commitment: return "Make It Stick"
+        case .commitment: return "Commitment"
         case .createBlocklist: return "Create Your First Blocklist"
         }
     }
@@ -118,12 +118,12 @@ struct WelcomeStepView: View {
                 .foregroundStyle(Color.accentColor)
 
             VStack(spacing: 16) {
-                Text("Take Control of Your Attention")
+                Text("Take Back Your Time")
                     .font(.title)
                     .fontWeight(.bold)
                     .multilineTextAlignment(.center)
 
-                Text("Willpower blocks distracting websites and apps so you can focus on what matters.")
+                Text("Willpower blocks the apps and websites that distract you. A locked block can't be turned off until its time is up.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -132,9 +132,9 @@ struct WelcomeStepView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 FeatureRow(icon: "list.bullet.rectangle", title: "Blocklists", description: "Group distracting sites and apps together")
-                FeatureRow(icon: "calendar.badge.clock", title: "Schedules", description: "Automatic blocking during certain hours")
+                FeatureRow(icon: "calendar.badge.clock", title: "Schedules", description: "Block during the hours you pick")
                 FeatureRow(icon: "eye.trianglebadge.exclamationmark", title: "Visit Limits", description: "Block sites after too many visits")
-                FeatureRow(icon: "lock.fill", title: "Locked Blocks", description: "Can't be bypassed until time's up, even if you delete the app")
+                FeatureRow(icon: "lock.fill", title: "Locked Blocks", description: "Stay on until time is up, even if you delete the app")
             }
             .padding(.horizontal, 48)
 
@@ -199,21 +199,16 @@ struct CommitmentStepView: View {
                 .foregroundStyle(Color.accentColor)
 
             VStack(spacing: 16) {
-                Text("Decide Now, Not in a Weak Moment")
+                Text("Commit Now, Not in a Weak Moment")
                     .font(.title)
                     .fontWeight(.bold)
                     .multilineTextAlignment(.center)
 
-                Text("With Commitment on, making a list or schedule looser takes effect after a wait. So does turning Commitment off. Making them stricter works right away.")
+                CommitmentSentence(delay: $delay)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 48)
-
-            Picker("Wait", selection: $delay) {
-                CommitmentChoices(includesOff: false)
-            }
-            .frame(width: 200)
 
             Spacer()
 
@@ -250,14 +245,14 @@ struct CreateBlocklistStepView: View {
                 .fontWeight(.bold)
 
             VStack(spacing: 12) {
-                Text("You're all set! Time to create your first list of sites and apps to block.")
+                Text("Pick the websites and apps you want to block.")
                     .font(.body)
             }
             .padding(.horizontal, 48)
 
             Spacer()
 
-            Button("Let's Go!") {
+            Button("Create Blocklist") {
                 onComplete()
             }
             .buttonStyle(.borderedProminent)

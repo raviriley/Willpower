@@ -39,7 +39,7 @@ struct StatusDashboardView: View {
                 )
                 if viewModel.hasActiveAllowList {
                     StatCard(
-                        title: "Allow List Active",
+                        title: "Allowlist Active",
                         value: "\(viewModel.totalDomainsAllowed) allowed",
                         icon: "checkmark.shield.fill",
                         color: .green

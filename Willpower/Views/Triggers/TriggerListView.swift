@@ -56,7 +56,7 @@ struct TriggerListView: View {
                 ContentUnavailableView {
                     Label("No Triggers", systemImage: "eye.trianglebadge.exclamationmark")
                 } description: {
-                    Text("Triggers monitor your browsing and automatically block websites after too many visits. Great for limiting time on addictive sites without blocking them entirely.")
+                    Text("A trigger blocks a website or starts a list after you visit a page too many times in a day.")
                 } actions: {
                     Button("Add Trigger") {
                         createNewTrigger()

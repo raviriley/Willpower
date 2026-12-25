@@ -18,14 +18,14 @@ protocol EmergencyUnlocking {
 
 /// Shown below the switch in Settings on both platforms.
 func emergencyUnlockNote(isSyncOn: Bool) -> String {
-    "Emergency Unlock ends one locked block a week\(isSyncOn ? " on all your devices" : ""), after a 30-minute wait. Without it, nothing ends a locked block early. Turning it on during a locked block takes effect after that block."
+    "Emergency Unlock lets you end one locked block a week\(isSyncOn ? " on all your devices" : ""), after a 30-minute wait. If you turn it on during a locked block, it takes effect when that block ends."
 }
 
 /// Shown before a locked block starts, while there is still time to turn the exit on.
 func lockNote(hasEmergencyUnlock: Bool) -> String {
     hasEmergencyUnlock
         ? "You can't end it early, except with an emergency unlock."
-        : "You can't end it early. If you want a slow way out, turn on Emergency Unlock in Settings first."
+        : "You can't end it early. To end one block a week after a 30-minute wait, turn on Emergency Unlock in Settings first."
 }
 
 /// The slow way out of a locked block: ask, wait, then confirm within a few minutes.

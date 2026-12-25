@@ -57,7 +57,7 @@ struct ActiveBlockCard: View {
                     Text(title)
                         .font(.headline)
                     if isAllowList {
-                        StatusBadge(text: "ALLOW LIST", color: .green)
+                        StatusBadge(text: "ALLOWLIST", color: .green)
                     } else {
                         ReasonBadge(reason: reason)
                     }

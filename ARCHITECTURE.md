@@ -140,7 +140,7 @@ Some things differ from the Mac:
 - Adult sites are blocked by Apple's own filter instead of the list the Mac uses. That filter cannot run beside an allowlist, so while both run, the app removes the sites on the Mac's list from the allowlist.
 - Allowing a site also opens its subdomains. When a blocklist covers one of them, only the `www.` form of the site is allowed.
 - Visit limits and Mac apps do nothing on an iPhone. Keywords only keep an allowlist from opening a site whose address contains one. The app keeps all of them in the list for the Mac.
-- During a locked block, iOS refuses to delete apps. With Commitment on, it also does so between blocks, unless the user turns off **Prevent Deleting Apps**. iOS can protect all apps or none.
+- During a locked block, iOS refuses to delete apps. With Commitment on, it also does so between blocks, unless the user turns off **Prevent App Uninstall**. iOS can protect all apps or none.
 - During a locked block, with Commitment on, or while a schedule is on, iOS keeps the date, time, and time zone automatic.
 
 iOS lets anyone who can open Settings turn off an app's Screen Time access, and no app can prevent that by itself. When it happens, the app reports `isProtected: false`. The other devices show a warning, and a Mac also sends a notification at once and then every day. `ProtectionAlerts` decides when.

@@ -5,7 +5,7 @@
 ### Unreleased
 - Block Mac apps, such as games and launchers. Open apps get a minute to save before they close
 - Block pages by keyword, and block about 77,000 known adult sites with one switch
-- Commitment: pick a wait from an hour to a week, and any change that loosens your setup takes effect only after it. Stricter changes apply at once
+- Commitment makes you wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. Pick a wait from an hour to a week. You can block more right away
 - Emergency unlock: turn it on in Settings to end one locked block a week early, after a 30-minute wait. It is off by default, and with sync on it ends the block on all your devices
 - Strict Mode for allowlists replaces "Allow sites I add during a block right away". You can turn it on during a block, but turning it off waits until the block ends. Your lists keep the setting they have
 - Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage

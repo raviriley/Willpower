@@ -126,7 +126,7 @@ struct ActivationSheet: View {
                                 Text(style.lockLabel)
                                     .font(.headline)
                             }
-                            Text(isLocked ? "Cannot be disabled until time expires" : "Can be disabled at any time")
+                            Text(isLocked ? "You can't end it until its time is up" : "You can end it at any time")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -146,7 +146,7 @@ struct ActivationSheet: View {
                                     Text("This Mac Only")
                                         .font(.headline)
                                 }
-                                Text(isLocalOnly ? "Your other devices stay as they are" : "The block starts on all your devices")
+                                Text(isLocalOnly ? "The block starts only on this Mac" : "The block starts on all your devices")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -158,7 +158,7 @@ struct ActivationSheet: View {
             }
 
             if runningBlock?.isLocked == true {
-                Text("The extra time cannot be taken back.")
+                Text("You can't take back the extra time.")
                     .font(.callout)
                     .foregroundStyle(.orange.opacity(0.8))
             } else if runningBlock == nil && isLocked {

@@ -205,7 +205,7 @@ struct StartBlockView: View {
                     }
                 } footer: {
                     Text(isLocked
-                         ? "\(lockNote(hasEmergencyUnlock: model.isEmergencyUnlockEnabled)) Until it ends, no app can be deleted and the date and time can't be changed on this device."
+                         ? "\(lockNote(hasEmergencyUnlock: model.isEmergencyUnlockEnabled)) Until it ends, you can't delete apps or change the date and time on this device."
                          : "You can end it at any time.")
                 }
 
@@ -215,7 +215,7 @@ struct StartBlockView: View {
                             Label("This Device Only", systemImage: isLocalOnly ? "iphone" : "macbook.and.iphone")
                         }
                     } footer: {
-                        Text(isLocalOnly ? "Your other devices stay as they are." : "The block starts on all your devices.")
+                        Text(isLocalOnly ? "The block starts only on this device." : "The block starts on all your devices.")
                     }
                 }
             }

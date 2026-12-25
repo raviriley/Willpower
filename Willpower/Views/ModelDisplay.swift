@@ -80,19 +80,19 @@ extension PendingChange {
         switch target {
         case .list(let id, let desired):
             let name = desired?.name ?? state.blocklists.first { $0.id == id }?.name ?? "a list"
-            return desired == nil ? "Delete \(name)" : "Loosen \(name)"
+            return desired == nil ? "Delete \(name)" : "Change \(name)"
         case .trigger(let id, let desired):
             let name = desired?.name ?? state.independentTriggers.first { $0.id == id }?.name ?? "a trigger"
-            return desired == nil ? "Delete \(name)" : "Loosen \(name)"
+            return desired == nil ? "Delete \(name)" : "Change \(name)"
         case .dailyReset(let hour, let minute):
             let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
             return "Reset visits at \(time.formatted(date: .omitted, time: .shortened))"
         case .commitmentDelay(let seconds):
-            return seconds == 0 ? "Turn Commitment off" : "Shorten Commitment to \(waitDescription(seconds))"
+            return seconds == 0 ? "Turn off Commitment" : "Shorten Commitment to \(waitDescription(seconds))"
         case .emergencyUnlock:
-            return "Allow emergency unlock"
+            return "Turn on Emergency Unlock"
         case .appDeletion:
-            return "Allow deleting apps"
+            return "Turn off Prevent App Uninstall"
         }
     }
 }
@@ -113,9 +113,9 @@ struct StrictModeSection: View {
 
     private var note: String {
         if isStrict { return "Sites you add during a block stay blocked until it ends." }
-        if block?.allowsAdditions == false { return "The running block stays strict until it ends. This change counts from the next one." }
-        let additions = commitmentDelay > 0 ? "Sites you add open after your Commitment wait." : "Sites you add during a block open right away."
-        return "\(additions) Run a new list like this first and add what's missing. Then turn on Strict Mode, so forgotten sites stay blocked until the block ends."
+        if block?.allowsAdditions == false { return "The running block stays strict until it ends. This change applies to the next one." }
+        let additions = commitmentDelay > 0 ? "Sites you add during a block open after your Commitment wait." : "Sites you add during a block open right away."
+        return "\(additions) Turn on Strict Mode once the list has every site you need."
     }
 }
 
@@ -128,6 +128,28 @@ struct CommitmentChoices: View {
         ForEach(Set(Commitment.choices + [current]).sorted().filter { includesOff || $0 > 0 }, id: \.self) { seconds in
             Text(seconds == 0 ? "Off" : waitDescription(seconds)).tag(seconds)
         }
+    }
+}
+
+/// The setup text for Commitment, with the wait to pick inside the sentence.
+struct CommitmentSentence: View {
+    @Binding var delay: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { start }
+                VStack(spacing: 0) { start }
+            }
+            Text("to remove an app from a block you've committed to.")
+        }
+    }
+
+    @ViewBuilder private var start: some View {
+        Text("With Commitment on, it takes")
+        Picker("Wait", selection: $delay) { CommitmentChoices(includesOff: false) }
+            .labelsHidden()
+            .fixedSize()
     }
 }
 
