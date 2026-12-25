@@ -53,6 +53,8 @@ Do not open the built app on a Mac that has Willpower installed. The development
 
 	The simulator has no Screen Time, so nothing is blocked there. Add `-screen <name>` to open one screen; `WillpowerMobile/Demo.swift` lists the names.
 
+	To try the **Return to Willpower** action in Shortcuts, build for a booted simulator with `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=` instead of `CODE_SIGNING_ALLOWED=NO`. Shortcuts cannot use actions from an unsigned build. The simulator saves an automation for an opened app but never runs it, so test that on an iPhone.
+
 To block anything, run the app on a real device. Select your own team in Xcode. The Family Controls capability works on your own devices without approval from Apple.
 
 ## Change the rules

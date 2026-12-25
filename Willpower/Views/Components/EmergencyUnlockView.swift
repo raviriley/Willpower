@@ -7,12 +7,25 @@ protocol EmergencyUnlocking {
     var now: Date { get }
     var clockOffset: TimeInterval { get }
     var isEmergencyUnlockEnabled: Bool { get }
+    var isSyncOn: Bool { get }
     var emergencyAvailability: EmergencyUnlock.Availability { get }
     var emergencyRequest: EmergencyRequest? { get }
 
     func requestEmergencyUnlock(of block: ActiveBlock)
     func confirmEmergencyUnlock(of block: ActiveBlock)
     func cancelEmergencyUnlock()
+}
+
+/// Shown below the switch in Settings on both platforms.
+func emergencyUnlockNote(isSyncOn: Bool) -> String {
+    "Emergency Unlock ends one locked block a week\(isSyncOn ? " on all your devices" : ""), after a 30-minute wait. Without it, nothing ends a locked block early. Turning it on during a locked block takes effect after that block."
+}
+
+/// Shown before a locked block starts, while there is still time to turn the exit on.
+func lockNote(hasEmergencyUnlock: Bool) -> String {
+    hasEmergencyUnlock
+        ? "You can't end it early, except with an emergency unlock."
+        : "You can't end it early. If you want a slow way out, turn on Emergency Unlock in Settings first."
 }
 
 /// The slow way out of a locked block: ask, wait, then confirm within a few minutes.
@@ -30,6 +43,8 @@ struct EmergencyUnlockView: View {
     private var endsBeforeUnlock: Bool {
         block.expiresAt.map { $0 <= viewModel.now.addingTimeInterval(EmergencyUnlock.wait) } ?? false
     }
+
+    private var isShared: Bool { viewModel.isSyncOn && !block.isLocalOnly }
 
     var body: some View {
         if let request {
@@ -63,7 +78,7 @@ struct EmergencyUnlockView: View {
                     Button("Start the 30-Minute Wait") { viewModel.requestEmergencyUnlock(of: block) }
                     Button("Keep Blocking", role: .cancel) { }
                 } message: {
-                    Text("The block stays on while you wait. After 30 minutes you have 10 minutes to end it. You can end one block a week this way.")
+                    Text("The block stays on while you wait. After 30 minutes you have 10 minutes to end it\(isShared ? " on all your devices" : ""). You can end one block a week this way.")
                 }
         }
     }
@@ -97,7 +112,7 @@ struct EmergencyUnlockView: View {
                     .buttonStyle(.borderedProminent)
                 Button("End Block", role: .destructive) { viewModel.confirmEmergencyUnlock(of: block) }
             }
-            Text("Ending it uses your unlock for this week.")
+            Text("Ending it uses your unlock for this week\(viewModel.isSyncOn ? " on every device" : "").")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

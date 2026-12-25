@@ -32,7 +32,7 @@ struct CommitmentSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("With Commitment on, a change that loosens a list, schedule, or trigger waits before it takes effect. So does turning Commitment off. Stricter changes apply right away.")
-                Text("Emergency Unlock ends one locked block a week, after a 30-minute wait.")
+                Text(emergencyUnlockNote(isSyncOn: viewModel.isSyncOn))
             }
         }
         .disabled(!viewModel.isDaemonRunning)

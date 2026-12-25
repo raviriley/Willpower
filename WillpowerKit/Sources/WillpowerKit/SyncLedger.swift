@@ -1,9 +1,9 @@
 import Foundation
 
-/// One synced thing: a list, a trigger, a running block, the settings, or a device.
+/// One synced thing: a list, a trigger, a running block, an emergency unlock, the settings, or a device.
 public struct SyncItem: Codable, Sendable, Equatable, Identifiable {
     public enum Kind: String, Codable, Sendable {
-        case list, trigger, block, settings, device
+        case list, trigger, block, unlock, settings, device
     }
 
     public var id: String
@@ -28,7 +28,7 @@ public struct SyncedSettings: Codable, Sendable, Equatable {
     public var commitmentDelay: Int
     public var emergencyUnlockEnabled: Bool
 
-    public init(dailyResetHour: Int = 5, dailyResetMinute: Int = 0, commitmentDelay: Int = 0, emergencyUnlockEnabled: Bool = true) {
+    public init(dailyResetHour: Int = 5, dailyResetMinute: Int = 0, commitmentDelay: Int = 0, emergencyUnlockEnabled: Bool = false) {
         self.dailyResetHour = dailyResetHour
         self.dailyResetMinute = dailyResetMinute
         self.commitmentDelay = commitmentDelay
@@ -60,16 +60,19 @@ public struct SyncSnapshot: Sendable, Equatable {
     public var lists: [BlocklistConfig]
     public var triggers: [IndependentTrigger]
     public var blocks: [ActiveBlock]
+    /// Emergency unlocks of the last week.
+    public var unlocks: [BlockRelease]
     public var settings: SyncedSettings?
     public var devices: [SyncedDevice]
     /// Lists and triggers a newer version of Willpower wrote, which this one cannot read.
     var unreadable: Set<UUID> = []
 
     public init(lists: [BlocklistConfig] = [], triggers: [IndependentTrigger] = [], blocks: [ActiveBlock] = [],
-                settings: SyncedSettings? = nil, devices: [SyncedDevice] = []) {
+                unlocks: [BlockRelease] = [], settings: SyncedSettings? = nil, devices: [SyncedDevice] = []) {
         self.lists = lists
         self.triggers = triggers
         self.blocks = blocks
+        self.unlocks = unlocks
         self.settings = settings
         self.devices = devices
     }
@@ -135,6 +138,7 @@ public struct SyncLedger: Codable, Sendable, Equatable {
                 put(SyncItem(id: item.id, kind: item.kind, modifiedAt: now, payload: nil))
             }
         }
+        recordUnlocks(local.unlocks, now: now)
         recordBlocks(local.blocks, now: now)
     }
 
@@ -145,15 +149,35 @@ public struct SyncLedger: Codable, Sendable, Equatable {
         case .list: return decode(item, as: BlocklistConfig.self) != nil
         case .trigger: return decode(item, as: IndependentTrigger.self) != nil
         case .block: return decode(item, as: ActiveBlock.self) != nil
+        case .unlock: return decode(item, as: BlockRelease.self) != nil
         case .settings: return decode(item, as: SyncedSettings.self) != nil
         case .device: return decode(item, as: SyncedDevice.self) != nil
         }
     }
 
-    /// `ended` holds blocks the user stopped here. An emergency unlock is not one: it ends a block on this device only.
+    /// `ended` holds unlocked blocks the user stopped here.
     public mutating func recordEnded(_ ended: [UUID], now: Date) {
         for id in ended.map({ SyncItem.id(.block, $0) }) where items[id]?.payload != nil {
             put(SyncItem(id: id, kind: .block, modifiedAt: now, payload: nil))
+        }
+    }
+
+    private mutating func recordUnlocks(_ unlocks: [BlockRelease], now: Date) {
+        for unlock in unlocks {
+            let id = SyncItem.id(.unlock, unlock.blockId)
+            if items[id] == nil { put(SyncItem(id: id, kind: .unlock, modifiedAt: now, payload: Self.encode(unlock))) }
+            guard unlock.isLocalOnly != true else { continue }
+            // A device must not get the block back once its schedule is allowed to run again.
+            for item in items.values where item.kind == .block {
+                if let block: ActiveBlock = Self.decode(item), unlock.covers(block) {
+                    put(SyncItem(id: item.id, kind: .block, modifiedAt: now, payload: nil))
+                }
+            }
+        }
+        for item in items.values where item.kind == .unlock {
+            if let unlock: BlockRelease = Self.decode(item), now >= unlock.releasedAt.addingTimeInterval(EmergencyUnlock.interval) {
+                put(SyncItem(id: item.id, kind: .unlock, modifiedAt: now, payload: nil))
+            }
         }
     }
 
@@ -247,6 +271,7 @@ public struct SyncLedger: Codable, Sendable, Equatable {
             lists: values(.list).sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) },
             triggers: values(.trigger).sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) },
             blocks: values(.block),
+            unlocks: values(.unlock),
             settings: (values(.settings) as [SyncedSettings]).first,
             devices: (values(.device) as [SyncedDevice]).sorted { $0.name < $1.name }
         )
@@ -275,6 +300,8 @@ public struct SyncLedger: Codable, Sendable, Equatable {
 extension SyncSnapshot {
     /// Commands that bring this device's running blocks in line with the other devices.
     public func blockCommands(for state: WillpowerState, ended: Set<UUID>, now: Date) -> [DaemonCommand] {
+        // First, so that a block it covers is not started again below.
+        let unlock: [DaemonCommand] = unlocks.filter { EmergencyUnlock.isNews($0, to: state, now: now) }.map { .adoptUnlock($0) }
         let running = state.activeBlocks.filter { $0.isRunning(at: now) }
         let adopt: [DaemonCommand] = blocks.compactMap { block in
             guard let end = block.expiresAt, end > now, !state.releases.contains(where: { $0.covers(block) }) else { return nil }
@@ -287,7 +314,7 @@ extension SyncSnapshot {
         let stop: [DaemonCommand] = running
             .filter { ended.contains($0.id) && !$0.isLocked }
             .map { .deactivateBlocklist(blocklistId: $0.blocklistId) }
-        return adopt + stop
+        return unlock + adopt + stop
     }
 
     /// The lists this device should have: the synced ones, and its own copy of any it cannot read in synced form.

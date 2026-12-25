@@ -45,7 +45,6 @@ struct ListMode {
     let activeDomainFooter: String?
     let domainExample: String
     let lockLabel: String
-    let lockWarning: String
     let startLabel: String
     let presets: [ListPreset]
 
@@ -72,7 +71,7 @@ struct ListMode {
                 domainTitle: "Blocked Domains", domainHelp: "Cannot remove while blocklist is active",
                 domainFooter: "Paste a URL or a list of domains (separated by commas, spaces or new lines) to add them right away.",
                 activeDomainFooter: "New domains will be blocked immediately.", domainExample: "youtube.com",
-                lockLabel: "Lock Block", lockWarning: "This block cannot be cancelled once started", startLabel: "Start Block",
+                lockLabel: "Lock Block", startLabel: "Start Block",
                 presets: [
                     .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil),
                     .init(name: "News & Reddit", icon: "newspaper", domains: ["reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com", "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"], subtitle: nil),
@@ -101,7 +100,7 @@ struct ListMode {
                 domainTitle: "Allowed Domains", domainHelp: "Cannot remove while allow list is active",
                 domainFooter: "Only these domains will be accessible. All other websites will be blocked.",
                 activeDomainFooter: nil, domainExample: "google.com",
-                lockLabel: "Lock Allow List", lockWarning: "This allow list cannot be cancelled once started", startLabel: "Start Allow List",
+                lockLabel: "Lock Allow List", startLabel: "Start Allow List",
                 presets: [
                     .init(name: "Work Focus", icon: "briefcase", domains: ["google.com", "gmail.com", "github.com", "stackoverflow.com", "slack.com", "notion.com", "linear.app", "figma.com"], subtitle: "Productivity apps and tools"),
                     .init(name: "Study Mode", icon: "book", domains: ["google.com", "wikipedia.org", "khanacademy.org", "coursera.org", "wolframalpha.com"], subtitle: "Educational resources")

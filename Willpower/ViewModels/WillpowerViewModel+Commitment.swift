@@ -42,6 +42,9 @@ extension WillpowerViewModel: EmergencyUnlocking {
             setCommitmentDelay(commitmentDelay)
         case .emergencyUnlock:
             setEmergencyUnlockEnabled(false)
+        case .appDeletion:
+            // Only an iPhone has this setting.
+            break
         }
         hidePendingChange(change)
     }

@@ -67,8 +67,8 @@ final class WillpowerViewModel {
     /// The waiting period in force, and the one the user asked for last.
     private(set) var commitmentDelay = 0
     private(set) var requestedCommitmentDelay = 0
-    private(set) var isEmergencyUnlockEnabled = true
-    private(set) var requestedEmergencyUnlock = true
+    private(set) var isEmergencyUnlockEnabled = false
+    private(set) var requestedEmergencyUnlock = false
     private(set) var pendingChanges: [PendingChange] = []
     private(set) var emergencyRequest: EmergencyRequest?
     private(set) var emergencyAvailability: EmergencyUnlock.Availability = .available

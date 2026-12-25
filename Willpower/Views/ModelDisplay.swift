@@ -91,7 +91,31 @@ extension PendingChange {
             return seconds == 0 ? "Turn Commitment off" : "Shorten Commitment to \(waitDescription(seconds))"
         case .emergencyUnlock:
             return "Allow emergency unlock"
+        case .appDeletion:
+            return "Allow deleting apps"
         }
+    }
+}
+
+/// Allowlists only. A site added to a blocklist always counts at once.
+struct StrictModeSection: View {
+    @Binding var isStrict: Bool
+    let block: ActiveBlock?
+    let commitmentDelay: Int
+
+    var body: some View {
+        Section {
+            Toggle("Strict Mode", isOn: $isStrict)
+        } footer: {
+            Text(note)
+        }
+    }
+
+    private var note: String {
+        if isStrict { return "Sites you add during a block stay blocked until it ends." }
+        if block?.allowsAdditions == false { return "The running block stays strict until it ends. This change counts from the next one." }
+        let additions = commitmentDelay > 0 ? "Sites you add open after your Commitment wait." : "Sites you add during a block open right away."
+        return "\(additions) Run a new list like this first and add what's missing. Then turn on Strict Mode, so forgotten sites stay blocked until the block ends."
     }
 }
 

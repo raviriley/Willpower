@@ -111,6 +111,13 @@ public enum DaemonCore {
         case .cancelEmergencyUnlock:
             mutableState.emergencyRequest = nil
 
+        case .adoptUnlock(let release):
+            EmergencyUnlock.adopt(release, state: &mutableState, now: now)
+
+        case .setAppDeletionPrevented(let isPrevented):
+            Commitment.setAppDeletionPrevented(isPrevented, state: &mutableState, now: now)
+            configChanged = true
+
         case .adoptBlock(let block):
             adopt(block, in: &mutableState, now: now)
         }
@@ -166,6 +173,8 @@ public enum DaemonCore {
                 state.activeBlocks[index].domains = block.allowsAdditions
                     ? list.domains
                     : block.domains.filter { list.domains.contains($0) }
+                // Turning Strict Mode on counts at once. Turning it off waits for the block to end.
+                state.activeBlocks[index].allowsAdditions = block.allowsAdditions && !list.isStrict
             }
         }
     }
@@ -182,6 +191,7 @@ public enum DaemonCore {
                 state.activeBlocks[index].expiresAt = end
             }
             state.activeBlocks[index].isLocked = state.activeBlocks[index].isLocked || block.isLocked
+            state.activeBlocks[index].allowsAdditions = state.activeBlocks[index].allowsAdditions && block.allowsAdditions
         } else {
             state.activeBlocks.removeAll { $0.blocklistId == block.blocklistId }
             state.activeBlocks.append(block)

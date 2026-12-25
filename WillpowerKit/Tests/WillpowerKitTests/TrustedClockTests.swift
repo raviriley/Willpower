@@ -112,6 +112,22 @@ struct TrustedClockTests {
         #expect(anchor.newTimeZone == nil)
     }
 
+    @Test func aTimeZoneTheSystemFoundCountsAtOnce() {
+        func automatic(_ zone: String, at seconds: TimeInterval, boot: String = "a") -> ClockReading {
+            var reading = reading(wall: seconds, uptime: 100 + seconds, boot: boot, zone: zone)
+            reading.isTimeZoneAutomatic = true
+            return reading
+        }
+        var anchor = TrustedClock.advance(verified, reading: automatic(home, at: 5))
+        let landed = automatic("Asia/Tokyo", at: 10)
+        anchor = TrustedClock.advance(anchor, reading: landed)
+        #expect(anchor.timeZone == "Asia/Tokyo" && anchor.newTimeZone == nil)
+        #expect(TrustedClock.alternateContexts(anchor, reading: landed).isEmpty)
+        // Also when the Mac was off during the flight.
+        anchor = TrustedClock.advance(anchor, reading: automatic("Europe/London", at: 50_000, boot: "b"))
+        #expect(anchor.timeZone == "Europe/London")
+    }
+
     @Test func switchingTimeZonesBackRestartsTheDay() {
         var anchor = TrustedClock.advance(verified, reading: reading(wall: 5, uptime: 105, zone: "Asia/Tokyo"))
         anchor = TrustedClock.advance(anchor, reading: reading(wall: 80_000, uptime: 80_100))

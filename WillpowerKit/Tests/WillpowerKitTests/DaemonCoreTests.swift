@@ -452,10 +452,12 @@ extension DaemonCoreTests {
         let expected: Set<String> = mode == .block
             ? ["kept.com", "removed.com", "added.com"]
             : (allowsAdditions ? ["kept.com", "added.com"] : ["kept.com"])
+        // Turning additions off counts at once. Turning them on waits for the next block.
+        let allowsMore = mode == .block && allowsAdditions
         #expect(Set(block.domains) == expected)
         #expect(block.mode == mode)
         #expect(block.id == original.id)
-        #expect(try jsonObject(block)["allowsAdditions"] as? Bool == allowsAdditions)
+        #expect(try jsonObject(block)["allowsAdditions"] as? Bool == allowsMore)
     }
 
     @Test func additionsSettingIsCopiedForScheduleAndVisitActivation() throws {

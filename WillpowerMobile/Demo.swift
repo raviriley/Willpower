@@ -33,6 +33,7 @@ struct DemoView: View {
         case "home": HomeView(model: model)
         case "lists": ListsView(model: model)
         case "editor": if let list = model.lists.first { NavigationStack { ListEditorView(model: model, listId: list.id) } }
+        case "allowlist": if let list = model.lists.last { NavigationStack { ListEditorView(model: model, listId: list.id) } }
         case "schedule": ScheduleEditorView(draft: ScheduleDraft(), onSave: { _ in }, onDelete: {})
         case "start": if let list = model.lists.last { StartBlockView(model: model, list: list) }
         case "settings": SettingsView(model: model)

@@ -67,6 +67,7 @@ List the source files with `git ls-files '*.swift'`.
 - `Willpower/ViewModels/WillpowerViewModel.swift`: app state, local storage, and commands to the daemon.
 - `Willpower/AppEnforcer.swift`: warns before blocked apps close.
 - `WillpowerMobile/PhoneModel.swift`: the iPhone app's state and commands.
+- `WillpowerMobile/ReturnToWillpowerIntent.swift`: the Shortcuts action that leaves Settings during a locked block. `Views/HardeningGuide.swift` explains its setup.
 - `WillpowerMobileShared/PhoneStore.swift` and `PhoneEnforcer.swift`: the iPhone's saved state and Screen Time settings.
 - `Willpower/DaemonManager.swift`: `SMAppService.daemon` registration.
 - `CHANGELOG.md`: release notes.

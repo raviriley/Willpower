@@ -21,6 +21,7 @@ struct WillpowerMobileApp: App {
         }
         .backgroundTask(.appRefresh(Self.refreshTask)) {
             await scheduleRefresh()
+            await model.waitForAuthorization()
             await model.refresh()
             await model.cloudSync.refresh()
         }

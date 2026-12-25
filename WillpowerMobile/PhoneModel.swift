@@ -26,6 +26,9 @@ final class PhoneModel: EmergencyUnlocking {
     @ObservationIgnored private var lastPushed: SyncSnapshot?
     /// False when the saved file could not be read. Syncing then would delete lists on every device.
     @ObservationIgnored private var isLoaded = false
+    @ObservationIgnored private let launchedAt = ContinuousClock.now
+    /// How long iOS may take after launch to say that access is on.
+    private static let authorizationGrace: Duration = .seconds(10)
 
     private static let setupKey = "hasFinishedSetup"
     private static let syncKey = "sync"
@@ -61,7 +64,9 @@ final class PhoneModel: EmergencyUnlocking {
     var lists: [BlocklistConfig] { DaemonCore.desiredLists(in: state) }
     var settings: SyncedSettings { Commitment.requestedSettings(in: state) }
     var runningBlocks: [ActiveBlock] { state.activeBlocks.filter { $0.isRunning(at: now) } }
-    var isGuarded: Bool { PhoneEnforcer.isGuarded(state, now: now) }
+    var areAppsKept: Bool { state.mustKeepApps(at: now) }
+    /// The switch as the user left it, including a change that still waits.
+    var preventsAppDeletion: Bool { Commitment.requestedAppDeletionPrevention(in: state) }
 
     var isEmergencyUnlockEnabled: Bool { state.emergencyUnlockEnabled }
     var emergencyAvailability: EmergencyUnlock.Availability { EmergencyUnlock.availability(in: state, now: now) }
@@ -160,6 +165,7 @@ final class PhoneModel: EmergencyUnlocking {
 
     func setCommitmentDelay(_ seconds: Int) { send(.updateCommitmentDelay(seconds: seconds)) }
     func setEmergencyUnlockEnabled(_ isEnabled: Bool) { send(.setEmergencyUnlockEnabled(isEnabled: isEnabled)) }
+    func setAppDeletionPrevented(_ isPrevented: Bool) { send(.setAppDeletionPrevented(isPrevented: isPrevented)) }
     func requestEmergencyUnlock(of block: ActiveBlock) { send(.requestEmergencyUnlock(blockId: block.id)) }
     func confirmEmergencyUnlock(of block: ActiveBlock) { send(.confirmEmergencyUnlock(blockId: block.id)) }
     func cancelEmergencyUnlock() { send(.cancelEmergencyUnlock) }
@@ -183,6 +189,8 @@ final class PhoneModel: EmergencyUnlocking {
             setCommitmentDelay(state.commitmentDelay)
         case .emergencyUnlock:
             setEmergencyUnlockEnabled(false)
+        case .appDeletion:
+            setAppDeletionPrevented(true)
         }
     }
 
@@ -198,6 +206,13 @@ final class PhoneModel: EmergencyUnlocking {
             errorMessage = "Screen Time access was not granted. \(error.localizedDescription)"
         }
     }
+
+    /// Waits until it is clear whether access is on, so a background refresh does not end without reporting it.
+    func waitForAuthorization() async {
+        while !isAuthorizationKnown, !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+    }
+
+    private var isAuthorizationKnown: Bool { isAuthorized || ContinuousClock.now - launchedAt > Self.authorizationGrace }
 
     private func authorizationChanged(to status: AuthorizationStatus) {
         let isAllowed = switch status {
@@ -255,8 +270,10 @@ final class PhoneModel: EmergencyUnlocking {
             lists: lists,
             triggers: DaemonCore.desiredTriggers(in: state),
             blocks: SyncSnapshot.shareable(runningBlocks),
+            unlocks: state.releases,
             settings: settings,
-            devices: [SyncedDevice(id: deviceID, name: UIDevice.current.name, kind: isPad ? .pad : .phone,
+            // The other devices warn at once when access is off, so say nothing until that is certain.
+            devices: !isAuthorizationKnown ? [] : [SyncedDevice(id: deviceID, name: UIDevice.current.name, kind: isPad ? .pad : .phone,
                                    lastSeen: Date(timeIntervalSince1970: hour), isProtected: isAuthorized || !hasFinishedSetup)]
         )
     }

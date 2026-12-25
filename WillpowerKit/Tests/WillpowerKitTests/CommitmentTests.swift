@@ -148,6 +148,41 @@ struct CommitmentTests {
     }
 }
 
+struct AppDeletionTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let calendar = TrustedClock.calendar(timeZone: "UTC")
+
+    @Test func allowingDeletionWaitsLikeAnyOtherLoosening() {
+        var state = WillpowerState(commitmentDelay: 86_400)
+        #expect(state.mustKeepApps(at: now))
+        _ = DaemonCore.apply(.setAppDeletionPrevented(isPrevented: false), to: &state, now: now)
+        #expect(state.mustKeepApps(at: now) && !Commitment.requestedAppDeletionPrevention(in: state))
+        _ = DaemonCore.apply(.setAppDeletionPrevented(isPrevented: true), to: &state, now: now + 60)
+        #expect(state.pendingChanges.isEmpty)
+        _ = DaemonCore.apply(.setAppDeletionPrevented(isPrevented: false), to: &state, now: now + 120)
+        DaemonCore.tick(&state, now: now + 86_520, calendar: calendar)
+        #expect(!state.mustKeepApps(at: now + 86_520))
+        #expect(state.mustKeepTimeAutomatic(at: now + 86_520))
+    }
+
+    @Test func aLockedBlockAlwaysKeepsTheApps() {
+        let list = BlocklistConfig(name: "A", domains: ["a.com"])
+        var state = WillpowerState(blocklists: [list])
+        _ = DaemonCore.apply(.setAppDeletionPrevented(isPrevented: false), to: &state, now: now)
+        #expect(!state.preventsAppDeletion && !state.mustKeepApps(at: now) && !state.mustKeepTimeAutomatic(at: now))
+        state.activeBlocks = [ActiveBlock(list: list, reason: .timeBasedTrigger, startedAt: now, expiresAt: now + 60, isLocked: true)]
+        #expect(state.mustKeepApps(at: now) && !state.mustKeepApps(at: now + 60))
+    }
+
+    @Test func aScheduleKeepsTheTimeAutomatic() {
+        let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [2])
+        var list = BlocklistConfig(name: "A", domains: ["a.com"], triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [window]))])
+        #expect(WillpowerState(blocklists: [list]).mustKeepTimeAutomatic(at: now))
+        list.triggers[0].isEnabled = false
+        #expect(!WillpowerState(blocklists: [list]).mustKeepTimeAutomatic(at: now))
+    }
+}
+
 struct EmergencyUnlockTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let calendar = TrustedClock.calendar(timeZone: "America/Los_Angeles")
@@ -156,6 +191,7 @@ struct EmergencyUnlockTests {
         let everyMinute = ScheduleBasedTrigger.ScheduleWindow(startHour: 0, startMinute: 0, endHour: 23, endMinute: 59, weekdays: ScheduleBasedTrigger.ScheduleWindow.everyday)
         let list = BlocklistConfig(name: "A", domains: ["a.com"], triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [everyMinute]))])
         var state = WillpowerState(blocklists: [list])
+        state.emergencyUnlockEnabled = true
         DaemonCore.tick(&state, now: now, calendar: calendar)
         return state
     }

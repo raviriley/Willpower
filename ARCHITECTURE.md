@@ -39,7 +39,7 @@ The user can change the system clock and time zone, so neither may end a block. 
 
 - **Same boot.** Trusted time moves with the uptime counter. It follows the system clock only while the two are within a minute, and slowly, to absorb hardware drift.
 - **After a restart.** Nothing on the Mac proves how long it was off. Trusted time continues from its last value until `NetworkClock` reads the time from an HTTPS response. The sites it asks cannot be blocked. That correction also moves the end of every block and wait that started while the time was uncertain, except scheduled blocks, which the next pass starts again with the right end.
-- **Time zone.** Schedules keep the old time zone for a day after a change, or for the Commitment period if that is longer.
+- **Time zone.** Schedules follow a new time zone at once if the system found it by itself, and the user could not have picked it. After a change by hand, both time zones count for a day, or for the Commitment period if that is longer. No system API says who made a change. So the change counts as the system's only if the time zone was automatic at the readings before and after it. The daemon reads that setting from `com.apple.timezone.auto`. On an iPhone it is known only while Willpower itself keeps the time automatic, which it does as long as a schedule is on.
 
 When the system clock or time zone disagrees with trusted time, a schedule starts if either reading says it should. A block ends only by trusted time. `state.clockOffset` holds the difference, so the app shows the right countdown.
 
@@ -51,13 +51,13 @@ A block starts in one of three ways.
 - **Schedule.** When a list's schedule window is active and the list has no running block, the daemon starts a locked block that ends with the window. If one schedule ends while another is active, the next window copies the list as it is at the handoff in the same loop pass, keeping the block ID so the sites stay blocked without a false end notification.
 - **Visit count.** `BrowserMonitor` checks the active tab of each running browser every second. It reports a match at most once every 30 seconds per pattern. When the visits for a trigger's patterns reach its limit, the daemon starts a locked block for the trigger's duration and resets the counts. The block covers either one domain or a whole list, depending on the pattern's action.
 
-A block that starts from a list copies the list's domains, apps, keywords, adult site setting, mode, and allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended. It also ignores a locked start request with no end time, because nothing could ever remove that block. It also never starts a block from a list that blocks nothing, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
+A block that starts from a list copies the list's domains, apps, keywords, adult site setting, mode, and Strict Mode. The daemon ignores a start request for a list that already has a locked block that has not ended. It also ignores a locked start request with no end time, because nothing could ever remove that block. It also never starts a block from a list that blocks nothing, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
 
 ## How the daemon enforces blocks
 
 `DaemonCore.enforcementTargets` turns the running blocks into domain sets, keywords, and app identifiers. Blocked domains come from blocklists. Allowed domains come from allowlists. The helper skips any domain that is not a plain host name. A running blocklist always wins over an allowlist, also for a subdomain or sister site of a blocked one, an address that contains a blocked keyword, or a known adult site.
 
-When several allowlists run, a site on any of them is allowed. But making or editing an allowlist must not open a site that a locked one keeps closed. So when an allowlist is locked, the block records what every allowlist holds at that moment, in `allowlistLock`. An allowlist that starts later opens only the sites it had then. One that already ran follows its own addition setting. The app says before the start how many sites stay closed.
+When several allowlists run, a site on any of them is allowed. But making or editing an allowlist must not open a site that a locked one keeps closed. So when an allowlist is locked, the block records what every allowlist holds at that moment, in `allowlistLock`. An allowlist that starts later opens only the sites it had then. One that already ran follows its own Strict Mode. The app says before the start how many sites stay closed.
 
 The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each name points at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. `/etc/hosts` has no wildcards, so `SiteCatalog` adds the `www.` form, known subdomains such as `old.reddit.com`, and sister sites such as `x.com` for `twitter.com`. A list that blocks adult sites adds the names in `Willpower/Resources/adult-domains.txt`. The daemon keeps its own copy of that file, because the user can delete the one in the app. The daemon checks the file in every loop and writes it again if someone edited its section. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
 
@@ -85,18 +85,20 @@ You can stop an unlocked block from the app at any time. The daemon rejects a st
 
 ### Emergency unlock
 
-A locked block has one early way out, and it is slow on purpose. You ask for it, wait 30 minutes with the block still on, and then confirm within 10 minutes. A request that nobody confirms lapses and costs nothing. One unlock works per week. After an unlock, the list's schedule stays quiet until the block would have ended, but for a day at most. The unlock ends the block on that device only.
+A locked block has one early way out, and it is slow on purpose. You ask for it, wait 30 minutes with the block still on, and then confirm within 10 minutes. A request that nobody confirms lapses and costs nothing. One unlock works per week. After an unlock, the list's schedule stays quiet until the block would have ended, but for a day at most.
 
-You can turn emergency unlock off in Settings. Turning it on again while a locked block runs takes effect after that block ends. `EmergencyUnlock` holds these rules.
+With sync on, the unlock ends the block on every device and uses up the week for all of them. It travels as a `BlockRelease`. Each device ends its copy of the block, blocks on the same list that ran before the unlock, and the same schedule. Two blocks stay: one that was limited to another device, and any block on a device where emergency unlock is off. Otherwise, turning it on elsewhere would be a way around that.
+
+Emergency unlock is off until the user turns it on in Settings. Turning it on while a locked block runs takes effect after that block ends. `EmergencyUnlock` holds these rules.
 
 ## Rules for changing a running block
 
 A locked block exists to hold you to a decision you made earlier. So a change to a list never loosens a running locked block beyond what the list allowed when the block started. `DaemonCoreTests.swift` covers the daemon side of each rule below.
 
 - Extending a timed block still in daemon state only moves its end later, even if its old end passed before the command was processed. Commands run before expired blocks are removed in each loop. The block keeps its copied domains, mode, addition setting, lock, reason, and start time.
-- A running block keeps the mode and allowlist addition setting it copied at the start. The app disables the **Allow sites I add during a block right away** toggle while the list runs.
+- A running block keeps the mode it copied at the start. Turning on **Strict Mode** for its allowlist counts at once. Turning it off waits until the block ends. The setting is saved as `allowsAdditionsDuringBlock`, its name in 1.x.
 - On a blocklist, sites, apps, and keywords you add are blocked at once. Ones you remove stay blocked until the block ends. The app hides the delete button for those that the running block copied.
-- On an allowlist, sites you remove lose access at once. Sites you add become reachable at once only if the list allowed additions when the block started. Otherwise the running block ignores them.
+- On an allowlist, sites you remove lose access at once. Sites you add become reachable at once, unless the block is strict. A strict block ignores them.
 - When a list is deleted, its unlocked or ended blocks end. A locked block keeps running with the domains it copied until its end time. The app also refuses to delete a list with a running locked block.
 - Blocks that a visit-count trigger started for a single domain belong to no list, so list changes do not affect them.
 
@@ -138,18 +140,24 @@ Some things differ from the Mac:
 - Adult sites are blocked by Apple's own filter instead of the list the Mac uses. That filter cannot run beside an allowlist, so while both run, the app removes the sites on the Mac's list from the allowlist.
 - Allowing a site also opens its subdomains. When a blocklist covers one of them, only the `www.` form of the site is allowed.
 - Visit limits and Mac apps do nothing on an iPhone. Keywords only keep an allowlist from opening a site whose address contains one. The app keeps all of them in the list for the Mac.
-- During a locked block, and always with Commitment on, iOS keeps the date and time automatic and refuses to delete apps.
+- During a locked block, iOS refuses to delete apps. With Commitment on, it also does so between blocks, unless the user turns off **Prevent Deleting Apps**. iOS can protect all apps or none.
+- During a locked block, with Commitment on, or while a schedule is on, iOS keeps the date, time, and time zone automatic.
 
-iOS lets anyone who can open Settings turn off an app's Screen Time access, and no app can prevent that. When it happens, the app reports `isProtected: false`, and the other devices show a warning.
+iOS lets anyone who can open Settings turn off an app's Screen Time access, and no app can prevent that by itself. When it happens, the app reports `isProtected: false`. The other devices show a warning, and a Mac also sends a notification at once and then every day. `ProtectionAlerts` decides when.
+
+`HardeningGuide` explains the two things a user can do about it:
+
+- **A Screen Time passcode someone else keeps.** From iOS 26.4 on, iOS asks for it before it turns off an app's access, but only with Content & Privacy Restrictions on. No API says whether either is set.
+- **A Shortcuts automation** that runs `ReturnToWillpowerIntent` when Settings opens. During a locked block it opens Willpower. An app cannot create an automation, and the trigger is a whole app, not a page in it. `shortcuts://create-automation` opens the right screen, but Apple does not document it.
 
 ## Sync
 
-Sync is off until the user turns it on. `CloudSync` moves items through the user's private iCloud database with `CKSyncEngine`, and their contents are encrypted fields. An item is a list, a visit trigger, a block, the settings, or a device. After its first fetch, `CKSyncEngine` contacts iCloud only when a push notification arrives. So `CloudSync.refresh` also asks iCloud for changes itself: every two minutes on the Mac, and when the iPhone app opens or iOS runs its background refresh. `SyncLedger` decides what to send and how to merge, without any CloudKit, so `SyncLedgerTests` covers it.
+Sync is off until the user turns it on. `CloudSync` moves items through the user's private iCloud database with `CKSyncEngine`, and their contents are encrypted fields. An item is a list, a visit trigger, a block, an emergency unlock, the settings, or a device. After its first fetch, `CKSyncEngine` contacts iCloud only when a push notification arrives. So `CloudSync.refresh` also asks iCloud for changes itself: every two minutes on the Mac, and when the iPhone app opens or iOS runs its background refresh. `SyncLedger` decides what to send and how to merge, without any CloudKit, so `SyncLedgerTests` covers it.
 
 - **Lists, triggers, and settings.** The newest edit wins. A deleted item leaves a marker, so an old copy cannot bring it back. The first settings a device sends never replace the settings of the others.
 - **After a launch.** The local lists may be gone or come from an old backup. So nothing counts as deleted then, and only newer edits replace what the ledger holds.
 - **Blocks.** The stricter version wins: the later end, and locked over unlocked. A block that ended never comes back. A block marked **This Mac Only** or **This Device Only** is not shared. Neither are scheduled blocks, because each device runs the schedules itself.
-- **Stopping.** Ending an unlocked block ends it everywhere. No device can end another's locked block.
+- **Stopping.** Ending an unlocked block ends it everywhere. Only an [emergency unlock](#emergency-unlock) ends another device's locked block.
 
 What arrives goes through the same commands as a local change, so Commitment and the rules for running blocks apply to it. While the Mac's daemon is not running, settings and blocks cannot apply. The app then sends no settings of its own, and applies what it missed when the daemon is back.
 

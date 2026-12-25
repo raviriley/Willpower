@@ -205,7 +205,7 @@ struct StartBlockView: View {
                     }
                 } footer: {
                     Text(isLocked
-                         ? "You can't end it early. Until it ends, no app can be deleted and the date and time can't be changed on this device."
+                         ? "\(lockNote(hasEmergencyUnlock: model.isEmergencyUnlockEnabled)) Until it ends, no app can be deleted and the date and time can't be changed on this device."
                          : "You can end it at any time.")
                 }
 

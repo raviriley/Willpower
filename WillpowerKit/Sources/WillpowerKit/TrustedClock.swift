@@ -8,22 +8,42 @@ public struct ClockReading: Sendable {
     public var uptime: TimeInterval
     public var bootID: String
     public var timeZone: String
+    /// True while the system sets the time zone from the location, so the user cannot pick another.
+    public var isTimeZoneAutomatic: Bool
 
-    public init(wall: Date, uptime: TimeInterval, bootID: String, timeZone: String) {
+    public init(wall: Date, uptime: TimeInterval, bootID: String, timeZone: String, isTimeZoneAutomatic: Bool = false) {
         self.wall = wall
         self.uptime = uptime
         self.bootID = bootID
         self.timeZone = timeZone
+        self.isTimeZoneAutomatic = isTimeZoneAutomatic
     }
 
-    public static func current() -> ClockReading {
+    public static func current(isTimeZoneAutomatic: () -> Bool) -> ClockReading {
         NSTimeZone.resetSystemTimeZone()
-        return ClockReading(
+        var reading = ClockReading(
             wall: Date(),
-            uptime: TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000,
+            uptime: currentUptime(),
             bootID: bootSession(),
             timeZone: TimeZone.current.identifier
         )
+        // Asked after the zone was read. Whoever picks a zone by hand has turned this off before.
+        reading.isTimeZoneAutomatic = isTimeZoneAutomatic()
+        return reading
+    }
+
+    #if os(macOS)
+    public static func current() -> ClockReading {
+        current {
+            // System Settings > General > Date & Time > Set time zone automatically using your current location.
+            CFPreferencesCopyValue("Active" as CFString, "com.apple.timezone.auto" as CFString,
+                                   kCFPreferencesAnyUser, kCFPreferencesCurrentHost) as? Bool ?? false
+        }
+    }
+    #endif
+
+    static func currentUptime() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
     }
 
     private static func bootSession() -> String {
@@ -46,9 +66,11 @@ public struct ClockAnchor: Codable, Sendable, Equatable {
     public var unverifiedSince: Date?
     /// The time zone schedules follow.
     public var timeZone: String
-    /// A time zone the system switched to, which schedules adopt after a day.
+    /// A time zone the user picked, which schedules adopt after a day.
     public var newTimeZone: String?
     public var newTimeZoneSince: Date?
+    /// Whether the system set the time zone at the last reading. Nil in state from before this was recorded.
+    public var isTimeZoneAutomatic: Bool?
 }
 
 /// A clock and calendar a schedule can be read against.
@@ -88,15 +110,18 @@ public enum TrustedClock {
     private static let maximumDriftRate = 0.005
     private static let maximumNetworkCorrection: TimeInterval = 300
 
-    /// Schedules follow a new time zone after `timeZoneDelay`. With a longer Commitment it has to be that long,
-    /// because moving a schedule by a few hours weakens it.
+    /// Schedules follow a time zone the system found by itself at once. One the user picked counts after
+    /// `timeZoneDelay`. With a longer Commitment it has to be that long, because moving a schedule by a few
+    /// hours weakens it.
     public static func advance(_ anchor: ClockAnchor?, reading: ClockReading, network: Date? = nil,
                                timeZoneDelay: TimeInterval = TrustedClock.timeZoneDelay) -> ClockAnchor {
         guard let anchor else {
             return ClockAnchor(trusted: network ?? reading.wall, uptime: reading.uptime, bootID: reading.bootID, isVerified: network != nil,
-                               unverifiedSince: network == nil ? reading.wall.addingTimeInterval(-1) : nil, timeZone: reading.timeZone)
+                               unverifiedSince: network == nil ? reading.wall.addingTimeInterval(-1) : nil, timeZone: reading.timeZone,
+                               isTimeZoneAutomatic: reading.isTimeZoneAutomatic)
         }
         var next = anchor
+        next.isTimeZoneAutomatic = reading.isTimeZoneAutomatic
         next.uptime = reading.uptime
         next.bootID = reading.bootID
         let counted = Self.counted(from: anchor, to: reading)
@@ -123,6 +148,11 @@ public enum TrustedClock {
         if let correction = Self.correction(from: anchor, to: next, reading: reading) {
             next.newTimeZoneSince = next.newTimeZoneSince.map { correction.shift($0, from: $0) }
         }
+
+        let isNew = reading.timeZone != (next.newTimeZone ?? next.timeZone)
+        // Both readings have to agree. Otherwise the user could pick a zone and then turn the setting on.
+        let isFromSystem = isNew && reading.isTimeZoneAutomatic && anchor.isTimeZoneAutomatic == true
+        if isFromSystem { next.timeZone = reading.timeZone }
 
         if reading.timeZone == next.timeZone {
             next.newTimeZone = nil
@@ -222,7 +252,7 @@ public actor NetworkClock {
 
     /// Starts a check at most once a minute, or every six hours when nothing is in doubt.
     public func refresh(isUrgent: Bool) {
-        let uptime = ClockReading.current().uptime
+        let uptime = ClockReading.currentUptime()
         guard !isFetching, uptime - lastAttempt > (isUrgent ? 60 : 21_600) else { return }
         isFetching = true
         lastAttempt = uptime
@@ -239,7 +269,7 @@ public actor NetworkClock {
     public func takeTime() -> Date? {
         defer { latest = nil }
         guard let latest else { return nil }
-        return latest.date.addingTimeInterval(ClockReading.current().uptime - latest.uptime)
+        return latest.date.addingTimeInterval(ClockReading.currentUptime() - latest.uptime)
     }
 
     private func fetch() async {
@@ -254,7 +284,7 @@ public actor NetworkClock {
             request.httpMethod = "HEAD"
             guard let (_, response) = try? await session.data(for: request) as? (Data, HTTPURLResponse),
                   let date = Self.time(date: response.value(forHTTPHeaderField: "Date"), age: response.value(forHTTPHeaderField: "Age")) else { continue }
-            latest = (date, ClockReading.current().uptime)
+            latest = (date, ClockReading.currentUptime())
             return
         }
     }

@@ -85,22 +85,10 @@ struct ListDetailView: View {
                     }
 
                     if mode == .allow {
-                        Section {
-                            Toggle("Allow sites I add during a block right away", isOn: Binding(
-                                get: { blocklist.allowsAdditionsDuringBlock },
-                                set: { value in
-                                    var updated = blocklist
-                                    updated.allowsAdditionsDuringBlock = value
-                                    viewModel.updateBlocklist(updated)
-                                }
-                            ))
-                            .disabled(isBlocklistActive)
-                            Text(blocklist.allowsAdditionsDuringBlock
-                                 ? "Sites you add during a block become available immediately."
-                                 : "Sites you add during a block become available after that block ends.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        StrictModeSection(isStrict: Binding(
+                            get: { blocklist.isStrict },
+                            set: { value in change { $0.isStrict = value } }
+                        ), block: activeBlock, commitmentDelay: viewModel.commitmentDelay)
                     }
 
                     Section("Status") {

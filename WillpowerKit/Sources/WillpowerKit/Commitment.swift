@@ -19,9 +19,15 @@ public enum Commitment {
             case .dailyReset(let hour, let minute): (settings.dailyResetHour, settings.dailyResetMinute) = (hour, minute)
             case .commitmentDelay(let seconds): settings.commitmentDelay = seconds
             case .emergencyUnlock: settings.emergencyUnlockEnabled = true
+            case .appDeletion: break
             }
         }
         return settings
+    }
+
+    /// What the user asked for last. Not part of the synced settings, because it is about one device.
+    public static func requestedAppDeletionPrevention(in state: WillpowerState) -> Bool {
+        state.preventsAppDeletion && !state.pendingChanges.contains { $0.target == .appDeletion }
     }
 
     // MARK: Stricter-of-both rules
@@ -175,6 +181,12 @@ public enum Commitment {
         record(.emergencyUnlock, waits: waits, state: &state, now: now, noEarlierThan: blockEnd) { _ in true }
     }
 
+    static func setAppDeletionPrevented(_ isPrevented: Bool, state: inout WillpowerState, now: Date) {
+        let waits = !isPrevented && state.preventsAppDeletion && state.commitmentDelay > 0
+        if !waits { state.preventsAppDeletion = isPrevented }
+        record(.appDeletion, waits: waits, state: &state, now: now) { _ in true }
+    }
+
     /// Adds, keeps, or clears the pending change for one target. A new request that is at least as strict
     /// as the waiting one keeps its time; any other restarts the wait.
     private static func record(_ target: PendingChange.Target, waits: Bool, state: inout WillpowerState, now: Date,
@@ -231,6 +243,8 @@ public enum Commitment {
                 state.commitmentDelay = seconds
             case .emergencyUnlock:
                 state.emergencyUnlockEnabled = true
+            case .appDeletion:
+                state.preventsAppDeletion = false
             }
         }
         state.lastUpdated = now

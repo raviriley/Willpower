@@ -6,6 +6,7 @@ import os
 
 /// Turns the running blocks into Screen Time settings, and asks iOS to wake Willpower when something has to change.
 nonisolated enum PhoneEnforcer {
+    private static var store: ManagedSettingsStore { ManagedSettingsStore(named: .init("willpower")) }
     private static let log = Logger(subsystem: WillpowerLogger.appSubsystem, category: "PhoneEnforcer")
 
     /// Safe to call at any time. Returns false when iOS refused to watch a schedule.
@@ -16,13 +17,11 @@ nonisolated enum PhoneEnforcer {
         return planWakes(data, now: now)
     }
 
-    /// True while leaving Willpower has to be hard: during a locked block, and always with Commitment on.
-    static func isGuarded(_ state: WillpowerState, now: Date) -> Bool {
-        state.commitmentDelay > 0 || state.hasHeldBlock(at: now)
-    }
+    /// True while iOS keeps the date, time, and time zone automatic for Willpower. Turning Screen Time access off clears it.
+    static var isTimeAutomatic: Bool { store.dateAndTime.requireAutomaticDateAndTime == true }
 
     private static func applySettings(_ data: PhoneData, now: Date) {
-        let store = ManagedSettingsStore(named: .init("willpower"))
+        let store = store
         let picked = data.apps.enforced
         store.shield.applications = picked.apps.isEmpty ? nil : picked.apps
         store.shield.applicationCategories = picked.categories.isEmpty ? nil : .specific(picked.categories)
@@ -32,9 +31,8 @@ nonisolated enum PhoneEnforcer {
         targets.closeAdultSites(listedIn: adultDomains)
         store.webContent.blockedByFilter = webFilter(targets)
 
-        let isGuarded = isGuarded(data.state, now: now)
-        store.application.denyAppRemoval = isGuarded ? true : nil
-        store.dateAndTime.requireAutomaticDateAndTime = isGuarded ? true : nil
+        store.application.denyAppRemoval = data.state.mustKeepApps(at: now) ? true : nil
+        store.dateAndTime.requireAutomaticDateAndTime = data.state.mustKeepTimeAutomatic(at: now) ? true : nil
     }
 
     /// Apple's adult filter cannot run beside an allowlist, so an allowlist is checked against Willpower's own list.

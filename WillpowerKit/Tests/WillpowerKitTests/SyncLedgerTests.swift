@@ -154,4 +154,37 @@ struct SyncLedgerTests {
         let everywhere = block(work, duration: 60)
         #expect(SyncSnapshot.shareable([local, scheduled, everywhere]) == [everywhere])
     }
+
+    @Test func anUnlockReachesTheOtherDevicesAndIsForgottenAfterAWeek() {
+        var pair = Pair()
+        let work = list("Work", ["a.com"])
+        let shared = block(work, duration: 3 * 86_400)
+        pair.mac.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now)
+        pair.exchange()
+        let unlock = BlockRelease(blockId: shared.id, listId: work.id, releasedAt: now + 60, until: now + 86_460)
+        pair.mac.record(SyncSnapshot(lists: [work], unlocks: [unlock]), now: now + 60)
+        pair.exchange()
+        #expect(pair.phone.snapshot().unlocks == [unlock])
+        #expect(pair.phone.snapshot().blocks.isEmpty)
+        // The Mac drops its own note once the schedule may run again. The phone may still have to hear of it.
+        pair.mac.record(SyncSnapshot(lists: [work]), now: now + 2 * 86_400)
+        #expect(pair.mac.snapshot().unlocks == [unlock])
+        pair.mac.record(SyncSnapshot(lists: [work]), now: now + 8 * 86_400)
+        pair.exchange()
+        #expect(pair.phone.snapshot().unlocks.isEmpty)
+    }
+
+    @Test func aPhoneWithoutAccessIsReportedAtOnceAndThenDaily() {
+        var alerts = ProtectionAlerts()
+        var phone = SyncedDevice(id: UUID(), name: "Phone", kind: .phone, lastSeen: now, isProtected: false)
+        let mac = SyncedDevice(id: UUID(), name: "Mac", kind: .mac, lastSeen: now, isProtected: false)
+        #expect(alerts.due(for: [phone, mac], now: now) == [phone])
+        #expect(alerts.due(for: [phone, mac], now: now + 86_399).isEmpty)
+        #expect(alerts.due(for: [phone, mac], now: now + 86_400) == [phone])
+        phone.isProtected = true
+        #expect(alerts.due(for: [phone], now: now + 86_500).isEmpty)
+        phone.isProtected = false
+        #expect(alerts.due(for: [phone], now: now + 86_600) == [phone])
+        #expect(alerts.due(for: [phone], now: now + 40 * 86_400).isEmpty)
+    }
 }

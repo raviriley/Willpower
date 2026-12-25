@@ -38,11 +38,12 @@ Version 2.0 added these keys, and a file without them still loads:
 | --- | --- |
 | `commitmentDelay` | Seconds a weaker change waits. 0 means Commitment is off. |
 | `pendingChanges` | Changes that wait, each with `target`, `requestedAt`, and `appliesAt` |
-| `emergencyUnlockEnabled` | Whether emergency unlock can be used |
+| `emergencyUnlockEnabled` | Whether emergency unlock can be used. Off by default. |
 | `emergencyRequest` | The open request, with `blockId`, `requestedAt`, `opensAt`, and `closesAt` |
-| `emergencyUnlocks` | When the last unlock was used |
-| `releases` | Blocks ended by an emergency unlock, each with `releasedAt` and `until`. Their lists' schedules stay quiet until `until`, and sync does not bring back a block of the list that started before `releasedAt`. |
-| `clock` | The last trusted time and the uptime and boot it was taken at |
+| `emergencyUnlocks` | When unlocks were used in the last week, on any synced device |
+| `releases` | Blocks ended by an emergency unlock, each with `releasedAt`, `until`, and `isLocalOnly`. Their lists' schedules stay quiet until `until`, and sync does not bring back a block of the list that started before `releasedAt`. |
+| `preventsAppDeletion` | Used on iPhone only |
+| `clock` | The last trusted time, the uptime and boot it was taken at, and the time zone schedules follow |
 | `clockOffset` | Seconds from the system clock to trusted time |
 | `listsWithDeviceApps` | Used on iPhone only |
 
@@ -85,7 +86,7 @@ A command file holds a `CommandWrapper`:
 
 ## Command list
 
-`DaemonCommand` in `WillpowerKit/Sources/WillpowerKit/Models.swift` has 14 cases. Print them with this command:
+`DaemonCommand` in `WillpowerKit/Sources/WillpowerKit/Models.swift` has 16 cases. Print them with this command:
 
 ```sh
 sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swift
@@ -106,4 +107,6 @@ sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swi
 | `requestEmergencyUnlock` | `blockId` | You ask for an emergency unlock | Starts the 30-minute wait. Ignored if the block is not locked or the week's unlock is used. |
 | `confirmEmergencyUnlock` | `blockId` | You confirm it | Ends the block if the wait is over and the 10 minutes to confirm are not. |
 | `cancelEmergencyUnlock` | None | You choose **Keep Blocking** | Drops the request. |
+| `adoptUnlock` | `BlockRelease` | Sync brings an emergency unlock from another device | Counts it for the week. If emergency unlock is on here, ends the block and keeps its list's schedule quiet until `until`. The other device timed the wait, and the daemon trusts it. |
+| `setAppDeletionPrevented` | `isPrevented` | Never. The iPhone app applies it to its own state. | Turns the protection on at once. Turning it off waits for Commitment. |
 | `adoptBlock` | `ActiveBlock` | Sync brings a block from another device | Starts the block, or makes the running one longer or locked. Never makes it weaker. |

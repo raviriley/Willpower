@@ -6,6 +6,7 @@ import WillpowerSync
 extension WillpowerViewModel {
     static let syncKey = "willpower.local.sync"
     private static let deviceIDKey = "willpower.local.deviceID"
+    private static let protectionAlertsKey = "willpower.local.protectionAlerts"
     /// CloudKit pushes changes on its own when it can. This covers the times it cannot.
     private static let refreshInterval: TimeInterval = 120
     /// Updating the helper stops it for a moment, which should not alarm the other devices.
@@ -32,6 +33,8 @@ extension WillpowerViewModel {
         defaults.set(isOn, forKey: Self.syncKey)
         if isOn {
             startSync(isResuming: false)
+            // For the warning that blocking was switched off on another device.
+            Task { await BlockNotifier.shared.requestAuthorization() }
         } else {
             cloudSync.stop()
             lastPushed = nil
@@ -58,6 +61,7 @@ extension WillpowerViewModel {
             missedRemoteChanges = false
             cloudSync.replay()
         }
+        warnAboutUnprotectedDevices()
         let snapshot = localSnapshot()
         if snapshot != lastPushed {
             lastPushed = snapshot
@@ -67,6 +71,15 @@ extension WillpowerViewModel {
             lastSyncRefresh = Date()
             Task { await cloudSync.refresh() }
         }
+    }
+
+    private func warnAboutUnprotectedDevices() {
+        let saved = defaults.data(forKey: Self.protectionAlertsKey).flatMap { try? JSONDecoder().decode(ProtectionAlerts.self, from: $0) }
+        var alerts = saved ?? ProtectionAlerts()
+        let devices = alerts.due(for: otherDevices, now: now)
+        guard alerts != saved, let data = try? JSONEncoder().encode(alerts) else { return }
+        defaults.set(data, forKey: Self.protectionAlertsKey)
+        devices.forEach(BlockNotifier.shared.postBlockingIsOff)
     }
 
     func recordEndedBlock(_ block: ActiveBlock) {
@@ -81,6 +94,7 @@ extension WillpowerViewModel {
             lists: blocklists,
             triggers: independentTriggers,
             blocks: SyncSnapshot.shareable(daemonState.activeBlocks.filter { $0.isRunning(at: now) && $0.id != endedBlock }),
+            unlocks: daemonState.releases,
             // Without the daemon, settings from other devices have not taken effect here, so these may be old.
             settings: isDaemonRunning ? SyncedSettings(
                 dailyResetHour: dailyResetHour, dailyResetMinute: dailyResetMinute,

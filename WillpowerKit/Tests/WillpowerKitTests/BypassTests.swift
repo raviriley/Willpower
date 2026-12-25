@@ -104,10 +104,47 @@ struct BypassTests {
         #expect(SiteCatalog.screenTimeDomains(allowing: ["google.com"], blocking: ["youtube.com"]) == ["google.com"])
     }
 
+    @Test func strictModeStaysOnUntilTheBlockEnds() {
+        var list = BlocklistConfig(name: "Work", domains: ["docs.com"], mode: .allow)
+        var state = WillpowerState(blocklists: [list])
+        start(list, isLocked: true, in: &state, at: now)
+        func update(_ time: Date, _ edit: (inout BlocklistConfig) -> Void) {
+            edit(&list)
+            _ = DaemonCore.apply(.updateBlocklists([list]), to: &state, now: time)
+        }
+        // A new list opens what the user forgot at once.
+        update(now + 10) { $0.domains.append("mail.com") }
+        #expect(allowed(state, at: now + 10) == ["docs.com", "mail.com"])
+        // Strict from here on. The site added together with the switch was still allowed.
+        update(now + 20) { $0.isStrict = true; $0.domains.append("wiki.com") }
+        update(now + 30) { $0.domains.append("reddit.com") }
+        #expect(allowed(state, at: now + 30) == ["docs.com", "mail.com", "wiki.com"])
+        update(now + 40) { $0.isStrict = false }
+        update(now + 50) { $0.domains.append("news.com") }
+        #expect(allowed(state, at: now + 50) == ["docs.com", "mail.com", "wiki.com"])
+        // The next block has everything.
+        DaemonCore.tick(&state, now: now + 3_600, calendar: TrustedClock.calendar(timeZone: "UTC"))
+        start(list, isLocked: true, in: &state, at: now + 3_700)
+        #expect(allowed(state, at: now + 3_700).count == 5)
+    }
+
+    @Test func joiningAStrictBlockMakesTheRunningOneStrict() {
+        var list = BlocklistConfig(name: "Work", domains: ["docs.com"], mode: .allow)
+        var state = WillpowerState(blocklists: [list])
+        start(list, isLocked: true, in: &state, at: now)
+        var strict = list
+        strict.isStrict = true
+        _ = DaemonCore.apply(.adoptBlock(block(strict, for: day)), to: &state, now: now + 10)
+        list.domains.append("reddit.com")
+        _ = DaemonCore.apply(.updateBlocklists([list]), to: &state, now: now + 20)
+        #expect(allowed(state, at: now + 20) == ["docs.com"])
+    }
+
     // MARK: Emergency unlock
 
     private func unlocked(_ block: ActiveBlock, list: BlocklistConfig) -> WillpowerState {
         var state = WillpowerState(blocklists: [list], activeBlocks: [block])
+        state.emergencyUnlockEnabled = true
         _ = DaemonCore.apply(.requestEmergencyUnlock(blockId: block.id), to: &state, now: now)
         _ = DaemonCore.apply(.confirmEmergencyUnlock(blockId: block.id), to: &state, now: now.addingTimeInterval(1_800))
         return state
@@ -139,6 +176,94 @@ struct BypassTests {
         #expect(state.activeBlocks.count == 1)
     }
 
+    /// Two devices that both run the block, and what the second one does after the first confirmed an unlock.
+    private func hearOfUnlock(_ state: WillpowerState, on other: inout WillpowerState, at time: Date) {
+        var ledger = SyncLedger()
+        ledger.record(SyncSnapshot(blocks: SyncSnapshot.shareable(other.activeBlocks)), now: now)
+        ledger.record(SyncSnapshot(blocks: SyncSnapshot.shareable(state.activeBlocks), unlocks: state.releases), now: time)
+        for command in ledger.snapshot().blockCommands(for: other, ended: ledger.endedBlocks, now: time) {
+            _ = DaemonCore.apply(command, to: &other, now: time)
+        }
+        #expect(ledger.snapshot().blockCommands(for: other, ended: ledger.endedBlocks, now: time).isEmpty)
+    }
+
+    @Test func anUnlockEndsTheBlockOnEveryDeviceAndCountsForAll() {
+        let list = BlocklistConfig(name: "Games", domains: ["a.com"])
+        let shared = block(list, for: 3 * day)
+        let later = now + 1_860
+        let mac = unlocked(shared, list: list)
+        var phone = WillpowerState(blocklists: [list], activeBlocks: [shared])
+        phone.emergencyUnlockEnabled = true
+        _ = DaemonCore.apply(.requestEmergencyUnlock(blockId: shared.id), to: &phone, now: now + 600)
+        hearOfUnlock(mac, on: &phone, at: later)
+        #expect(phone.activeBlocks.isEmpty && phone.emergencyRequest == nil)
+        #expect(EmergencyUnlock.availability(in: phone, now: later) == .usedUntil(now + 1_800 + 604_800))
+        #expect(EmergencyUnlock.availability(in: phone, now: later) == EmergencyUnlock.availability(in: mac, now: later))
+
+        // A device that was off for two days ends its copy too, and nothing brings the block back.
+        var ipad = WillpowerState(blocklists: [list], activeBlocks: [shared])
+        ipad.emergencyUnlockEnabled = true
+        hearOfUnlock(mac, on: &ipad, at: now + 2 * day)
+        #expect(ipad.activeBlocks.isEmpty)
+    }
+
+    @Test func anUnlockEndsTheSameScheduleOnEveryDevice() {
+        let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 0, startMinute: 0, endHour: 23, endMinute: 59, weekdays: ScheduleBasedTrigger.ScheduleWindow.everyday)
+        let list = BlocklistConfig(name: "Games", domains: ["a.com"], triggers: [.scheduleBased(ScheduleBasedTrigger(windows: [window]))])
+        let calendar = TrustedClock.calendar(timeZone: "America/Los_Angeles")
+        let scheduled = DaemonCore.evaluateTriggers(state: WillpowerState(blocklists: [list]), triggerEvaluator: TriggerEvaluator(), now: now, calendar: calendar)
+        let mac = unlocked(scheduled.activeBlocks[0], list: list)
+        // This phone was off, and started the schedule by itself after the unlock.
+        let later = now + 3_600
+        var phone = WillpowerState(blocklists: [list])
+        phone.emergencyUnlockEnabled = true
+        DaemonCore.tick(&phone, now: later, calendar: calendar)
+        #expect(phone.activeBlocks.count == 1)
+        hearOfUnlock(mac, on: &phone, at: later)
+        DaemonCore.tick(&phone, now: later + 5, calendar: calendar)
+        #expect(phone.activeBlocks.isEmpty)
+    }
+
+    @Test func anUnlockElsewhereDoesNotOpenADeviceThatHasTheExitOff() {
+        let list = BlocklistConfig(name: "Games", domains: ["a.com"])
+        let shared = block(list, for: day)
+        var phone = WillpowerState(blocklists: [list], activeBlocks: [shared])
+        hearOfUnlock(unlocked(shared, list: list), on: &phone, at: now + 1_860)
+        #expect(phone.activeBlocks == [shared])
+        // It still uses up the week.
+        phone.activeBlocks = []
+        _ = DaemonCore.apply(.setEmergencyUnlockEnabled(isEnabled: true), to: &phone, now: now + 1_900)
+        #expect(EmergencyUnlock.availability(in: phone, now: now + 1_900) == .usedUntil(now + 1_800 + 604_800))
+    }
+
+    @Test func blocksLimitedToOneDeviceKeepTheirOwnEnd() {
+        let list = BlocklistConfig(name: "Games", domains: ["a.com"])
+        var macOnly = block(list, for: day), phoneOnly = block(list, for: day)
+        macOnly.isLocalOnly = true
+        phoneOnly.isLocalOnly = true
+        let shared = block(list, for: day)
+        for (used, kept) in [(macOnly, shared), (shared, phoneOnly)] {
+            var phone = WillpowerState(blocklists: [list], activeBlocks: [kept])
+            phone.emergencyUnlockEnabled = true
+            hearOfUnlock(unlocked(used, list: list), on: &phone, at: now + 1_860)
+            #expect(phone.activeBlocks == [kept])
+            #expect(EmergencyUnlock.availability(in: phone, now: now + 1_860) == .usedUntil(now + 1_800 + 604_800))
+        }
+    }
+
+    @Test func theExitIsOffUntilTheUserTurnsItOn() throws {
+        #expect(!WillpowerState().emergencyUnlockEnabled && !SyncedSettings().emergencyUnlockEnabled)
+        let list = BlocklistConfig(name: "Games", domains: ["a.com"])
+        var state = WillpowerState(blocklists: [list], activeBlocks: [block(list, for: day)])
+        _ = DaemonCore.apply(.requestEmergencyUnlock(blockId: state.activeBlocks[0].id), to: &state, now: now)
+        #expect(state.emergencyRequest == nil)
+        // State from 1.x has no such key.
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
+        for key in ["emergencyUnlockEnabled", "preventsAppDeletion"] { json.removeValue(forKey: key) }
+        let old = try JSONDecoder().decode(WillpowerState.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(!old.emergencyUnlockEnabled && old.preventsAppDeletion)
+    }
+
     // MARK: Visit limits
 
     @Test func startingAListUnlockedDoesNotAvoidItsVisitLimit() {
@@ -163,6 +288,28 @@ struct BypassTests {
         #expect(state.clock?.timeZone == "America/Los_Angeles")
         _ = state.advanceClock(reading: reading(now + 170 * 3_600, uptime: 100 + 170 * 3_600, zone: "Asia/Tokyo"))
         #expect(state.clock?.timeZone == "Asia/Tokyo")
+    }
+
+    @Test func pickingATimeZoneAndThenTurningAutomaticOnIsNoShortcut() {
+        var state = WillpowerState()
+        func read(_ seconds: TimeInterval, _ zone: String, automatic: Bool) -> String? {
+            var reading = reading(now + seconds, uptime: 100 + seconds, zone: zone)
+            reading.isTimeZoneAutomatic = automatic
+            _ = state.advanceClock(reading: reading)
+            return state.clock?.timeZone
+        }
+        let home = "America/Los_Angeles"
+        #expect(read(0, home, automatic: true) == home)
+        #expect(read(5, home, automatic: false) == home)
+        #expect(read(10, "Asia/Tokyo", automatic: false) == home)
+        #expect(read(15, "Asia/Tokyo", automatic: true) == home)
+        #expect(read(20, "Asia/Tokyo", automatic: true) == home)
+        // What the system finds afterwards counts.
+        #expect(read(25, "America/Denver", automatic: true) == "America/Denver")
+        #expect(state.clock?.newTimeZone == nil)
+        // On and changed within one pass.
+        #expect(read(30, "America/Denver", automatic: false) == "America/Denver")
+        #expect(read(35, "Asia/Tokyo", automatic: true) == "America/Denver")
     }
 
     @Test func timeSpentOffDoesNotCountTowardATimeZoneChangedAfterwards() {

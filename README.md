@@ -23,13 +23,13 @@ To build from source, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 - **Blocklists.** Block distracting sites and apps, such as games. Pick from presets or create your own.
 - **Keywords and adult sites.** Block any page with a word in its address or title, and block about 77,000 known adult sites with one switch.
-- **Allowlists.** Allow only the sites you need and block all other web traffic. When several run at once, the sites on all of them are allowed. While a locked one runs, other lists cannot open sites you add to them later. A running blocklist always wins.
+- **Allowlists.** Allow only the sites you need and block all other web traffic. When several run at once, the sites on all of them are allowed. Sites you add to a running list open right away. With Strict Mode on, they stay blocked until the block ends. While a locked one runs, other lists cannot open sites you add to them later. A running blocklist always wins.
 - **Schedules.** Start a blocklist or allowlist at set times on the weekdays you choose.
 - **Visit-count triggers.** Willpower reads the active tab URL in Safari, Google Chrome, Chromium, Brave Browser, Arc, Ardia, Microsoft Edge, and Firefox. Firefox has limited AppleScript support, so visits in Firefox may not count. Allow Willpower to control your browser when macOS asks for Automation permission.
 - **Blocks that outlast the app.** A helper that runs as root enforces each block, so a block keeps running after you quit Willpower or restart your Mac. You cannot stop a locked block from the app before it ends. Changing the clock or time zone does not end it either.
 - **Commitment.** Pick a wait from an hour to a week. After that, any change that loosens a list or schedule takes effect only when the wait is over. Stricter changes apply at once.
-- **Emergency unlock.** Once a week you can end a locked block early, after a 30-minute wait. You can turn this off.
-- **Sync.** Share lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage. A block starts on every device unless you limit it to one, and no device can end another's locked block.
+- **Emergency unlock.** Off by default. If you turn it on before a block, you can end one locked block a week early, after a 30-minute wait. With sync on, it ends the block on all your devices.
+- **Sync.** Share lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage. A block starts on every device unless you limit it to one, and only an emergency unlock can end another device's locked block.
 
 <!-- The browser list mirrors BrowserMonitor.Browser. Regenerate it with:
 	grep -E 'case [a-z]+ = "' WillpowerKit/Sources/WillpowerKit/BrowserMonitor.swift -->
@@ -39,7 +39,9 @@ To build from source, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - Proxies and VPNs can bypass site blocks. Willpower still catches blocked pages in browsers you let it control, and it disables iCloud Private Relay while a block runs. Add a VPN app to your blocklist to close this gap.
 - Keywords work only in the browsers listed under visit-count triggers, and only after you let Willpower control them.
 - YouTube and other Google sites are blocked by name, because Google serves them from the same addresses as Docs, Meet, and sign-in. A browser with its own DNS server set can still open them unless you let Willpower control it.
-- On an iPhone, anyone who can open Settings can turn off Willpower's Screen Time access, which ends its blocks. iOS gives apps no way to prevent this. Willpower shows a warning on your other devices when it happens. To make it harder, have someone you trust set the Screen Time passcode.
+- On an iPhone, anyone who can open Settings can turn off Willpower's Screen Time access, which ends its blocks. iOS gives apps no way to prevent this by themselves. When it happens, your other devices show a warning, and your Mac reminds you every day. **Settings** > **Make It Harder to Turn Off** in the iPhone app explains two ways to prevent it:
+	- On iOS 26.4 or later, have someone you trust set the Screen Time passcode and turn on Content & Privacy Restrictions.
+	- Add a Shortcuts automation that brings you back to Willpower when you open Settings during a locked block. Settings still shows for a moment, so this is weaker.
 - An iPhone blocks at most 50 websites at a time. Keywords and visit-count triggers work only on a Mac, and you pick apps on each device.
 - An administrator can end any block by stopping the helper and removing Willpower's entries from `/etc/hosts` and its PF rules. [Uninstall Willpower](#uninstall-willpower) lists the commands.
 

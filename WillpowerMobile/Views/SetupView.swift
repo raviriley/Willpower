@@ -7,6 +7,7 @@ struct SetupView: View {
     let model: PhoneModel
     @State var step = Step.welcome
     @State private var delay = 86_400
+    @State private var preventsAppDeletion = true
 
     var body: some View {
         VStack(spacing: 24) {
@@ -23,8 +24,16 @@ struct SetupView: View {
                      "Share lists and blocks with your Mac through your private iCloud storage. A block you start on one device starts on the others.")
             case .commitment:
                 page("hourglass", "Decide Now, Not in a Weak Moment",
-                     "With Commitment on, loosening a list takes effect after a wait. So does turning Commitment off. Until then, no app can be deleted from this device.")
+                     "With Commitment on, loosening a list takes effect after a wait. So does turning Commitment off.")
                 Picker("Wait", selection: $delay) { CommitmentChoices(includesOff: false) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Prevent Deleting Apps", isOn: $preventsAppDeletion)
+                    Text(preventsAppDeletion
+                         ? "No app can be deleted while Commitment is on. Deleting Willpower would end the blocking, and iOS can only protect all apps or none."
+                         : "Between blocks, you can delete any app, Willpower included. That ends the blocking.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             buttons
@@ -69,6 +78,7 @@ struct SetupView: View {
                 Button("Not Now") { step = .commitment }
             case .commitment:
                 mainButton("Turn On Commitment") {
+                    model.setAppDeletionPrevented(preventsAppDeletion)
                     model.setCommitmentDelay(delay)
                     model.hasFinishedSetup = true
                 }

@@ -44,6 +44,15 @@ final class BlockNotifier: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
+    func postBlockingIsOff(on device: SyncedDevice) {
+        let content = UNMutableNotificationContent()
+        content.title = "Blocking is off on \(device.name)"
+        content.body = "Willpower lost its Screen Time access there. Open Willpower on that device to turn it back on."
+        content.sound = .default
+        // The same identifier replaces yesterday's warning instead of adding another.
+        center.add(UNNotificationRequest(identifier: "blocking-off-\(device.id)", content: content, trigger: nil))
+    }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,

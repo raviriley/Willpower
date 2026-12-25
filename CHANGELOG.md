@@ -6,11 +6,12 @@
 - Block Mac apps, such as games and launchers. Open apps get a minute to save before they close
 - Block pages by keyword, and block about 77,000 known adult sites with one switch
 - Commitment: pick a wait from an hour to a week, and any change that loosens your setup takes effect only after it. Stricter changes apply at once
-- Emergency unlock: once a week, end a locked block early after a 30-minute wait. You can turn it off
+- Emergency unlock: turn it on in Settings to end one locked block a week early, after a 30-minute wait. It is off by default, and with sync on it ends the block on all your devices
+- Strict Mode for allowlists replaces "Allow sites I add during a block right away". You can turn it on during a block, but turning it off waits until the block ends. Your lists keep the setting they have
 - Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage
 - A companion app for iPhone and iPad blocks apps and websites with Screen Time
 - Blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
-- Changing the clock or time zone no longer ends a block or skips a schedule
+- Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once
 - Blocks cover more ways around them: common subdomains such as old.reddit.com, sister sites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
 - A running blocklist always wins over an allowlist, also when the allowlist names a subdomain of a blocked site
 - While a locked allowlist runs, a new allowlist, or sites you add to another one, cannot open anything until the lock ends

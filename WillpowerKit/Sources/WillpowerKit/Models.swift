@@ -217,6 +217,7 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
     public var keywords: [String]
     public var blocksAdultContent: Bool
     public var mode: BlocklistMode
+    /// The saved form of `isStrict`, named as in 1.x.
     public var allowsAdditionsDuringBlock: Bool
     public var triggers: [TriggerConfig]
     public var isActive: Bool
@@ -267,6 +268,12 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         updatedAt = try container.decode(Date.self, forKey: .updatedAt)
     }
 
+    /// Strict Mode. A site added to a strict allowlist stays blocked until the running block ends.
+    public var isStrict: Bool {
+        get { !allowsAdditionsDuringBlock }
+        set { allowsAdditionsDuringBlock = !newValue }
+    }
+
     /// False when starting the list would block nothing.
     public var hasContent: Bool {
         guard mode == .block else { return !domains.isEmpty }
@@ -302,7 +309,7 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     public var keywords: [String]
     public var blocksAdultContent: Bool
     public var mode: BlocklistMode
-    /// Allowlist addition policy captured when the block starts.
+    /// False when the list was strict at the start, or became strict since. It never turns true again.
     public var allowsAdditions: Bool
     public var startedAt: Date
     /// When the block expires (nil = indefinite, e.g., schedule-based)
@@ -446,6 +453,7 @@ public struct PendingChange: Codable, Sendable, Equatable, Identifiable {
         case dailyReset(hour: Int, minute: Int)
         case commitmentDelay(seconds: Int)
         case emergencyUnlock
+        case appDeletion
     }
 
     public var target: Target
@@ -466,6 +474,7 @@ public struct PendingChange: Codable, Sendable, Equatable, Identifiable {
         case .dailyReset: return "dailyReset"
         case .commitmentDelay: return "commitmentDelay"
         case .emergencyUnlock: return "emergencyUnlock"
+        case .appDeletion: return "appDeletion"
         }
     }
 }
@@ -479,17 +488,23 @@ public struct EmergencyRequest: Codable, Sendable, Equatable {
     public var closesAt: Date
 }
 
-/// An emergency unlock keeps its list from starting again on this device until the ended block would have ended,
-/// or for a day if that is sooner.
+/// A confirmed emergency unlock. Sync carries it to the other devices, which end the block too.
+///
+/// It keeps its list from starting again until the ended block would have ended, or for a day if that is sooner.
 public struct BlockRelease: Codable, Sendable, Equatable {
     public var blockId: UUID
     public var listId: UUID
     public var releasedAt: Date
     public var until: Date
+    /// True when the ended block ran on one device only. The others then only count the unlock.
+    public var isLocalOnly: Bool?
 
-    /// True for the ended block, and for blocks on the same list that already ran on other devices.
+    /// True for the ended block, for blocks on the same list that already ran on other devices, and for a
+    /// schedule that a device started before it heard of the unlock.
     func covers(_ block: ActiveBlock) -> Bool {
-        block.id == blockId || (block.blocklistId == listId && block.startedAt <= releasedAt)
+        if block.id == blockId { return true }
+        guard block.blocklistId == listId else { return false }
+        return block.startedAt <= releasedAt || (block.reason == .scheduleBasedTrigger && block.startedAt < until)
     }
 }
 
@@ -507,8 +522,11 @@ public struct WillpowerState: Codable, Sendable {
     public var pendingChanges: [PendingChange]
     public var emergencyUnlockEnabled: Bool
     public var emergencyRequest: EmergencyRequest?
+    /// When unlocks were used, on any synced device.
     public var emergencyUnlocks: [Date]
     public var releases: [BlockRelease]
+    /// iPhone only. Keeps every app on the device while Commitment is on. A locked block always does.
+    public var preventsAppDeletion: Bool
     public var clock: ClockAnchor?
     /// Trusted time minus the system clock when the state was written.
     public var clockOffset: TimeInterval
@@ -519,7 +537,7 @@ public struct WillpowerState: Codable, Sendable {
         case blocklists, independentTriggers, activeBlocks, visitRecords
         case lastUpdated, daemonVersion, dailyResetHour, dailyResetMinute
         case commitmentDelay, pendingChanges, emergencyUnlockEnabled, emergencyRequest
-        case emergencyUnlocks, releases, clock, clockOffset, listsWithDeviceApps
+        case emergencyUnlocks, releases, preventsAppDeletion, clock, clockOffset, listsWithDeviceApps
     }
 
     public init(from decoder: Decoder) throws {
@@ -535,10 +553,11 @@ public struct WillpowerState: Codable, Sendable {
         (dailyResetHour, dailyResetMinute) = Self.clampedResetTime(hour: decodedHour, minute: decodedMinute)
         commitmentDelay = max(0, try container.decodeIfPresent(Int.self, forKey: .commitmentDelay) ?? 0)
         pendingChanges = try container.decodeIfPresent([PendingChange].self, forKey: .pendingChanges) ?? []
-        emergencyUnlockEnabled = try container.decodeIfPresent(Bool.self, forKey: .emergencyUnlockEnabled) ?? true
+        emergencyUnlockEnabled = try container.decodeIfPresent(Bool.self, forKey: .emergencyUnlockEnabled) ?? false
         emergencyRequest = try container.decodeIfPresent(EmergencyRequest.self, forKey: .emergencyRequest)
         emergencyUnlocks = try container.decodeIfPresent([Date].self, forKey: .emergencyUnlocks) ?? []
         releases = try container.decodeIfPresent([BlockRelease].self, forKey: .releases) ?? []
+        preventsAppDeletion = try container.decodeIfPresent(Bool.self, forKey: .preventsAppDeletion) ?? true
         clock = try container.decodeIfPresent(ClockAnchor.self, forKey: .clock)
         clockOffset = try container.decodeIfPresent(TimeInterval.self, forKey: .clockOffset) ?? 0
         listsWithDeviceApps = try container.decodeIfPresent(Set<UUID>.self, forKey: .listsWithDeviceApps) ?? []
@@ -569,9 +588,10 @@ public struct WillpowerState: Codable, Sendable {
         self.dailyResetMinute = dailyResetMinute
         self.commitmentDelay = commitmentDelay
         pendingChanges = []
-        emergencyUnlockEnabled = true
+        emergencyUnlockEnabled = false
         emergencyUnlocks = []
         releases = []
+        preventsAppDeletion = true
         clockOffset = 0
         listsWithDeviceApps = []
     }
@@ -582,6 +602,17 @@ public struct WillpowerState: Codable, Sendable {
 
     public func hasHeldBlock(at now: Date) -> Bool {
         activeBlocks.contains { $0.isHeld(at: now) }
+    }
+
+    /// iPhone only. Deleting Willpower would end every block, and iOS can only protect all apps or none.
+    public func mustKeepApps(at now: Date) -> Bool {
+        hasHeldBlock(at: now) || (commitmentDelay > 0 && preventsAppDeletion)
+    }
+
+    /// iPhone only. While iOS sets the time zone itself, schedules can follow a new one at once.
+    public func mustKeepTimeAutomatic(at now: Date) -> Bool {
+        hasHeldBlock(at: now) || commitmentDelay > 0
+            || blocklists.contains { hasContent($0) && $0.triggers.contains { $0.isEnabled && $0.type == .scheduleBased } }
     }
 }
 
@@ -601,6 +632,9 @@ public enum DaemonCommand: Codable, Sendable {
     case requestEmergencyUnlock(blockId: UUID)
     case confirmEmergencyUnlock(blockId: UUID)
     case cancelEmergencyUnlock
+    /// Apply an emergency unlock that was confirmed on another of the user's devices.
+    case adoptUnlock(BlockRelease)
+    case setAppDeletionPrevented(isPrevented: Bool)
     /// Start or extend a block that began on another of the user's devices.
     case adoptBlock(ActiveBlock)
 }

@@ -112,7 +112,9 @@ struct ListEditorView: View {
                     Button("Start Block", systemImage: "play.fill") { isStarting = true }
                         .disabled(!model.hasContent(list))
                 } else {
-                    Label("This list is running. You can add to it but not take away.", systemImage: "lock.fill")
+                    Label(list.mode == .block
+                          ? "This list is running. You can add to it but not take away."
+                          : "This list is running. Websites you remove are blocked at once.", systemImage: "lock.fill")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -121,6 +123,12 @@ struct ListEditorView: View {
 
             if list.mode == .block { appSection }
             websiteSection(list)
+            if list.mode == .allow {
+                StrictModeSection(isStrict: Binding(
+                    get: { list.isStrict },
+                    set: { value in model.change(listId) { $0.isStrict = value } }
+                ), block: block, commitmentDelay: model.state.commitmentDelay)
+            }
 
             Section {
                 ForEach(list.triggers.filter { $0.type == .scheduleBased }) { trigger in
@@ -133,7 +141,7 @@ struct ListEditorView: View {
             } header: {
                 Text("Schedules")
             } footer: {
-                Text("A scheduled block is always locked.")
+                Text("A scheduled block is always locked. While a schedule is on, the date and time stay automatic on this device.")
             }
 
             if !list.apps.isEmpty || !list.keywords.isEmpty {
@@ -215,7 +223,14 @@ struct ListEditorView: View {
             : max(0, list.domains.count - SiteCatalog.screenTimeLimit)
         return Section {
             ForEach(list.domains, id: \.self) { domain in
-                Text(domain)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(domain)
+                    if list.mode == .allow, let block, !block.domains.contains(domain) {
+                        Text("Allowed after this block ends")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                     .deleteDisabled(list.mode == .block && block?.domains.contains(domain) == true)
             }
             .onDelete { offsets in model.change(listId) { $0.domains.remove(atOffsets: offsets) } }

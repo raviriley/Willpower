@@ -39,7 +39,7 @@ nonisolated enum PhoneStore {
         defer { flock(lock, LOCK_UN) }
 
         var data = try load()
-        let reading = ClockReading.current()
+        let reading = ClockReading.current { PhoneEnforcer.isTimeAutomatic }
         let (now, correction) = data.state.advanceClock(reading: reading, network: network)
         if let correction { data.apps.apply(correction) }
 

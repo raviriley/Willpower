@@ -162,7 +162,7 @@ struct ActivationSheet: View {
                     .font(.callout)
                     .foregroundStyle(.orange.opacity(0.8))
             } else if runningBlock == nil && isLocked {
-                Label(style.lockWarning, systemImage: "exclamationmark.triangle.fill")
+                Label(lockNote(hasEmergencyUnlock: viewModel.isEmergencyUnlockEnabled), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange.opacity(0.8))
             }

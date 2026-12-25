@@ -1,7 +1,8 @@
 import Foundation
 
 /// The slow, scarce way to end a locked block: ask, wait half an hour with the block still on, then
-/// confirm within ten minutes. A request nobody confirms costs nothing. One unlock works per week.
+/// confirm within ten minutes. A request nobody confirms costs nothing. One unlock works per week, and with
+/// sync on, it ends the block on every device and counts for all of them.
 public enum EmergencyUnlock {
     public static let wait: TimeInterval = 1_800
     public static let confirmationWindow: TimeInterval = 600
@@ -43,11 +44,40 @@ public enum EmergencyUnlock {
         }
         if let until = block.expiresAt, until > now {
             state.releases.append(BlockRelease(blockId: blockId, listId: block.blocklistId, releasedAt: now,
-                                               until: min(until, now.addingTimeInterval(longestRelease))))
+                                               until: min(until, now.addingTimeInterval(longestRelease)),
+                                               isLocalOnly: block.isLocalOnly))
         }
         state.emergencyRequest = nil
         state.emergencyUnlocks = [now]
         state.lastUpdated = now
+    }
+
+    /// True when the unlock still counts and this device has not heard of it. The daemon saves whole seconds.
+    static func isNews(_ release: BlockRelease, to state: WillpowerState, now: Date) -> Bool {
+        now < release.releasedAt.addingTimeInterval(interval) && !state.emergencyUnlocks.contains { abs($0.timeIntervalSince(release.releasedAt)) < 1 }
+            && !state.releases.contains { $0.blockId == release.blockId }
+    }
+
+    /// Applies an unlock confirmed on another device. A device where the exit is off counts it but keeps its
+    /// blocks, or turning the exit on elsewhere would be a way around that.
+    static func adopt(_ release: BlockRelease, state: inout WillpowerState, now: Date) {
+        guard isNews(release, to: state, now: now) else { return }
+        state.emergencyUnlocks.removeAll { $0.addingTimeInterval(interval) <= now }
+        state.emergencyUnlocks.append(release.releasedAt)
+        state.emergencyRequest = nil
+        state.lastUpdated = now
+        guard state.emergencyUnlockEnabled, release.isLocalOnly != true else { return }
+
+        // A block limited to this device was a separate decision.
+        state.activeBlocks.removeAll { $0.id == release.blockId || (!$0.isLocalOnly && release.covers($0)) }
+        if !state.activeBlocks.contains(where: { $0.blocklistId == release.listId }),
+           let index = state.blocklists.firstIndex(where: { $0.id == release.listId }) {
+            state.blocklists[index].isActive = false
+        }
+        guard release.until > now else { return }
+        var release = release
+        release.until = min(release.until, now.addingTimeInterval(longestRelease))
+        state.releases.append(release)
     }
 
     static func removeStaleEntries(from state: inout WillpowerState, now: Date) {
