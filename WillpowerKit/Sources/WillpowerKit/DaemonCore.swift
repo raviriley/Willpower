@@ -118,6 +118,10 @@ public enum DaemonCore {
             Commitment.setAppDeletionPrevented(isPrevented, state: &mutableState, now: now)
             configChanged = true
 
+        case .setAllowlistsEnabled(let isEnabled):
+            mutableState.allowlistsEnabled = isEnabled
+            configChanged = true
+
         case .adoptBlock(let block):
             adopt(block, in: &mutableState, now: now)
         }

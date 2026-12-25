@@ -45,6 +45,8 @@ struct SettingsView: View {
                     }
                 }
 
+                AllowlistSettings(isEnabled: Binding(get: { model.settings.allowlistsEnabled }, set: { model.setAllowlistsEnabled($0) }))
+
                 Section {
                     Toggle(isOn: Binding(get: { model.isSyncOn }, set: { model.setSync($0) })) {
                         Label("Sync with iCloud", systemImage: "icloud")

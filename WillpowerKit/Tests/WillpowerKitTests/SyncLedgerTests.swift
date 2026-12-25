@@ -48,6 +48,21 @@ struct SyncLedgerTests {
         #expect(pair.mac.snapshot().settings?.commitmentDelay == 3_600)
     }
 
+    @Test func turningOnAllowlistsReachesTheOtherDevice() throws {
+        var pair = Pair()
+        var phone = WillpowerState()
+        #expect(!phone.allowlistsEnabled && !SyncedSettings().allowlistsEnabled)
+        pair.mac.record(SyncSnapshot(settings: SyncedSettings()), now: now)
+        pair.exchange()
+        #expect(DaemonCore.apply(.setAllowlistsEnabled(isEnabled: true), to: &phone, now: now))
+        pair.phone.record(SyncSnapshot(settings: Commitment.requestedSettings(in: phone)), now: now + 60)
+        pair.exchange()
+        #expect(pair.mac.snapshot().settings?.allowlistsEnabled == true)
+        // Settings synced by an early 2.0 build, and state from 1.x, do not have the key.
+        let early = Data(#"{"dailyResetHour":5,"dailyResetMinute":0,"commitmentDelay":3600,"emergencyUnlockEnabled":true}"#.utf8)
+        #expect(try JSONDecoder().decode(SyncedSettings.self, from: early) == SyncedSettings(commitmentDelay: 3_600, emergencyUnlockEnabled: true))
+    }
+
     @Test func newestEditWinsOnBothDevices() {
         var pair = Pair()
         var work = list("Work", ["a.com"])

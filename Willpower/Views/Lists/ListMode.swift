@@ -39,8 +39,6 @@ struct ListMode {
     let deactivateTitle: String
     let deactivateMessage: (String) -> String
     let deleteLabel: String
-    let deleteTitle: String
-    let deleteMessage: (BlocklistConfig) -> String
     let domainTitle: String
     let domainHelp: String
     let domainFooter: String
@@ -65,14 +63,10 @@ struct ListMode {
                 activeTitle: "Blocklist is Active", activeDescription: "You can add to the list but cannot remove anything until the block expires.",
                 lockedDescription: "This block cannot be deactivated until it expires", deactivateLabel: "Deactivate Block", deactivateTitle: "Deactivate Block?",
                 deactivateMessage: { "This will immediately unblock everything in \"\($0)\". Are you sure?" },
-                deleteLabel: "Delete Blocklist", deleteTitle: "Delete Blocklist?",
-                deleteMessage: { list in
-                    let count = list.triggers.filter { $0.type == .scheduleBased }.count
-                    return count > 0 ? "This will also delete \(counted(count, "schedule")) attached to \"\(list.name)\". This cannot be undone." : "Are you sure you want to delete \"\(list.name)\"? This cannot be undone."
-                },
-                domainTitle: "Blocked Domains", domainHelp: "Cannot remove while blocklist is active",
-                domainFooter: "Paste a URL or a list of domains. Separate domains with commas, spaces, or new lines.",
-                activeDomainFooter: "New domains will be blocked immediately.", domainExample: "youtube.com",
+                deleteLabel: "Delete Blocklist",
+                domainTitle: "Blocked Websites", domainHelp: "Cannot remove while blocklist is active",
+                domainFooter: "Paste a URL or a list of websites. Separate them with commas, spaces, or new lines.",
+                activeDomainFooter: "New websites will be blocked immediately.", domainExample: "youtube.com",
                 lockLabel: "Lock Block", startLabel: "Start Block",
                 presets: [
                     .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil),
@@ -89,19 +83,15 @@ struct ListMode {
                 emptyTitle: "No Allowlists", emptyDescription: "An allowlist blocks every website except the ones on it.", emptyAction: "Create Allowlist",
                 selectTitle: "Select an Allowlist", selectDescription: "Choose an allowlist from the list to view details",
                 missingTitle: "Allowlist Not Found", missingDescription: "This allowlist may have been deleted",
-                caution: "A running allowlist blocks **all** websites except the ones listed below. Add every domain you need before you start it.",
-                inactiveDescription: "Only the listed domains will be accessible when active",
+                caution: "A running allowlist blocks **all** websites except the ones listed below. Add every website you need before you start it.",
+                inactiveDescription: "Only the listed websites will be accessible when active",
                 triggerDescription: "A trigger starts this allowlist on a schedule or after too many visits.",
                 activeTitle: "Allowlist is Active", activeDescription: "You can remove allowed sites now. Sites you add are allowed right away.",
                 lockedDescription: "This allowlist cannot be deactivated until it expires", deactivateLabel: "Deactivate Allowlist", deactivateTitle: "Deactivate Allowlist?",
                 deactivateMessage: { _ in "This will restore normal browsing. All websites will become accessible again." },
-                deleteLabel: "Delete Allowlist", deleteTitle: "Delete Allowlist?",
-                deleteMessage: { list in
-                    let count = list.triggers.filter { $0.type == .scheduleBased }.count
-                    return count > 0 ? "This will also delete \(counted(count, "schedule")) attached to \"\(list.name)\". This cannot be undone." : "Are you sure you want to delete \"\(list.name)\"? This cannot be undone."
-                },
-                domainTitle: "Allowed Domains", domainHelp: "Cannot remove while allowlist is active",
-                domainFooter: "Only these domains will be accessible. All other websites will be blocked.",
+                deleteLabel: "Delete Allowlist",
+                domainTitle: "Allowed Websites", domainHelp: "Cannot remove while allowlist is active",
+                domainFooter: "Only these websites will be accessible. All other websites will be blocked.",
                 activeDomainFooter: nil, domainExample: "google.com",
                 lockLabel: "Lock Allowlist", startLabel: "Start Allowlist",
                 presets: [

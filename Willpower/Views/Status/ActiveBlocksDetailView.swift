@@ -90,7 +90,7 @@ struct ActiveBlockCard: View {
                 .padding(.vertical, 10)
 
             if isAllowList {
-                Text("\(domains.count) domain\(domains.count == 1 ? "" : "s") allowed")
+                Text("\(domains.count) website\(domains.count == 1 ? "" : "s") allowed")
                     .font(.callout)
                     .foregroundStyle(.green)
                     .padding(.bottom, 4)

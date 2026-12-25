@@ -70,7 +70,7 @@ func closedSitesNote(_ count: Int) -> String {
 extension BlocklistConfig {
     var contentSummary: String {
         mode == .allow
-            ? counted(domains.count, "domain")
+            ? counted(domains.count, "website")
             : describeContent(domains: domains.count, apps: apps.count, keywords: keywords.count, blocksAdultContent: blocksAdultContent)
     }
 }
@@ -190,7 +190,18 @@ extension Locale {
 
 extension ScheduleBasedTrigger.ScheduleWindow {
     var timeRangeDescription: String {
-        "\(Self.timeOfDay(startHour, startMinute)) - \(Self.timeOfDay(endHour, endMinute))"
+        "\(Self.timeOfDay(startHour, startMinute)) to \(Self.timeOfDay(endHour, endMinute))"
+    }
+
+    /// "on weekdays from 9 AM to 5 PM", to use inside a sentence.
+    var sentence: String {
+        let days = switch weekdays {
+        case Self.everyday: "every day"
+        case Self.weekdaysOnly: "on weekdays"
+        case Self.weekendsOnly: "on weekends"
+        default: "on " + weekdays.sorted().compactMap { day in WeekdayName.all.first { $0.id == day }?.short }.formatted(.list(type: .and))
+        }
+        return "\(days) from \(timeRangeDescription)"
     }
 
     /// "9 AM" and "9:30 AM", or "09:00" and "09:30" with 24-hour time.

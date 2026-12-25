@@ -26,14 +26,16 @@ struct DemoView: View {
 
     @ViewBuilder private var content: some View {
         switch screen {
-        case "setup": SetupView(model: model, onFinish: { _ in })
-        case "setup-access": SetupView(model: model, onFinish: { _ in }, step: .access)
-        case "setup-sync": SetupView(model: model, onFinish: { _ in }, step: .sync)
-        case "setup-commitment": SetupView(model: model, onFinish: { _ in }, step: .commitment)
+        case "setup": SetupView(model: model, onFinish: {})
+        case "setup-access": SetupView(model: model, onFinish: {}, step: .access)
+        case "setup-sync": SetupView(model: model, onFinish: {}, step: .sync)
+        case "setup-commitment": SetupView(model: model, onFinish: {}, step: .commitment)
         case "home": HomeView(model: model)
         case "lists": ListsView(model: model)
         case "editor": if let list = model.lists.first { NavigationStack { ListEditorView(model: model, listId: list.id) } }
         case "allowlist": if let list = model.lists.last { NavigationStack { ListEditorView(model: model, listId: list.id) } }
+        case "delete": Color.clear.sheet(isPresented: .constant(true)) { DeleteConfirmation {} }
+        case "disclaimer": Color.clear.sheet(isPresented: .constant(true)) { AllowlistDisclaimer {} }
         case "schedule": ScheduleEditorView(draft: ScheduleDraft(), onSave: { _ in }, onDelete: {})
         case "start": if let list = model.lists.last { StartBlockView(model: model, list: list) }
         case "settings": SettingsView(model: model)
@@ -43,9 +45,14 @@ struct DemoView: View {
     }
 
     private static func fill(_ model: PhoneModel) {
-        let games = model.addList(name: "Games", mode: .block, preset: ListMode.forMode(.block).presets.last)
-        let social = model.addList(name: "Social Media", mode: .block, preset: ListMode.forMode(.block).presets.first)
-        _ = model.addList(name: "Study", mode: .allow, preset: ListMode.forMode(.allow).presets.last)
+        func add(_ name: String, _ mode: BlocklistMode, _ preset: ListPreset?) -> UUID {
+            let list = BlocklistConfig(name: name, domains: preset?.domains ?? [], mode: mode)
+            model.create(list, selection: AppSelection())
+            return list.id
+        }
+        let games = add("Games", .block, ListMode.forMode(.block).presets.last)
+        let social = add("Social Media", .block, ListMode.forMode(.block).presets.first)
+        _ = add("Study", .allow, ListMode.forMode(.allow).presets.last)
         model.change(games) { list in
             list.apps = [BlockedApp(bundleIdentifier: "com.valvesoftware.steam", name: "Steam")]
             list.keywords = ["speedrun"]

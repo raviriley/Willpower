@@ -12,7 +12,8 @@ public enum Commitment {
     /// The settings the user asked for last, including changes that still wait.
     public static func requestedSettings(in state: WillpowerState) -> SyncedSettings {
         var settings = SyncedSettings(dailyResetHour: state.dailyResetHour, dailyResetMinute: state.dailyResetMinute,
-                                      commitmentDelay: state.commitmentDelay, emergencyUnlockEnabled: state.emergencyUnlockEnabled)
+                                      commitmentDelay: state.commitmentDelay, emergencyUnlockEnabled: state.emergencyUnlockEnabled,
+                                      allowlistsEnabled: state.allowlistsEnabled)
         for change in state.pendingChanges {
             switch change.target {
             case .list, .trigger: break

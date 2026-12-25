@@ -126,6 +126,9 @@ struct SettingsView: View {
 
             CommitmentSection(viewModel: viewModel)
 
+            AllowlistSettings(isEnabled: Binding(get: { viewModel.allowlistsEnabled }, set: { viewModel.setAllowlistsEnabled($0) }))
+                .disabled(!viewModel.isDaemonRunning)
+
             SyncSection(viewModel: viewModel)
 
             Section {
@@ -168,13 +171,9 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.borderless)
 
-                Button(role: .destructive) {
-                    isShowingResetConfirmation = true
-                } label: {
-                    Label("Reset All Data", systemImage: "trash")
-                }
-                .buttonStyle(.borderless)
-                .disabled(hasLockedBlocks)
+                // It deletes every list, so it takes as long as deleting one.
+                HoldToDeleteButton(title: "Reset All Data") { isShowingResetConfirmation = true }
+                    .disabled(hasLockedBlocks)
             } header: {
                 Text("Data")
             } footer: {

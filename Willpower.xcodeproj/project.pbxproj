@@ -106,13 +106,16 @@
 				Utilities/BundleVersion.swift,
 				Utilities/FormatUtilities.swift,
 				Views/Components/EmergencyUnlockView.swift,
+				Views/Components/HoldToDelete.swift,
 				Views/Components/PendingChangeRow.swift,
 				Views/Components/StatusBadge.swift,
 				Views/Components/SyncStatusRows.swift,
 				Views/Components/TimeRemainingView.swift,
 				Views/Components/WeekdayPicker.swift,
 				Views/Lists/ListMode.swift,
+				Views/Lists/ListReview.swift,
 				Views/ModelDisplay.swift,
+				Views/Settings/AllowlistSettings.swift,
 			);
 			target = C2A000000000000000000018 /* WillpowerMobile */;
 		};

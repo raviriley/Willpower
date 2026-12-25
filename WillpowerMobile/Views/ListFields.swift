@@ -1,0 +1,150 @@
+import FamilyControls
+import SwiftUI
+import WillpowerKit
+
+/// The apps, websites, and schedules of a list, with the controls to edit them.
+/// `change` and `select` decide what an edit does: save it, or keep it in a draft.
+struct ListFields: View {
+    let list: BlocklistConfig
+    let selection: AppSelection
+    var block: ActiveBlock?
+    let commitmentDelay: Int
+    /// Opens the app picker once with this text. Apple lets only the user pick a category.
+    var pickerHint: String?
+    let change: ((inout BlocklistConfig) -> Void) -> Void
+    let select: (AppSelection) -> Void
+
+    @State private var isPickingApps = false
+    @State private var hasShownHint = false
+    @State private var picked = FamilyActivitySelection()
+    @State private var newDomain = ""
+    @State private var domainError: String?
+    @State private var editedSchedule: ScheduleDraft?
+
+    var body: some View {
+        if list.mode == .block { appSection }
+        websiteSection
+        if list.mode == .allow {
+            StrictModeSection(isStrict: Binding(get: { list.isStrict }, set: { value in change { $0.isStrict = value } }),
+                              block: block, commitmentDelay: commitmentDelay)
+        }
+        scheduleSection
+    }
+
+    private var appSection: some View {
+        Section("Apps on This Device") {
+            SelectionRows(selection: selection)
+            Button(selection.isEmpty ? "Choose Apps" : "Change Apps", systemImage: "square.grid.2x2", action: pickApps)
+                .familyActivityPicker(headerText: pickerHint, isPresented: $isPickingApps, selection: $picked)
+                .onChange(of: isPickingApps) { _, isOpen in
+                    if !isOpen { select(AppSelection(picked)) }
+                }
+                .onAppear {
+                    if pickerHint != nil, !hasShownHint { pickApps() }
+                    hasShownHint = true
+                }
+        }
+    }
+
+    private func pickApps() {
+        picked = selection.picked
+        isPickingApps = true
+    }
+
+    private var websiteSection: some View {
+        let skipped = list.mode == .block
+            ? SiteCatalog.screenTimeDomains(blocking: Set(list.domains)).skipped
+            : max(0, list.domains.count - SiteCatalog.screenTimeLimit)
+        return Section {
+            ForEach(list.domains, id: \.self) { domain in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(domain)
+                    if list.mode == .allow, let block, !block.domains.contains(domain) {
+                        Text("Allowed after this block ends")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .deleteDisabled(list.mode == .block && block?.domains.contains(domain) == true)
+            }
+            .onDelete { offsets in change { $0.domains.remove(atOffsets: offsets) } }
+
+            HStack {
+                TextField("Add website", text: $newDomain)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .onSubmit(addDomains)
+                Button("Add", systemImage: "plus.circle.fill", action: addDomains)
+                    .labelStyle(.iconOnly)
+                    .disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let domainError {
+                Text(domainError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            if list.mode == .block {
+                Toggle("Block adult websites", isOn: Binding(
+                    get: { list.blocksAdultContent },
+                    set: { value in change { $0.blocksAdultContent = value } }
+                ))
+                .disabled(block?.blocksAdultContent == true)
+            }
+        } header: {
+            Text(list.mode == .block ? "Blocked Websites" : "Allowed Websites")
+        } footer: {
+            if skipped > 0 {
+                Text("iOS can filter \(SiteCatalog.screenTimeLimit) websites at a time. \(skipped) of these are not \(list.mode == .block ? "blocked" : "allowed") on this device.")
+                    .foregroundStyle(.orange)
+            } else if list.mode == .allow {
+                Text("Every other website is blocked. Apps stay open.")
+            }
+        }
+    }
+
+    private var scheduleSection: some View {
+        Section("Schedules") {
+            ForEach(list.triggers.filter { $0.type == .scheduleBased }) { trigger in
+                Button { editedSchedule = ScheduleDraft(trigger) } label: {
+                    Label(trigger.summary, systemImage: "calendar.badge.clock")
+                        .foregroundStyle(trigger.isEnabled ? .primary : .secondary)
+                }
+            }
+            Button("Add Schedule", systemImage: "plus") { editedSchedule = ScheduleDraft() }
+                .sheet(item: $editedSchedule) { draft in
+                    ScheduleEditorView(draft: draft) { saveSchedule($0) } onDelete: {
+                        change { $0.triggers.removeAll { $0.id == draft.id } }
+                    }
+                }
+        }
+    }
+
+    private func addDomains() {
+        let result = DomainParser.paste(newDomain, existing: list.domains, exampleDomain: ListMode.forMode(list.mode).domainExample)
+        newDomain = result.remainingInput
+        domainError = result.error
+        if !result.newDomains.isEmpty { change { $0.domains += result.newDomains } }
+    }
+
+    private func saveSchedule(_ draft: ScheduleDraft) {
+        change { list in
+            if let index = list.triggers.firstIndex(where: { $0.id == draft.id }) {
+                list.triggers[index] = draft.trigger
+            } else {
+                list.triggers.append(draft.trigger)
+            }
+        }
+    }
+}
+
+/// Only iOS knows the names behind the tokens, so it draws these labels.
+struct SelectionRows: View {
+    let selection: AppSelection
+
+    var body: some View {
+        ForEach(Array(selection.categories), id: \.self) { Label($0) }
+        ForEach(Array(selection.apps), id: \.self) { Label($0) }
+        ForEach(Array(selection.websites), id: \.self) { Label($0) }
+    }
+}

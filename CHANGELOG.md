@@ -3,6 +3,9 @@
 ## Releases
 
 ### Unreleased
+- Creating a list ends with a review that says in plain English what it will do. Nothing is saved or blocked until you click the checkmark
+- Deleting a list takes a 20-second press and hold, and then a confirmation. Reset All Data takes the same hold
+- Allowlists are off by default. Turn them on in Settings, after a screen that explains what they block. Allowlists you already have keep working
 - Block Mac apps, such as games and launchers. Open apps get a minute to save before they close
 - Block pages by keyword, and block about 77,000 known adult sites with one switch
 - Commitment makes you wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. Pick a wait from an hour to a week. You can block more right away

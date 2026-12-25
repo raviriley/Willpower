@@ -18,7 +18,7 @@ struct StatusDashboardView: View {
                     color: viewModel.liveBlocks.isEmpty ? .gray : .red
                 )
                 StatCard(
-                    title: "Domains Blocked",
+                    title: "Websites Blocked",
                     value: "\(viewModel.totalDomainsBlocked)",
                     icon: "globe",
                     color: viewModel.totalDomainsBlocked == 0 ? .gray : .orange

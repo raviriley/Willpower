@@ -98,7 +98,8 @@ extension WillpowerViewModel {
             // Without the daemon, settings from other devices have not taken effect here, so these may be old.
             settings: isDaemonRunning ? SyncedSettings(
                 dailyResetHour: dailyResetHour, dailyResetMinute: dailyResetMinute,
-                commitmentDelay: requestedCommitmentDelay, emergencyUnlockEnabled: requestedEmergencyUnlock
+                commitmentDelay: requestedCommitmentDelay, emergencyUnlockEnabled: requestedEmergencyUnlock,
+                allowlistsEnabled: allowlistsEnabled
             ) : nil,
             devices: [SyncedDevice(id: deviceID, name: Host.current().localizedName ?? "Mac", kind: .mac,
                                    lastSeen: Date(timeIntervalSince1970: hour), isProtected: isProtected)]
@@ -128,6 +129,7 @@ extension WillpowerViewModel {
             if isDaemonRunning {
                 if settings.commitmentDelay != requestedCommitmentDelay { setCommitmentDelay(settings.commitmentDelay) }
                 if settings.emergencyUnlockEnabled != requestedEmergencyUnlock { setEmergencyUnlockEnabled(settings.emergencyUnlockEnabled) }
+                if settings.allowlistsEnabled != allowlistsEnabled { setAllowlistsEnabled(settings.allowlistsEnabled) }
             }
         }
         guard isDaemonRunning else { return }

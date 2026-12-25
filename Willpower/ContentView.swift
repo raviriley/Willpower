@@ -8,7 +8,7 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(selectedCategory: $viewModel.selectedCategory, isDaemonRunning: viewModel.isDaemonRunning, isUpdateAvailable: updaterController.isUpdateAvailable, onUpdateTap: { updaterController.checkForUpdates() })
+            SidebarView(selectedCategory: $viewModel.selectedCategory, showsAllowlists: viewModel.allowlistsEnabled || !viewModel.allowLists.isEmpty, isDaemonRunning: viewModel.isDaemonRunning, isUpdateAvailable: updaterController.isUpdateAvailable, onUpdateTap: { updaterController.checkForUpdates() })
         } content: {
             ContentListView(viewModel: viewModel, daemonManager: daemonManager)
         } detail: {
@@ -20,6 +20,7 @@ struct ContentView: View {
         .sheet(item: $viewModel.activationTarget) { target in
             ActivationSheet(viewModel: viewModel, listId: target.listId, mode: target.mode)
         }
+        .sheet(item: $viewModel.newList) { NewListSheet(viewModel: viewModel, list: $0) }
         .alert("Error", isPresented: .init(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.clearError() } }

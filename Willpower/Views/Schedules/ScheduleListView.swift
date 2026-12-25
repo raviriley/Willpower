@@ -55,7 +55,7 @@ struct ScheduleListView: View {
                         }
                         .buttonStyle(.borderedProminent)
                     } else {
-                        Text("Create a blocklist or allowlist first")
+                        Text("Create a list first")
                             .foregroundStyle(.secondary)
                     }
                 }

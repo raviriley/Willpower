@@ -259,9 +259,9 @@ struct BypassTests {
         #expect(state.emergencyRequest == nil)
         // State from 1.x has no such key.
         var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
-        for key in ["emergencyUnlockEnabled", "preventsAppDeletion"] { json.removeValue(forKey: key) }
+        for key in ["emergencyUnlockEnabled", "preventsAppDeletion", "allowlistsEnabled"] { json.removeValue(forKey: key) }
         let old = try JSONDecoder().decode(WillpowerState.self, from: JSONSerialization.data(withJSONObject: json))
-        #expect(!old.emergencyUnlockEnabled && old.preventsAppDeletion)
+        #expect(!old.emergencyUnlockEnabled && old.preventsAppDeletion && !old.allowlistsEnabled)
     }
 
     // MARK: Visit limits

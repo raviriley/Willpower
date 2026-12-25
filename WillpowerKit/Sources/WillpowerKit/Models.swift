@@ -527,6 +527,8 @@ public struct WillpowerState: Codable, Sendable {
     public var releases: [BlockRelease]
     /// iPhone only. Keeps every app on the device while Commitment is on. A locked block always does.
     public var preventsAppDeletion: Bool
+    /// Whether the user can create allowlists. Off until they have read what an allowlist does.
+    public var allowlistsEnabled: Bool
     public var clock: ClockAnchor?
     /// Trusted time minus the system clock when the state was written.
     public var clockOffset: TimeInterval
@@ -537,7 +539,7 @@ public struct WillpowerState: Codable, Sendable {
         case blocklists, independentTriggers, activeBlocks, visitRecords
         case lastUpdated, daemonVersion, dailyResetHour, dailyResetMinute
         case commitmentDelay, pendingChanges, emergencyUnlockEnabled, emergencyRequest
-        case emergencyUnlocks, releases, preventsAppDeletion, clock, clockOffset, listsWithDeviceApps
+        case emergencyUnlocks, releases, preventsAppDeletion, allowlistsEnabled, clock, clockOffset, listsWithDeviceApps
     }
 
     public init(from decoder: Decoder) throws {
@@ -558,6 +560,7 @@ public struct WillpowerState: Codable, Sendable {
         emergencyUnlocks = try container.decodeIfPresent([Date].self, forKey: .emergencyUnlocks) ?? []
         releases = try container.decodeIfPresent([BlockRelease].self, forKey: .releases) ?? []
         preventsAppDeletion = try container.decodeIfPresent(Bool.self, forKey: .preventsAppDeletion) ?? true
+        allowlistsEnabled = try container.decodeIfPresent(Bool.self, forKey: .allowlistsEnabled) ?? false
         clock = try container.decodeIfPresent(ClockAnchor.self, forKey: .clock)
         clockOffset = try container.decodeIfPresent(TimeInterval.self, forKey: .clockOffset) ?? 0
         listsWithDeviceApps = try container.decodeIfPresent(Set<UUID>.self, forKey: .listsWithDeviceApps) ?? []
@@ -592,6 +595,7 @@ public struct WillpowerState: Codable, Sendable {
         emergencyUnlocks = []
         releases = []
         preventsAppDeletion = true
+        allowlistsEnabled = false
         clockOffset = 0
         listsWithDeviceApps = []
     }
@@ -635,6 +639,8 @@ public enum DaemonCommand: Codable, Sendable {
     /// Apply an emergency unlock that was confirmed on another of the user's devices.
     case adoptUnlock(BlockRelease)
     case setAppDeletionPrevented(isPrevented: Bool)
+    /// Only decides whether the apps offer to create allowlists. Existing ones keep working.
+    case setAllowlistsEnabled(isEnabled: Bool)
     /// Start or extend a block that began on another of the user's devices.
     case adoptBlock(ActiveBlock)
 }

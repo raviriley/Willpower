@@ -15,6 +15,7 @@ struct WillpowerApp: App {
     @State private var updaterController = UpdaterController()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @State private var launchSheet: LaunchSheet?
+    @State private var hasJustFinishedOnboarding = false
 
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
@@ -33,7 +34,13 @@ struct WillpowerApp: App {
                         launchSheet = .daemonSetup
                     }
                 }
-                .sheet(item: $launchSheet) { sheet in
+                .sheet(item: $launchSheet, onDismiss: {
+                    // Only one sheet can be open, so the new list waits for onboarding to close.
+                    guard hasJustFinishedOnboarding else { return }
+                    hasJustFinishedOnboarding = false
+                    viewModel.selectedCategory = .blocklists
+                    viewModel.startNewList(mode: .block)
+                }) { sheet in
                     switch sheet {
                     case .onboarding:
                         OnboardingView(
@@ -41,9 +48,8 @@ struct WillpowerApp: App {
                             daemonManager: daemonManager,
                             onComplete: {
                                 hasCompletedOnboarding = true
+                                hasJustFinishedOnboarding = true
                                 launchSheet = nil
-                                viewModel.selectedCategory = .blocklists
-                                viewModel.createBlocklist(name: "New Blocklist", domains: [])
                             }
                         )
                         .interactiveDismissDisabled()

@@ -37,7 +37,7 @@ struct WillpowerMobileApp: App {
 
 struct RootView: View {
     @Bindable var model: PhoneModel
-    @State private var finishedSetup: (isNow: Bool, list: UUID?) = (false, nil)
+    @State private var hasJustFinishedSetup = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -68,9 +68,10 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         if model.hasFinishedSetup {
-            MainView(model: model, tab: finishedSetup.isNow ? .lists : .home, openList: finishedSetup.list)
+            // Lists another device shared are ready to use, so show them instead of starting a new one.
+            MainView(model: model, tab: hasJustFinishedSetup ? .lists : .home, startsNewList: hasJustFinishedSetup && model.lists.isEmpty)
         } else {
-            SetupView(model: model) { finishedSetup = (true, $0) }
+            SetupView(model: model) { hasJustFinishedSetup = true }
         }
     }
 }
@@ -80,12 +81,12 @@ struct MainView: View {
 
     let model: PhoneModel
     @State var tab = Page.home
-    var openList: UUID?
+    var startsNewList = false
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("Home", systemImage: "shield.fill", value: .home) { HomeView(model: model) }
-            Tab("Lists", systemImage: "list.bullet.rectangle", value: .lists) { ListsView(model: model, path: openList.map { [$0] } ?? []) }
+            Tab("Lists", systemImage: "list.bullet.rectangle", value: .lists) { ListsView(model: model, draft: startsNewList ? .distractingApps : nil) }
             Tab("Settings", systemImage: "gearshape", value: .settings) { SettingsView(model: model) }
         }
     }

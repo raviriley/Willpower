@@ -14,14 +14,10 @@ struct ListDetailView: View {
     @State private var name: String = ""
     @State private var nameError: String?
     @State private var deniedBrowsers: [String] = []
-    @State private var newDomain: String = ""
-    @State private var domainError: (message: String, input: String)?
 
     var blocklist: BlocklistConfig? {
         viewModel.blocklists.first { $0.id == listId }
     }
-
-    private var domains: [String] { blocklist?.domains ?? [] }
 
     var activeBlock: ActiveBlock? {
         guard let blocklist else { return nil }
@@ -30,11 +26,6 @@ struct ListDetailView: View {
 
     var isBlocklistActive: Bool {
         activeBlock != nil
-    }
-
-    func canDeleteDomain(_ domain: String) -> Bool {
-        if mode == .allow || !isBlocklistActive { return true }
-        return !(activeBlock?.domains.contains(domain) ?? true)
     }
 
     var targetingTriggers: [IndependentTrigger] {
@@ -231,107 +222,16 @@ struct ListDetailView: View {
                         }
                     }
 
-                    if !blocklist.hasContent && !isBlocklistActive {
-                        Section("Start from Template") {
-                            ForEach(style.presets) { preset in
-                                Button {
-                                    applyPreset(preset)
-                                } label: {
-                                    HStack {
-                                        Image(systemName: preset.icon)
-                                            .foregroundStyle(style.tint)
-                                            .frame(width: 24)
-                                        VStack(alignment: .leading) {
-                                            Text(preset.name)
-                                                .foregroundStyle(.primary)
-                                            Text("\(preset.domains.count) sites\(preset.subtitle.map { " \($0)" } ?? "")")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "plus.circle")
-                                            .foregroundStyle(style.tint)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    Section {
-                        ForEach(domains, id: \.self) { domain in
-                            HStack {
-                                Text(domain)
-                                    .font(.system(.body, design: .monospaced))
-
-                                Spacer()
-
-                                if mode == .allow, let activeBlock,
-                                   !activeBlock.allowsAdditions && !activeBlock.domains.contains(domain) {
-                                    Text("Allowed after this block ends")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                RemoveButton(isLocked: !canDeleteDomain(domain), lockedHelp: style.domainHelp) {
-                                    change { $0.domains.removeAll { $0 == domain } }
-                                }
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                TextField("Add domain", text: $newDomain)
-                                    .textFieldStyle(.roundedBorder)
-                                    .font(.system(.body, design: .default))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .onSubmit {
-                                        addDomain()
-                                    }
-                                    .onPaste(into: $newDomain) {
-                                        if !newDomain.trimmingCharacters(in: .whitespaces).isEmpty {
-                                            addDomain()
-                                        }
-                                    }
-
-                                Button {
-                                    addDomain()
-                                } label: {
-                                    Image(systemName: "plus.circle.fill")
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(newDomain.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : style.tint)
-                                .disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-
-                            if let domainError, domainError.input == newDomain {
-                                Text(domainError.message)
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
-                            }
-                        }
-                    } header: {
-                        Text("\(style.domainTitle) (\(domains.count))")
-                    } footer: {
-                        if isBlocklistActive && style.activeDomainFooter != nil {
-                            Text(style.activeDomainFooter ?? style.domainFooter)
-                                .foregroundStyle(.orange.opacity(0.8))
-                        } else {
-                            Text(style.domainFooter)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    DomainsSection(list: blocklist, activeBlock: activeBlock, onChange: change)
+                        .id(listId)
 
                     if mode == .block {
                         BlockedContentSections(list: blocklist, activeBlock: activeBlock, deniedBrowsers: deniedBrowsers, onChange: change)
                     }
 
                     Section {
-                        Button(style.deleteLabel, role: .destructive) {
-                            isShowingDeleteConfirmation = true
-                        }
-                        .disabled(isBlocklistActive && activeBlock?.isLocked == true)
+                        HoldToDeleteButton(title: style.deleteLabel) { isShowingDeleteConfirmation = true }
+                            .disabled(activeBlock?.isLocked == true)
                     }
                 }
                 .formStyle(.grouped)
@@ -344,13 +244,8 @@ struct ListDetailView: View {
                 } message: {
                     Text(style.deactivateMessage(blocklist.name))
                 }
-                .alert(style.deleteTitle, isPresented: $isShowingDeleteConfirmation) {
-                    Button("Cancel", role: .cancel) { }
-                    Button("Delete", role: .destructive) {
-                        viewModel.deleteBlocklist(blocklist)
-                    }
-                } message: {
-                    Text(style.deleteMessage(blocklist))
+                .sheet(isPresented: $isShowingDeleteConfirmation) {
+                    DeleteConfirmation { viewModel.deleteBlocklist(blocklist) }
                 }
             } else {
                 ContentUnavailableView(
@@ -384,17 +279,6 @@ struct ListDetailView: View {
         if let blocklist {
             name = blocklist.name
             nameError = nil
-            newDomain = ""
-            domainError = nil
-        }
-    }
-
-    private func addDomain() {
-        let result = DomainParser.paste(newDomain, existing: domains, exampleDomain: style.domainExample)
-        newDomain = result.remainingInput
-        domainError = result.error.map { ($0, result.remainingInput) }
-        if !result.newDomains.isEmpty {
-            change { $0.domains += result.newDomains }
         }
     }
 
@@ -409,15 +293,6 @@ struct ListDetailView: View {
         guard var updated = blocklist else { return }
         edit(&updated)
         viewModel.updateBlocklist(updated)
-    }
-
-    private func applyPreset(_ preset: ListPreset) {
-        let isUnnamed = name == style.defaultName || name.isEmpty
-        change { list in
-            if isUnnamed { list.name = preset.name }
-            list.domains += preset.domains.filter { !list.domains.contains($0) }
-        }
-        if isUnnamed { name = preset.name }
     }
 }
 

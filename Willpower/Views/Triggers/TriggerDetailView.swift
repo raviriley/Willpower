@@ -215,7 +215,7 @@ struct TriggerDetailView: View {
 
                             if newPatternIsRegex {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("Domain to block")
+                                    Text("Website to block")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     TextField("", text: $newPatternDomain, prompt: Text("twitter.com"))
@@ -231,7 +231,7 @@ struct TriggerDetailView: View {
                             }
 
                             Picker("When triggered", selection: $newPatternBlockAction) {
-                                Text("Block domain").tag(BlockAction.blockDomain)
+                                Text("Block website").tag(BlockAction.blockDomain)
                                 ForEach(viewModel.blocklists) { blocklist in
                                     Text("Activate \(blocklist.mode == .block ? "blocklist" : "allowlist"): \(blocklist.name)").tag(BlockAction.activateBlocklist(blocklistId: blocklist.id))
                                 }
@@ -274,7 +274,7 @@ struct TriggerDetailView: View {
                                 if !domainsToBlock.isEmpty || !blocklistsToActivate.isEmpty {
                                     VStack(alignment: .leading, spacing: 4) {
                                         if !domainsToBlock.isEmpty {
-                                            Text("then \(pluralize("domain", "domains", count: domainsToBlock.count)) blocked for \(formattedDuration):")
+                                            Text("then \(pluralize("website", "websites", count: domainsToBlock.count)) blocked for \(formattedDuration):")
                                             ForEach(domainsToBlock, id: \.self) { domain in
                                                 DomainRow(domain: domain)
                                             }
@@ -389,7 +389,7 @@ struct TriggerDetailView: View {
             switch DomainParser.domain(newPatternDomain) {
             case .success(let parsed): domain = parsed
             case .failure(.empty):
-                patternValidationError = "Please enter the domain to block"
+                patternValidationError = "Please enter the website to block"
                 return
             case .failure(let error):
                 patternValidationError = error.message()

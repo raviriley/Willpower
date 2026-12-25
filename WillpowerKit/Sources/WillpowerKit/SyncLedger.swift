@@ -27,12 +27,25 @@ public struct SyncedSettings: Codable, Sendable, Equatable {
     public var dailyResetMinute: Int
     public var commitmentDelay: Int
     public var emergencyUnlockEnabled: Bool
+    public var allowlistsEnabled: Bool
 
-    public init(dailyResetHour: Int = 5, dailyResetMinute: Int = 0, commitmentDelay: Int = 0, emergencyUnlockEnabled: Bool = false) {
+    public init(dailyResetHour: Int = 5, dailyResetMinute: Int = 0, commitmentDelay: Int = 0, emergencyUnlockEnabled: Bool = false,
+                allowlistsEnabled: Bool = false) {
         self.dailyResetHour = dailyResetHour
         self.dailyResetMinute = dailyResetMinute
         self.commitmentDelay = commitmentDelay
         self.emergencyUnlockEnabled = emergencyUnlockEnabled
+        self.allowlistsEnabled = allowlistsEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        dailyResetHour = try container.decode(Int.self, forKey: .dailyResetHour)
+        dailyResetMinute = try container.decode(Int.self, forKey: .dailyResetMinute)
+        commitmentDelay = try container.decode(Int.self, forKey: .commitmentDelay)
+        emergencyUnlockEnabled = try container.decode(Bool.self, forKey: .emergencyUnlockEnabled)
+        // Early 2.0 builds synced settings without this.
+        allowlistsEnabled = try container.decodeIfPresent(Bool.self, forKey: .allowlistsEnabled) ?? false
     }
 }
 

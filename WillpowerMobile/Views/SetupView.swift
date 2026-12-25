@@ -5,11 +5,11 @@ struct SetupView: View {
     enum Step { case welcome, access, sync, commitment }
 
     let model: PhoneModel
-    /// Gets the new blocklist to open, or nil when another device already shared lists.
-    let onFinish: (UUID?) -> Void
+    let onFinish: () -> Void
     @State var step = Step.welcome
     @State private var delay = 86_400
     @State private var preventsAppDeletion = true
+    @State private var isAsking = false
 
     var body: some View {
         Group {
@@ -29,14 +29,25 @@ struct SetupView: View {
             }
             .frame(maxHeight: .infinity)
             ScreenTimeAlertCopy {
+                isAsking = true
                 Task {
                     if !model.isAuthorized { await model.requestAuthorization() }
+                    isAsking = false
                     // Also after a refusal. The app keeps a warning on screen until access is on.
                     step = .sync
                 }
             }
-            Color.clear
-                .frame(maxHeight: .infinity)
+            // Points at the real Continue button, while iOS dims this screen behind its alert.
+            Image(systemName: "arrow.up")
+                .font(.system(size: 72, weight: .heavy))
+                .foregroundStyle(.tint)
+                .brightness(0.25)
+                .symbolEffect(.bounce.up, options: .repeat(.continuous), isActive: isAsking)
+                .opacity(isAsking ? 1 : 0)
+                .accessibilityHidden(true)
+                .frame(width: ScreenTimeAlertCopy.continueWidth)
+                .frame(width: ScreenTimeAlertCopy.width - 2 * ScreenTimeAlertCopy.inset, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -113,7 +124,7 @@ struct SetupView: View {
     }
 
     private func finish() {
-        onFinish(model.lists.isEmpty ? model.addBlocklist() : nil)
+        onFinish()
         model.hasFinishedSetup = true
     }
 
@@ -130,6 +141,11 @@ struct SetupView: View {
 /// Copies the alert iOS shows after Continue, so the real Continue button appears in the same place.
 /// The sizes and words come from that alert on iOS 26 and 27.
 private struct ScreenTimeAlertCopy: View {
+    static let width: CGFloat = 320
+    static let inset: CGFloat = 16
+    private static let gap: CGFloat = 8
+    static let continueWidth = (width - 2 * inset - gap) / 2
+
     let onContinue: () -> Void
 
     var body: some View {
@@ -142,7 +158,7 @@ private struct ScreenTimeAlertCopy: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
-            HStack(spacing: 8) {
+            HStack(spacing: Self.gap) {
                 Button(action: onContinue) {
                     label("Continue")
                         .background(Color(.tertiarySystemFill), in: .capsule)
@@ -156,8 +172,8 @@ private struct ScreenTimeAlertCopy: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(EdgeInsets(top: 22, leading: 16, bottom: 16, trailing: 16))
-        .frame(width: 320)
+        .padding(EdgeInsets(top: 22, leading: Self.inset, bottom: Self.inset, trailing: Self.inset))
+        .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 36))
     }

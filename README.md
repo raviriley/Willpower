@@ -1,6 +1,6 @@
 # Willpower
 
-Willpower blocks distracting websites and apps on your Mac and iPhone, and makes it hard to give in. Add sites and apps to a blocklist and click **Activate Now** to block them. Or create an allowlist to permit only the sites you need and block every other site.
+Willpower blocks distracting websites and apps on your Mac and iPhone, and makes it hard to give in. Add sites and apps to a blocklist and click **Activate Now** to block them. Or turn on allowlists in Settings to permit only the sites you need and block every other site.
 
 You can also schedule blocks, keep separate lists for different contexts, set visit-count triggers that start a block after you visit a site too many times, and sync it all between your devices.
 
@@ -21,9 +21,9 @@ To build from source, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Features
 
-- **Blocklists.** Block distracting sites and apps, such as games. Pick from presets or create your own.
+- **Blocklists.** Block distracting sites and apps, such as games. Start from a template or an empty list, then review what it will do before you save it. To delete a list, press and hold for 20 seconds.
 - **Keywords and adult sites.** Block any page with a word in its address or title, and block about 77,000 known adult sites with one switch.
-- **Allowlists.** Allow only the sites you need and block all other web traffic. When several run at once, the sites on all of them are allowed. Sites you add to a running list open right away. With Strict Mode on, they stay blocked until the block ends. While a locked one runs, other lists cannot open sites you add to them later. A running blocklist always wins.
+- **Allowlists.** Allow only the sites you need and block all other web traffic. They are off until you turn them on in Settings, because on a Mac they also stop apps from using the web. When several run at once, the sites on all of them are allowed. Sites you add to a running list open right away. With Strict Mode on, they stay blocked until the block ends. While a locked one runs, other lists cannot open sites you add to them later. A running blocklist always wins.
 - **Schedules.** Start a blocklist or allowlist at set times on the weekdays you choose.
 - **Visit-count triggers.** Willpower reads the active tab URL in Safari, Google Chrome, Chromium, Brave Browser, Arc, Ardia, Microsoft Edge, and Firefox. Firefox has limited AppleScript support, so visits in Firefox may not count. Allow Willpower to control your browser when macOS asks for Automation permission.
 - **Blocks that outlast the app.** A helper that runs as root enforces each block, so a block keeps running after you quit Willpower or restart your Mac. You cannot stop a locked block from the app before it ends. Changing the clock or time zone does not end it either.

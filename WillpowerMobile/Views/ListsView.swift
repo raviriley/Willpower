@@ -2,11 +2,20 @@ import FamilyControls
 import SwiftUI
 import WillpowerKit
 
+/// A list the user is still setting up. Nothing is saved until they confirm the review.
+struct NewList: Identifiable {
+    var list: BlocklistConfig
+    /// Opens the app picker once with this text.
+    var pickerHint: String?
+    var id: UUID { list.id }
+
+    static var distractingApps: Self { Self(list: BlocklistConfig(name: "Distracting Apps", domains: [])) }
+}
+
 struct ListsView: View {
     let model: PhoneModel
-    @State var path: [UUID] = []
-    /// The list just made from a template that needs a pick in Apple's app picker.
-    @State private var hint: (list: UUID, text: String)?
+    @State var draft: NewList?
+    @State private var path: [UUID] = []
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -21,9 +30,7 @@ struct ListsView: View {
                 }
             }
             .navigationTitle("Lists")
-            .navigationDestination(for: UUID.self) { id in
-                ListEditorView(model: model, listId: id, pickerHint: hint?.list == id ? hint?.text : nil)
-            }
+            .navigationDestination(for: UUID.self) { ListEditorView(model: model, listId: $0) }
             .toolbar {
                 Menu("New List", systemImage: "plus") { newListButtons }
             }
@@ -39,6 +46,9 @@ struct ListsView: View {
                     }
                 }
             }
+        }
+        .sheet(item: $draft) { draft in
+            NewListView(model: model, pickerHint: draft.pickerHint, onCreate: { path = [$0] }, list: draft.list)
         }
     }
 
@@ -62,34 +72,29 @@ struct ListsView: View {
     }
 
     @ViewBuilder private var newListButtons: some View {
-        Button("New Blocklist", systemImage: "shield") { path = [model.addBlocklist()] }
-        Button("New Allowlist", systemImage: "checkmark.shield") { path = [model.addList(name: "New Allowlist", mode: .allow)] }
+        Button("New Blocklist", systemImage: "shield") { draft = .distractingApps }
+        if model.settings.allowlistsEnabled {
+            Button("New Allowlist", systemImage: "checkmark.shield") {
+                draft = NewList(list: BlocklistConfig(name: "New Allowlist", domains: [], mode: .allow))
+            }
+        }
         Section("Templates") {
             ForEach(ListMode.forMode(.block).presets) { preset in
                 Button(preset.name, systemImage: preset.icon) {
-                    let id = model.addList(name: preset.name, mode: .block, preset: preset)
-                    hint = preset.pickerHint.map { (id, $0) }
-                    path = [id]
+                    draft = NewList(list: BlocklistConfig(name: preset.name, domains: preset.domains), pickerHint: preset.pickerHint)
                 }
             }
         }
     }
 }
 
+/// A saved list. Every edit counts at once, or waits when Commitment says so.
 struct ListEditorView: View {
     let model: PhoneModel
     let listId: UUID
-    /// Opens the app picker once with this text. Apple lets only the user pick a category.
-    var pickerHint: String?
 
     @Environment(\.dismiss) private var dismiss
-    @State private var hasShownHint = false
     @State private var name = ""
-    @State private var newDomain = ""
-    @State private var domainError: String?
-    @State private var isPickingApps = false
-    @State private var picked = FamilyActivitySelection()
-    @State private var editedSchedule: ScheduleDraft?
     @State private var isConfirmingDelete = false
     @State private var isStarting = false
 
@@ -105,11 +110,7 @@ struct ListEditorView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            name = list?.name ?? ""
-            if pickerHint != nil, !hasShownHint, model.isAuthorized { pickApps() }
-            hasShownHint = true
-        }
+        .onAppear { name = list?.name ?? "" }
         .onChange(of: list?.name) { _, newName in
             if let newName, newName != name.trimmingCharacters(in: .whitespaces) { name = newName }
         }
@@ -135,26 +136,8 @@ struct ListEditorView: View {
 
             pendingRows
 
-            if list.mode == .block { appSection }
-            websiteSection(list)
-            if list.mode == .allow {
-                StrictModeSection(isStrict: Binding(
-                    get: { list.isStrict },
-                    set: { value in model.change(listId) { $0.isStrict = value } }
-                ), block: block, commitmentDelay: model.state.commitmentDelay)
-            }
-
-            Section {
-                ForEach(list.triggers.filter { $0.type == .scheduleBased }) { trigger in
-                    Button { editedSchedule = ScheduleDraft(trigger) } label: {
-                        Label(trigger.summary, systemImage: "calendar.badge.clock")
-                            .foregroundStyle(trigger.isEnabled ? .primary : .secondary)
-                    }
-                }
-                Button("Add Schedule", systemImage: "plus") { editedSchedule = ScheduleDraft() }
-            } header: {
-                Text("Schedules")
-            }
+            ListFields(list: list, selection: model.selection(for: listId), block: block, commitmentDelay: model.state.commitmentDelay,
+                       change: { model.change(listId, $0) }, select: { model.setSelection($0, for: listId) })
 
             if !list.apps.isEmpty || !list.keywords.isEmpty {
                 Section {
@@ -172,26 +155,17 @@ struct ListEditorView: View {
             }
 
             Section {
-                Button("Delete List", role: .destructive) { isConfirmingDelete = true }
+                HoldToDeleteButton(title: "Delete List") { isConfirmingDelete = true }
                     .disabled(block?.isLocked == true)
             }
         }
         .navigationTitle(list.name)
-        .familyActivityPicker(headerText: pickerHint, isPresented: $isPickingApps, selection: $picked)
-        .onChange(of: isPickingApps) { _, isOpen in
-            if !isOpen { model.setSelection(AppSelection(picked), for: listId) }
-        }
-        .sheet(item: $editedSchedule) { draft in
-            ScheduleEditorView(draft: draft) { saveSchedule($0) } onDelete: { deleteSchedule(draft.id) }
-        }
         .sheet(isPresented: $isStarting) { StartBlockView(model: model, list: list) }
-        .confirmationDialog("Delete \(list.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete List", role: .destructive) {
+        .sheet(isPresented: $isConfirmingDelete) {
+            DeleteConfirmation {
                 model.deleteList(listId)
                 dismiss()
             }
-        } message: {
-            if model.isSyncOn { Text("It is deleted on your other devices too.") }
         }
     }
 
@@ -212,99 +186,9 @@ struct ListEditorView: View {
         }
     }
 
-    private var appSection: some View {
-        let selection = model.selection(for: listId)
-        return Section {
-            ForEach(Array(selection.categories), id: \.self) { Label($0) }
-            ForEach(Array(selection.apps), id: \.self) { Label($0) }
-            ForEach(Array(selection.websites), id: \.self) { Label($0) }
-            Button(selection.isEmpty ? "Choose Apps" : "Change Apps", systemImage: "square.grid.2x2", action: pickApps)
-        } header: {
-            Text("Apps on This Device")
-        }
-    }
-
-    private func pickApps() {
-        picked = model.selection(for: listId).picked
-        isPickingApps = true
-    }
-
-    private func websiteSection(_ list: BlocklistConfig) -> some View {
-        let skipped = list.mode == .block
-            ? SiteCatalog.screenTimeDomains(blocking: Set(list.domains)).skipped
-            : max(0, list.domains.count - SiteCatalog.screenTimeLimit)
-        return Section {
-            ForEach(list.domains, id: \.self) { domain in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(domain)
-                    if list.mode == .allow, let block, !block.domains.contains(domain) {
-                        Text("Allowed after this block ends")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                    .deleteDisabled(list.mode == .block && block?.domains.contains(domain) == true)
-            }
-            .onDelete { offsets in model.change(listId) { $0.domains.remove(atOffsets: offsets) } }
-
-            HStack {
-                TextField("Add website", text: $newDomain)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .onSubmit { addDomains(to: list) }
-                Button("Add", systemImage: "plus.circle.fill") { addDomains(to: list) }
-                    .labelStyle(.iconOnly)
-                    .disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            if let domainError {
-                Text(domainError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-            if list.mode == .block {
-                Toggle("Block adult websites", isOn: Binding(
-                    get: { list.blocksAdultContent },
-                    set: { value in model.change(listId) { $0.blocksAdultContent = value } }
-                ))
-                .disabled(block?.blocksAdultContent == true)
-            }
-        } header: {
-            Text(list.mode == .block ? "Blocked Websites" : "Allowed Websites")
-        } footer: {
-            if skipped > 0 {
-                Text("iOS can filter \(SiteCatalog.screenTimeLimit) websites at a time. \(skipped) of these are not \(list.mode == .block ? "blocked" : "allowed") on this device.")
-                    .foregroundStyle(.orange)
-            } else if list.mode == .allow {
-                Text("Every other website is blocked. Apps stay open.")
-            }
-        }
-    }
-
     private func saveName() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { name = list?.name ?? "" } else { model.change(listId) { $0.name = trimmed } }
-    }
-
-    private func addDomains(to list: BlocklistConfig) {
-        let result = DomainParser.paste(newDomain, existing: list.domains, exampleDomain: ListMode.forMode(list.mode).domainExample)
-        newDomain = result.remainingInput
-        domainError = result.error
-        if !result.newDomains.isEmpty { model.change(listId) { $0.domains += result.newDomains } }
-    }
-
-    private func saveSchedule(_ draft: ScheduleDraft) {
-        model.change(listId) { list in
-            if let index = list.triggers.firstIndex(where: { $0.id == draft.id }) {
-                list.triggers[index] = draft.trigger
-            } else {
-                list.triggers.append(draft.trigger)
-            }
-        }
-    }
-
-    private func deleteSchedule(_ id: UUID) {
-        model.change(listId) { $0.triggers.removeAll { $0.id == id } }
     }
 }
 

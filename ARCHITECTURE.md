@@ -102,6 +102,14 @@ A locked block exists to hold you to a decision you made earlier. So a change to
 - When a list is deleted, its unlocked or ended blocks end. A locked block keeps running with the domains it copied until its end time. The app also refuses to delete a list with a running locked block.
 - Blocks that a visit-count trigger started for a single domain belong to no list, so list changes do not affect them.
 
+## Creating and deleting lists
+
+A new list is a draft that only the sheet holds. The user fills it in, and then `ListReview` says in plain sentences what it will do. The checkmark saves it. Until then the draft is not stored, sent to the daemon, or synced, so nothing on it can start blocking. Changes to a saved list still apply at once.
+
+`HoldToDeleteButton` asks for a 20-second hold before the app asks whether to delete a list. **Reset All Data** on the Mac uses the same button. The hold is only in the app. The daemon does not know about it, so it does not replace Commitment.
+
+Allowlists are off until the user turns them on in Settings and reads `AllowlistDisclaimer`. The setting only hides the ways to create one. Allowlists that exist keep working while it is off, so it weakens nothing in either direction and skips Commitment. It syncs with the other settings, so the user reads the disclaimer on one device only.
+
 ## Commitment
 
 Commitment is a waiting period from an hour to a week. It is off until the user picks one. While it is on, a change that makes any list, schedule, trigger, or setting weaker waits for that long. A change that makes one stricter applies at once.

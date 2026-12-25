@@ -119,12 +119,12 @@ final class PhoneModel: EmergencyUnlocking {
         update(network: await networkClock.takeTime())
     }
 
-    func addBlocklist() -> UUID { addList(name: "Distracting Apps", mode: .block) }
-
-    func addList(name: String, mode: BlocklistMode, preset: ListPreset? = nil) -> UUID {
-        let list = BlocklistConfig(name: name, domains: preset?.domains ?? [], mode: mode)
-        send(.updateBlocklists(lists + [list]))
-        return list.id
+    /// Saves a list the user has reviewed, with the apps picked for this device.
+    func create(_ list: BlocklistConfig, selection: AppSelection) {
+        update { data, now in
+            _ = DaemonCore.apply(.updateBlocklists(DaemonCore.desiredLists(in: data.state) + [list]), to: &data.state, now: now)
+            data.apps.set(selection, for: list.id, commitmentDelay: data.state.commitmentDelay, now: now)
+        }
     }
 
     func change(_ listId: UUID, _ edit: (inout BlocklistConfig) -> Void) {
@@ -167,6 +167,7 @@ final class PhoneModel: EmergencyUnlocking {
 
     func setCommitmentDelay(_ seconds: Int) { send(.updateCommitmentDelay(seconds: seconds)) }
     func setEmergencyUnlockEnabled(_ isEnabled: Bool) { send(.setEmergencyUnlockEnabled(isEnabled: isEnabled)) }
+    func setAllowlistsEnabled(_ isEnabled: Bool) { send(.setAllowlistsEnabled(isEnabled: isEnabled)) }
     func setAppDeletionPrevented(_ isPrevented: Bool) { send(.setAppDeletionPrevented(isPrevented: isPrevented)) }
     func requestEmergencyUnlock(of block: ActiveBlock) { send(.requestEmergencyUnlock(blockId: block.id)) }
     func confirmEmergencyUnlock(of block: ActiveBlock) { send(.confirmEmergencyUnlock(blockId: block.id)) }
@@ -298,6 +299,7 @@ final class PhoneModel: EmergencyUnlocking {
                 if new.emergencyUnlockEnabled != settings.emergencyUnlockEnabled {
                     commands.append(.setEmergencyUnlockEnabled(isEnabled: new.emergencyUnlockEnabled))
                 }
+                if new.allowlistsEnabled != settings.allowlistsEnabled { commands.append(.setAllowlistsEnabled(isEnabled: new.allowlistsEnabled)) }
             }
             for command in commands + remote.blockCommands(for: data.state, ended: ended, now: now) {
                 _ = DaemonCore.apply(command, to: &data.state, now: now)

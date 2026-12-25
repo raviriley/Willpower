@@ -65,6 +65,7 @@ List the source files with `git ls-files '*.swift'`.
 - `WillpowerDaemon/main.swift`: the daemon loop and command processing.
 - `WillpowerKit/Sources/WillpowerKit/FirewallWorker.swift`: applies PF updates on one queue, newest targets first.
 - `Willpower/ViewModels/WillpowerViewModel.swift`: app state, local storage, and commands to the daemon.
+- `Willpower/Views/Lists/ListReview.swift`, `Willpower/Views/Components/HoldToDelete.swift`, and `Willpower/Views/Settings/AllowlistSettings.swift`: the review, the delete hold, and the allowlist disclaimer. The iPhone app compiles them too.
 - `Willpower/AppEnforcer.swift`: warns before blocked apps close.
 - `WillpowerMobile/PhoneModel.swift`: the iPhone app's state and commands.
 - `WillpowerMobile/ReturnToWillpowerIntent.swift`: the Shortcuts action that leaves Settings during a locked block. `Views/HardeningGuide.swift` explains its setup.

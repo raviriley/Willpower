@@ -69,6 +69,7 @@ final class WillpowerViewModel {
     private(set) var requestedCommitmentDelay = 0
     private(set) var isEmergencyUnlockEnabled = false
     private(set) var requestedEmergencyUnlock = false
+    private(set) var allowlistsEnabled = false
     private(set) var pendingChanges: [PendingChange] = []
     private(set) var emergencyRequest: EmergencyRequest?
     private(set) var emergencyAvailability: EmergencyUnlock.Availability = .available
@@ -109,6 +110,8 @@ final class WillpowerViewModel {
         selectedCategory = .triggers
     }
     var activationTarget: ActivationTarget?
+    /// The list being set up in the new list sheet. Nothing is saved until the user confirms it.
+    var newList: BlocklistConfig?
     var errorMessage: String?
 
     let ipcManager: IPCManager
@@ -144,6 +147,7 @@ final class WillpowerViewModel {
     }
     private var sentCommitmentDelay: RequestedSetting<Int>?
     private var sentEmergencyUnlock: RequestedSetting<Bool>?
+    private var sentAllowlistsEnabled: RequestedSetting<Bool>?
     /// Undone changes stay hidden until the daemon drops them.
     private var undoneChanges: [PendingChange] = []
     private var tabTargets: EnforcementTargets?
@@ -365,24 +369,25 @@ final class WillpowerViewModel {
 
         if state.commitmentDelay != commitmentDelay { commitmentDelay = state.commitmentDelay }
         let requested = Commitment.requestedSettings(in: state)
-        var wantedDelay = requested.commitmentDelay
-        var wantsUnlock = requested.emergencyUnlockEnabled
-        if let sent = sentCommitmentDelay, sent.value != wantedDelay, -sent.sentAt.timeIntervalSinceNow < Self.optimisticBlockTimeout {
-            wantedDelay = sent.value
-        } else {
-            sentCommitmentDelay = nil
-        }
-        if let sent = sentEmergencyUnlock, sent.value != wantsUnlock, -sent.sentAt.timeIntervalSinceNow < Self.optimisticBlockTimeout {
-            wantsUnlock = sent.value
-        } else {
-            sentEmergencyUnlock = nil
-        }
+        let wantedDelay = Self.latest(requested.commitmentDelay, sent: &sentCommitmentDelay)
+        let wantsUnlock = Self.latest(requested.emergencyUnlockEnabled, sent: &sentEmergencyUnlock)
+        let wantsAllowlists = Self.latest(requested.allowlistsEnabled, sent: &sentAllowlistsEnabled)
         if wantedDelay != requestedCommitmentDelay { requestedCommitmentDelay = wantedDelay }
         if wantsUnlock != requestedEmergencyUnlock { requestedEmergencyUnlock = wantsUnlock }
+        if wantsAllowlists != allowlistsEnabled { allowlistsEnabled = wantsAllowlists }
         if state.emergencyUnlockEnabled != isEmergencyUnlockEnabled { isEmergencyUnlockEnabled = state.emergencyUnlockEnabled }
         if state.emergencyRequest != emergencyRequest { emergencyRequest = state.emergencyRequest }
         let availability = EmergencyUnlock.availability(in: state, now: now)
         if availability != emergencyAvailability { emergencyAvailability = availability }
+    }
+
+    /// The value the app just sent, until the daemon has written it. Otherwise a switch would jump back for a moment.
+    private static func latest<Value>(_ written: Value, sent: inout RequestedSetting<Value>?) -> Value {
+        guard let request = sent, request.value != written, -request.sentAt.timeIntervalSinceNow < optimisticBlockTimeout else {
+            sent = nil
+            return written
+        }
+        return request.value
     }
 
     func setCommitmentDelay(_ seconds: Int) {
@@ -395,6 +400,12 @@ final class WillpowerViewModel {
         guard sendCommand(.setEmergencyUnlockEnabled(isEnabled: isEnabled)) else { return }
         sentEmergencyUnlock = RequestedSetting(value: isEnabled)
         requestedEmergencyUnlock = isEnabled
+    }
+
+    func setAllowlistsEnabled(_ isEnabled: Bool) {
+        guard sendCommand(.setAllowlistsEnabled(isEnabled: isEnabled)) else { return }
+        sentAllowlistsEnabled = RequestedSetting(value: isEnabled)
+        allowlistsEnabled = isEnabled
     }
 
     func hidePendingChange(_ change: PendingChange) {
@@ -511,25 +522,15 @@ final class WillpowerViewModel {
         }
     }
 
-    func createBlocklist(name: String, domains: [String]) {
+    func startNewList(mode: BlocklistMode) {
         guard canChangeConfiguration() else { return }
-        let cleanedDomains = domains.compactMap { DomainParser.legacyDomain($0) }
-        let newBlocklist = BlocklistConfig(name: name, domains: cleanedDomains)
-
-        blocklists.append(newBlocklist)
-        selectedBlocklistId = newBlocklist.id
-        saveLocalState()
-
-        syncBlocklistsToIPC()
+        newList = BlocklistConfig(name: ListMode.forMode(mode).defaultName, domains: [], mode: mode)
     }
 
-    func createAllowlist(name: String, domains: [String]) {
+    func createList(_ list: BlocklistConfig) {
         guard canChangeConfiguration() else { return }
-        let cleanedDomains = domains.compactMap { DomainParser.legacyDomain($0) }
-        let newAllowlist = BlocklistConfig(name: name, domains: cleanedDomains, mode: .allow)
-
-        blocklists.append(newAllowlist)
-        selectedAllowlistId = newAllowlist.id
+        blocklists.append(list)
+        selectList(list.id, mode: list.mode)
         saveLocalState()
 
         syncBlocklistsToIPC()
@@ -872,7 +873,7 @@ final class WillpowerViewModel {
 
     /// An allowlist block blocks everything it does not allow, so its count is the one that matters.
     var blockingSummary: String {
-        if hasActiveAllowList { return "Allowing only \(counted(totalDomainsAllowed, "domain"))" }
+        if hasActiveAllowList { return "Allowing only \(counted(totalDomainsAllowed, "website"))" }
         let blocks = liveBlocks.filter { $0.mode == .block }
         return "Blocking " + describeContent(
             domains: totalDomainsBlocked,
