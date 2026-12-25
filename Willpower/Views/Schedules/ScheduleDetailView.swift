@@ -87,11 +87,21 @@ struct ScheduleDetailView: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             if let schedule {
-                let isScheduleActive = TriggerEvaluator().evaluateTrigger(schedule.trigger, visitRecords: [], now: context.date).isActive
+                let isScheduleActive = TriggerEvaluator().evaluateTrigger(schedule.trigger, visitRecords: [], now: context.date.addingTimeInterval(viewModel.clockOffset)).isActive
                 Form {
                     Section(schedule.blocklist.mode == .allow ? "Allowlist" : "Blocklist") {
                         LabeledContent("Name", value: schedule.blocklist.name)
-                        LabeledContent("Domains", value: "\(schedule.blocklist.domains.count)")
+                        LabeledContent(schedule.blocklist.mode == .allow ? "Allows" : "Blocks",
+                                       value: schedule.blocklist.hasContent ? schedule.blocklist.contentSummary : "Nothing yet")
+                    }
+
+                    if let change = viewModel.pendingChange(forList: schedule.blocklist.id) {
+                        Section {
+                            PendingChangeRow(title: "Part of this list is waiting to loosen", change: change) { viewModel.undo(change) }
+                        } footer: {
+                            Text("Until then the stricter schedule stays on.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     if isScheduleActive {
@@ -167,6 +177,10 @@ struct ScheduleDetailView: View {
         }
         .onChange(of: viewModel.selectedScheduleId?.triggerId) { _, _ in
             loadScheduleData()
+        }
+        .onChange(of: schedule?.trigger.scheduleBased?.windows.first) { _, saved in
+            // Another device may have changed the schedule.
+            if let saved, daysError == nil, saved != window { loadScheduleData() }
         }
         .onAppear {
             loadScheduleData()

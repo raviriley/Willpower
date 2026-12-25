@@ -62,6 +62,79 @@ extension TriggerConfig {
     }
 }
 
+/// Shown before an allowlist starts beside blocks that keep some of its sites closed.
+func closedSitesNote(_ count: Int) -> String {
+    "\(counted(count, "site")) on this list will stay blocked. Either a running blocklist covers \(count == 1 ? "it" : "them"), or you added \(count == 1 ? "it" : "them") after a locked allowlist started."
+}
+
+extension BlocklistConfig {
+    var contentSummary: String {
+        mode == .allow
+            ? counted(domains.count, "domain")
+            : describeContent(domains: domains.count, apps: apps.count, keywords: keywords.count, blocksAdultContent: blocksAdultContent)
+    }
+}
+
+extension PendingChange {
+    func title(in state: WillpowerState) -> String {
+        switch target {
+        case .list(let id, let desired):
+            let name = desired?.name ?? state.blocklists.first { $0.id == id }?.name ?? "a list"
+            return desired == nil ? "Delete \(name)" : "Loosen \(name)"
+        case .trigger(let id, let desired):
+            let name = desired?.name ?? state.independentTriggers.first { $0.id == id }?.name ?? "a trigger"
+            return desired == nil ? "Delete \(name)" : "Loosen \(name)"
+        case .dailyReset(let hour, let minute):
+            let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+            return "Reset visits at \(time.formatted(date: .omitted, time: .shortened))"
+        case .commitmentDelay(let seconds):
+            return seconds == 0 ? "Turn Commitment off" : "Shorten Commitment to \(waitDescription(seconds))"
+        case .emergencyUnlock:
+            return "Allow emergency unlock"
+        }
+    }
+}
+
+struct CommitmentChoices: View {
+    /// Another device may have a period this menu does not offer.
+    var current = 0
+    var includesOff = true
+
+    var body: some View {
+        ForEach(Set(Commitment.choices + [current]).sorted().filter { includesOff || $0 > 0 }, id: \.self) { seconds in
+            Text(seconds == 0 ? "Off" : waitDescription(seconds)).tag(seconds)
+        }
+    }
+}
+
+struct SyncedDeviceRow: View {
+    let device: SyncedDevice
+
+    var body: some View {
+        HStack {
+            Label(device.name, systemImage: device.kind.icon)
+            Spacer()
+            if device.isProtected {
+                Text("Seen \(device.lastSeen.formatted(.relative(presentation: .named)))")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Blocking is off")
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+extension SyncedDevice.Kind {
+    var icon: String {
+        switch self {
+        case .mac: "desktopcomputer"
+        case .phone: "iphone"
+        case .pad: "ipad"
+        }
+    }
+}
+
 extension Locale {
     /// False when 24-hour time is on in System Settings > General > Date & Time.
     var uses12HourClock: Bool {

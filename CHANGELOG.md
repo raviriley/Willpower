@@ -2,6 +2,23 @@
 
 ## Releases
 
+### Unreleased
+- Block Mac apps, such as games and launchers. Open apps get a minute to save before they close
+- Block pages by keyword, and block about 77,000 known adult sites with one switch
+- Commitment: pick a wait from an hour to a week, and any change that loosens your setup takes effect only after it. Stricter changes apply at once
+- Emergency unlock: once a week, end a locked block early after a 30-minute wait. You can turn it off
+- Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage
+- A companion app for iPhone and iPad blocks apps and websites with Screen Time
+- Blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
+- Changing the clock or time zone no longer ends a block or skips a schedule
+- Blocks cover more ways around them: common subdomains such as old.reddit.com, sister sites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
+- A running blocklist always wins over an allowlist, also when the allowlist names a subdomain of a blocked site
+- While a locked allowlist runs, a new allowlist, or sites you add to another one, cannot open anything until the lock ends
+- Starting a list unlocked just before a visit limit no longer avoids the locked block
+- The first visit to a new trigger's site counts
+- The helper puts its /etc/hosts entries and firewall rules back when something removes them during a block
+- In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
+
 ### 1.1.0
 - You can extend a running block, locked ones included, from its list
 - Willpower can notify you when a schedule or visit trigger starts a block and when a block's time runs out. Turn it on in Settings

@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import Darwin
 import os.log
@@ -26,6 +27,10 @@ public final class IPCManager: @unchecked Sendable {
     private var stateBackupFile: String { baseDirectory + "/state.json.backup" }
     private var commandsDirectory: String { baseDirectory + "/commands" }
     private var heartbeatFile: String { baseDirectory + "/heartbeat" }
+    /// The daemon's own copy, in a folder only root can open. Administrators can replace files in the IPC
+    /// folder without a password, so a state.json swapped before a restart must not end a block.
+    public var privateDirectory: String { (baseDirectory as NSString).deletingLastPathComponent + "/private" }
+    private var privateStateFile: String { privateDirectory + "/state.json" }
 
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
@@ -57,6 +62,9 @@ public final class IPCManager: @unchecked Sendable {
             for (path, mode) in [(parentPath, 0o750), (baseDirectory, 0o770)] {
                 try? fileManager.setAttributes([.posixPermissions: mode], ofItemAtPath: path)
                 try? fileManager.setAttributes([.groupOwnerAccountID: Self.adminGroupID], ofItemAtPath: path)
+            }
+            if fileManager.fileExists(atPath: privateDirectory) {
+                try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: privateDirectory)
             }
         }
         do {
@@ -117,6 +125,12 @@ public final class IPCManager: @unchecked Sendable {
     }
 
     private func ensureCommandsDirectory() throws {
+        // Administrators can replace this folder with a link, which would open the folder it points to.
+        var info = stat()
+        if role == .daemon, lstat(commandsDirectory, &info) == 0, info.st_mode & S_IFMT != S_IFDIR {
+            logger.error("Removing a commands folder that is not a folder")
+            guard unlink(commandsDirectory) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
         try fileManager.createDirectory(atPath: commandsDirectory, withIntermediateDirectories: true,
                                         attributes: [.posixPermissions: 0o770])
         if role == .daemon {
@@ -147,6 +161,11 @@ public final class IPCManager: @unchecked Sendable {
             backupCurrentState()
         }
 
+        if role == .daemon {
+            try fileManager.createDirectory(atPath: privateDirectory, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
+            try writeAtomically(data, to: privateStateFile, permissions: 0o600)
+        }
         try writeAtomically(data, to: stateFile, permissions: 0o640)
     }
 
@@ -163,6 +182,7 @@ public final class IPCManager: @unchecked Sendable {
 
     /// Falls back to backup file if main state file is corrupted
     public func loadState() throws -> WillpowerState? {
+        if role == .daemon, let state = try? loadStateFromFile(privateStateFile) { return state }
         do {
             if let state = try loadStateFromFile(stateFile) { return state }
         } catch {
@@ -225,6 +245,7 @@ public final class IPCManager: @unchecked Sendable {
     /// Load each published command independently. The daemon is the sole consumer.
     /// A command whose file could not be deleted is never returned again.
     public func loadPendingCommands() throws -> [(wrapper: CommandWrapper, handle: CommandHandle)] {
+        if role == .daemon { try ensureCommandsDirectory() }
         let filenames = try fileManager.contentsOfDirectory(atPath: commandsDirectory)
             .filter { !$0.hasPrefix(".") }.sorted()
         let undeleted = acknowledgedLock.withLock {
@@ -300,9 +321,10 @@ public final class IPCManager: @unchecked Sendable {
     public func activateBlocklist(
         _ blocklistId: UUID,
         trigger: TriggerConfig? = nil,
-        isLocked: Bool = true
+        isLocked: Bool = true,
+        isLocalOnly: Bool = false
     ) throws {
-        try queueCommand(.activateBlocklist(blocklistId: blocklistId, trigger: trigger, isLocked: isLocked))
+        try queueCommand(.activateBlocklist(blocklistId: blocklistId, trigger: trigger, isLocked: isLocked, isLocalOnly: isLocalOnly))
     }
 
     public func extendBlock(_ blocklistId: UUID, until: Date) throws {
@@ -333,3 +355,4 @@ public final class IPCManager: @unchecked Sendable {
         try queueCommand(.updateDailyResetTime(hour: hour, minute: minute))
     }
 }
+#endif

@@ -1,0 +1,78 @@
+import DeviceActivity
+import Foundation
+import ManagedSettings
+import WillpowerKit
+import os
+
+/// Turns the running blocks into Screen Time settings, and asks iOS to wake Willpower when something has to change.
+nonisolated enum PhoneEnforcer {
+    private static let log = Logger(subsystem: WillpowerLogger.appSubsystem, category: "PhoneEnforcer")
+
+    /// Safe to call at any time. Returns false when iOS refused to watch a schedule.
+    @discardableResult
+    static func enforce(_ data: PhoneData) -> Bool {
+        let now = Date().addingTimeInterval(data.state.clockOffset)
+        applySettings(data, now: now)
+        return planWakes(data, now: now)
+    }
+
+    /// True while leaving Willpower has to be hard: during a locked block, and always with Commitment on.
+    static func isGuarded(_ state: WillpowerState, now: Date) -> Bool {
+        state.commitmentDelay > 0 || state.hasHeldBlock(at: now)
+    }
+
+    private static func applySettings(_ data: PhoneData, now: Date) {
+        let store = ManagedSettingsStore(named: .init("willpower"))
+        let picked = data.apps.enforced
+        store.shield.applications = picked.apps.isEmpty ? nil : picked.apps
+        store.shield.applicationCategories = picked.categories.isEmpty ? nil : .specific(picked.categories)
+        store.shield.webDomains = picked.websites.isEmpty ? nil : picked.websites
+        store.shield.webDomainCategories = picked.categories.isEmpty ? nil : .specific(picked.categories)
+        var targets = DaemonCore.enforcementTargets(for: data.state, now: now)
+        targets.closeAdultSites(listedIn: adultDomains)
+        store.webContent.blockedByFilter = webFilter(targets)
+
+        let isGuarded = isGuarded(data.state, now: now)
+        store.application.denyAppRemoval = isGuarded ? true : nil
+        store.dateAndTime.requireAutomaticDateAndTime = isGuarded ? true : nil
+    }
+
+    /// Apple's adult filter cannot run beside an allowlist, so an allowlist is checked against Willpower's own list.
+    /// Only the app contains it. The extensions sit in `PlugIns` inside the app.
+    private static let adultDomains: URL = {
+        let bundle = Bundle.main.bundleURL
+        let app = bundle.pathExtension == "appex" ? bundle.deletingLastPathComponent().deletingLastPathComponent() : bundle
+        return app.appending(path: AdultDomains.fileName)
+    }()
+
+    private static func webFilter(_ targets: EnforcementTargets) -> WebContentSettings.FilterPolicy? {
+        if targets.isAllowListActive {
+            let sites = SiteCatalog.screenTimeDomains(allowing: targets.allowedDomains, blocking: targets.blockedDomains)
+            return .all(except: Set(sites.map { WebDomain(domain: $0) }))
+        }
+        let sites = Set(SiteCatalog.screenTimeDomains(blocking: targets.blockedDomains).domains.map { WebDomain(domain: $0) })
+        if targets.blocksAdultContent { return .auto(sites, except: []) }
+        return sites.isEmpty ? nil : .specific(sites)
+    }
+
+    private static func planWakes(_ data: PhoneData, now: Date) -> Bool {
+        let center = DeviceActivityCenter()
+        let plan = WakePlanner.plan(for: data.state, otherTimes: data.apps.pending.values.map(\.appliesAt), now: now, calendar: .current)
+        let watched = Set(center.activities.map(\.rawValue))
+        let stale = watched.subtracting(plan.wakes.map(\.name))
+        if !stale.isEmpty { center.stopMonitoring(stale.map { DeviceActivityName($0) }) }
+
+        var isComplete = plan.skippedSchedules == 0
+        // Starting a stretch that is already watched would wake the extension again, and again.
+        for wake in plan.wakes where !watched.contains(wake.name) {
+            do {
+                try center.startMonitoring(DeviceActivityName(wake.name),
+                                           during: DeviceActivitySchedule(intervalStart: wake.start, intervalEnd: wake.end, repeats: wake.repeats))
+            } catch {
+                log.error("iOS would not watch \(wake.name): \(error.localizedDescription)")
+                isComplete = false
+            }
+        }
+        return isComplete
+    }
+}

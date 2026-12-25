@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import ServiceManagement
 
@@ -44,3 +45,4 @@ public enum DaemonHealth: Equatable, Sendable {
         }
     }
 }
+#endif

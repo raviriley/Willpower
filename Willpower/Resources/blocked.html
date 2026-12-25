@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Blocked by Willpower</title>
+<style>
+  :root { color-scheme: light dark; --accent: #6345C6; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #a493ea; } }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 17px/1.5 -apple-system, system-ui, sans-serif; }
+  main { max-width: 26em; padding: 2em; text-align: center; }
+  svg { width: 72px; height: 72px; color: var(--accent); }
+  h1 { font-size: 1.6em; line-height: 1.25; margin: .6em 0 .3em; overflow-wrap: anywhere; }
+  p { margin: 0; opacity: .7; }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 13V6c0-1 5-3.72 8-3.72S20 5 20 6v7c0 5-4 8-8 8.95C8 21 4 18 4 13Z"/>
+    <path d="M8.5 8v8l3.5-4 3.5 4V8"/>
+  </svg>
+  <h1 id="title">This page is blocked</h1>
+  <p id="detail">Willpower shows when the block ends.</p>
+</main>
+<script>
+  // The app passes the reason after the "#", which never leaves this Mac.
+  const [kind, ...rest] = location.hash.slice(1).split("=");
+  let value = rest.join("=");
+  try { value = decodeURIComponent(value); } catch {}
+  const title = document.getElementById("title");
+  if (kind === "site" && value) title.textContent = value + " is blocked";
+  if (kind === "keyword" && value) title.textContent = "Pages about \u201C" + value + "\u201D are blocked";
+  if (kind === "adult") title.textContent = "Adult sites are blocked";
+</script>
+</body>
+</html>

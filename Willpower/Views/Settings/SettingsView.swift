@@ -120,9 +120,13 @@ struct SettingsView: View {
             } header: {
                 Text("Browser Access")
             } footer: {
-                Text("Visit-count triggers need access to browser tabs to count visits.")
+                Text("Visit-count triggers and keywords need access to browser tabs.")
             }
             .onAppear(perform: refreshBrowserAccess)
+
+            CommitmentSection(viewModel: viewModel)
+
+            SyncSection(viewModel: viewModel)
 
             Section {
                 Toggle(isOn: $launchAtLogin) {
@@ -281,7 +285,7 @@ struct SettingsView: View {
                 resetAllData()
             }
         } message: {
-            Text("This will delete all blocklists, triggers, and visit history. This action cannot be undone.")
+            Text("This will delete all lists, triggers, and visit history\(viewModel.isSyncOn ? " on all your devices" : ""). This action cannot be undone.")
         }
         .fileImporter(
             isPresented: $isShowingImportSheet,

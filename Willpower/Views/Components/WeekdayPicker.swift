@@ -38,7 +38,8 @@ struct WeekdayPicker: View {
                     selectedDays = ScheduleBasedTrigger.ScheduleWindow.everyday
                 }
             }
-            .buttonStyle(.link)
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
             .font(.caption)
         }
     }

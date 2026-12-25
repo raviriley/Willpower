@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+@testable import WillpowerKit
+
+struct SyncLedgerTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// Two devices that exchange everything they have not sent.
+    private struct Pair {
+        var mac = SyncLedger()
+        var phone = SyncLedger()
+
+        mutating func exchange() {
+            for _ in 0..<4 {
+                for item in mac.unsent.compactMap({ mac.items[$0] }) { phone.merge(item); mac.markSent(item) }
+                for item in phone.unsent.compactMap({ phone.items[$0] }) { mac.merge(item); phone.markSent(item) }
+            }
+        }
+    }
+
+    private func list(_ name: String, _ domains: [String], edited: TimeInterval = 0) -> BlocklistConfig {
+        BlocklistConfig(name: name, domains: domains, createdAt: now, updatedAt: now.addingTimeInterval(edited))
+    }
+
+    private func block(_ list: BlocklistConfig, duration: TimeInterval, isLocked: Bool = true) -> ActiveBlock {
+        ActiveBlock(list: list, reason: .timeBasedTrigger, startedAt: now, expiresAt: now.addingTimeInterval(duration), isLocked: isLocked)
+    }
+
+    @Test func joiningKeepsBothDevicesLists() {
+        var pair = Pair()
+        let work = list("Work", ["a.com"]), games = list("Games", ["b.com"])
+        pair.mac.record(SyncSnapshot(lists: [work]), now: now)
+        pair.phone.record(SyncSnapshot(lists: [games]), now: now)
+        pair.exchange()
+        #expect(Set(pair.mac.snapshot().lists.map(\.name)) == ["Work", "Games"])
+        #expect(pair.mac.snapshot() == pair.phone.snapshot())
+        #expect(pair.mac.unsent.isEmpty && pair.phone.unsent.isEmpty)
+    }
+
+    @Test func aNewDeviceTakesTheSettingsOfTheOthers() {
+        var pair = Pair()
+        pair.mac.record(SyncSnapshot(settings: SyncedSettings(commitmentDelay: 86_400)), now: now)
+        pair.phone.record(SyncSnapshot(settings: SyncedSettings()), now: now.addingTimeInterval(60))
+        pair.exchange()
+        #expect(pair.phone.snapshot().settings?.commitmentDelay == 86_400)
+        pair.phone.record(SyncSnapshot(settings: SyncedSettings(commitmentDelay: 3_600)), now: now.addingTimeInterval(90))
+        pair.exchange()
+        #expect(pair.mac.snapshot().settings?.commitmentDelay == 3_600)
+    }
+
+    @Test func newestEditWinsOnBothDevices() {
+        var pair = Pair()
+        var work = list("Work", ["a.com"])
+        pair.mac.record(SyncSnapshot(lists: [work]), now: now)
+        pair.exchange()
+
+        work.domains = ["mac.com"]
+        work.updatedAt = now.addingTimeInterval(10)
+        pair.mac.record(SyncSnapshot(lists: [work]), now: now.addingTimeInterval(10))
+        work.domains = ["phone.com"]
+        work.updatedAt = now.addingTimeInterval(20)
+        pair.phone.record(SyncSnapshot(lists: [work]), now: now.addingTimeInterval(20))
+        pair.exchange()
+        #expect(pair.mac.snapshot().lists.map(\.domains) == [["phone.com"]])
+        #expect(pair.mac.items == pair.phone.items)
+    }
+
+    @Test func deletingAListReachesTheOtherDevice() {
+        var pair = Pair()
+        let work = list("Work", ["a.com"])
+        pair.mac.record(SyncSnapshot(lists: [work]), now: now)
+        pair.exchange()
+        pair.phone.record(SyncSnapshot(), now: now.addingTimeInterval(5))
+        pair.exchange()
+        #expect(pair.mac.snapshot().lists.isEmpty)
+        #expect(pair.mac.items == pair.phone.items)
+    }
+
+    @Test func recordingTheSameValuesSendsNothing() {
+        var ledger = SyncLedger()
+        let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [1, 2, 3, 4, 5, 6, 7])
+        var work = list("Work", ["a.com"])
+        work.triggers = [.scheduleBased(ScheduleBasedTrigger(windows: [window]))]
+        let snapshot = SyncSnapshot(lists: [work], settings: SyncedSettings())
+        ledger.record(snapshot, now: now)
+        for item in ledger.items.values { ledger.markSent(item) }
+        work.isActive = true
+        ledger.record(SyncSnapshot(lists: [work], settings: SyncedSettings()), now: now.addingTimeInterval(60))
+        #expect(ledger.unsent.isEmpty)
+    }
+
+    @Test func blocksMergeTowardTheStricterVersion() throws {
+        var pair = Pair()
+        let work = list("Work", ["a.com"])
+        var shared = block(work, duration: 600, isLocked: false)
+        pair.mac.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now)
+        pair.exchange()
+
+        shared.expiresAt = now.addingTimeInterval(7_200)
+        pair.mac.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now.addingTimeInterval(1))
+        shared.expiresAt = now.addingTimeInterval(900)
+        shared.isLocked = true
+        pair.phone.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now.addingTimeInterval(2))
+        pair.exchange()
+        for ledger in [pair.mac, pair.phone] {
+            let merged = try #require(ledger.snapshot().blocks.first)
+            #expect(merged.isLocked && merged.expiresAt == now.addingTimeInterval(7_200))
+        }
+        #expect(pair.mac.unsent.isEmpty && pair.phone.unsent.isEmpty)
+    }
+
+    @Test func aStoppedBlockEndsOnTheOtherDeviceUnlessItIsLockedThere() {
+        var pair = Pair()
+        let work = list("Work", ["a.com"])
+        let shared = block(work, duration: 600, isLocked: false)
+        pair.mac.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now)
+        pair.exchange()
+        pair.mac.recordEnded([shared.id], now: now.addingTimeInterval(5))
+        pair.exchange()
+        #expect(pair.phone.endedBlocks == [shared.id])
+
+        for isLocked in [false, true] {
+            var local = shared
+            local.isLocked = isLocked
+            let state = WillpowerState(blocklists: [work], activeBlocks: [local])
+            let commands = pair.phone.snapshot().blockCommands(for: state, ended: pair.phone.endedBlocks, now: now.addingTimeInterval(6))
+            #expect(commands.count == (isLocked ? 0 : 1))
+        }
+
+        // The phone still runs its copy for a moment. That must not revive the block on the Mac.
+        pair.phone.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now.addingTimeInterval(6))
+        pair.exchange()
+        #expect(pair.mac.snapshot().blocks.isEmpty)
+    }
+
+    @Test func aDeviceJoinsBlocksItDoesNotCoverYet() {
+        let work = list("Work", ["a.com"])
+        let remote = block(work, duration: 3_600)
+        let snapshot = SyncSnapshot(lists: [work], blocks: [remote])
+        var state = WillpowerState(blocklists: [work])
+        #expect(snapshot.blockCommands(for: state, ended: [], now: now).count == 1)
+        state.activeBlocks = [block(work, duration: 7_200)]
+        #expect(snapshot.blockCommands(for: state, ended: [], now: now).isEmpty)
+        state.activeBlocks = []
+        state.releases = [BlockRelease(blockId: remote.id, listId: work.id, releasedAt: now, until: now.addingTimeInterval(3_600))]
+        #expect(snapshot.blockCommands(for: state, ended: [], now: now).isEmpty)
+    }
+
+    @Test func onlyBlocksMeantForEveryDeviceAreShared() {
+        let work = list("Work", ["a.com"])
+        var local = block(work, duration: 60)
+        local.isLocalOnly = true
+        let scheduled = ActiveBlock(list: work, reason: .scheduleBasedTrigger, startedAt: now, expiresAt: now.addingTimeInterval(60), isLocked: true)
+        let everywhere = block(work, duration: 60)
+        #expect(SyncSnapshot.shareable([local, scheduled, everywhere]) == [everywhere])
+    }
+}

@@ -6,6 +6,18 @@ public enum BlocklistMode: String, Codable, Sendable, Hashable {
     case allow
 }
 
+/// A Mac app, matched by bundle identifier so renaming or moving it changes nothing.
+public struct BlockedApp: Codable, Sendable, Hashable, Identifiable {
+    public var bundleIdentifier: String
+    public var name: String
+    public var id: String { bundleIdentifier }
+
+    public init(bundleIdentifier: String, name: String) {
+        self.bundleIdentifier = bundleIdentifier
+        self.name = name
+    }
+}
+
 public enum TriggerType: String, Codable, Sendable, CaseIterable {
     case timeBased
     case scheduleBased
@@ -41,11 +53,24 @@ public struct ScheduleBasedTrigger: Codable, Sendable, Equatable {
             weekdays: Set<Int>
         ) {
             self.id = id
-            self.startHour = startHour
-            self.startMinute = startMinute
-            self.endHour = endHour
-            self.endMinute = endMinute
-            self.weekdays = weekdays
+            self.startHour = min(max(startHour, 0), 23)
+            self.startMinute = min(max(startMinute, 0), 59)
+            self.endHour = min(max(endHour, 0), 23)
+            self.endMinute = min(max(endMinute, 0), 59)
+            self.weekdays = weekdays.intersection(Self.everyday)
+        }
+
+        /// Imported files and other devices can hold any number, so this clamps like the other initializer.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                id: try container.decode(UUID.self, forKey: .id),
+                startHour: try container.decode(Int.self, forKey: .startHour),
+                startMinute: try container.decode(Int.self, forKey: .startMinute),
+                endHour: try container.decode(Int.self, forKey: .endHour),
+                endMinute: try container.decode(Int.self, forKey: .endMinute),
+                weekdays: try container.decode(Set<Int>.self, forKey: .weekdays)
+            )
         }
 
         public static let weekdaysOnly: Set<Int> = [2, 3, 4, 5, 6]
@@ -186,6 +211,11 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
     public var id: UUID
     public var name: String
     public var domains: [String]
+    /// Mac apps to quit while the list runs. Allowlists ignore them.
+    public var apps: [BlockedApp]
+    /// Words that block any page whose address contains them. Allowlists ignore them.
+    public var keywords: [String]
+    public var blocksAdultContent: Bool
     public var mode: BlocklistMode
     public var allowsAdditionsDuringBlock: Bool
     public var triggers: [TriggerConfig]
@@ -197,6 +227,9 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         id: UUID = UUID(),
         name: String,
         domains: [String],
+        apps: [BlockedApp] = [],
+        keywords: [String] = [],
+        blocksAdultContent: Bool = false,
         mode: BlocklistMode = .block,
         allowsAdditionsDuringBlock: Bool = true,
         triggers: [TriggerConfig] = [],
@@ -207,6 +240,9 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         self.id = id
         self.name = name
         self.domains = domains
+        self.apps = apps
+        self.keywords = keywords
+        self.blocksAdultContent = blocksAdultContent
         self.mode = mode
         self.allowsAdditionsDuringBlock = allowsAdditionsDuringBlock
         self.triggers = triggers
@@ -220,6 +256,9 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         domains = try container.decode([String].self, forKey: .domains)
+        apps = try container.decodeIfPresent([BlockedApp].self, forKey: .apps) ?? []
+        keywords = try container.decodeIfPresent([String].self, forKey: .keywords) ?? []
+        blocksAdultContent = try container.decodeIfPresent(Bool.self, forKey: .blocksAdultContent) ?? false
         mode = try container.decodeIfPresent(BlocklistMode.self, forKey: .mode) ?? .block
         allowsAdditionsDuringBlock = try container.decodeIfPresent(Bool.self, forKey: .allowsAdditionsDuringBlock) ?? true
         triggers = try container.decode([TriggerConfig].self, forKey: .triggers)
@@ -227,6 +266,29 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         updatedAt = try container.decode(Date.self, forKey: .updatedAt)
     }
+
+    /// False when starting the list would block nothing.
+    public var hasContent: Bool {
+        guard mode == .block else { return !domains.isEmpty }
+        return !domains.isEmpty || !apps.isEmpty || !keywords.isEmpty || blocksAdultContent
+    }
+
+    /// Compares what the list does, not when it was edited or whether it runs.
+    public func hasSameRules(as other: BlocklistConfig) -> Bool {
+        var copy = other
+        copy.isActive = isActive
+        copy.createdAt = createdAt
+        copy.updatedAt = updatedAt
+        return copy == self
+    }
+}
+
+/// The other allowlists at the moment an allowlist was locked.
+public struct AllowlistLock: Codable, Sendable, Equatable {
+    /// Allowlist blocks that ran already. Their own addition setting decides about new sites.
+    public var runningBlocks: Set<UUID>
+    /// The sites of every allowlist, by list id. A list started later opens only these.
+    public var sites: [String: [String]]
 }
 
 public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
@@ -236,6 +298,9 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     public var triggerId: UUID?
     /// Domains being blocked or allowed (snapshot at activation time)
     public var domains: [String]
+    public var apps: [BlockedApp]
+    public var keywords: [String]
+    public var blocksAdultContent: Bool
     public var mode: BlocklistMode
     /// Allowlist addition policy captured when the block starts.
     public var allowsAdditions: Bool
@@ -245,6 +310,10 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     public var reason: BlockReason
     /// If true, block cannot be deactivated until expiration
     public var isLocked: Bool
+    /// If true, the block is not copied to the user's other devices.
+    public var isLocalOnly: Bool
+    /// Set by `DaemonCore` on a locked allowlist.
+    public var allowlistLock: AllowlistLock?
 
     public enum BlockReason: String, Codable, Sendable {
         case manualActivation
@@ -257,29 +326,40 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         id: UUID = UUID(),
         blocklistId: UUID,
         domains: [String],
+        apps: [BlockedApp] = [],
+        keywords: [String] = [],
+        blocksAdultContent: Bool = false,
         mode: BlocklistMode,
         allowsAdditions: Bool = true,
         startedAt: Date = Date(),
         expiresAt: Date?,
         reason: BlockReason,
         isLocked: Bool = true,
+        isLocalOnly: Bool = false,
         triggerId: UUID? = nil
     ) {
         self.id = id
         self.blocklistId = blocklistId
         self.triggerId = triggerId
         self.domains = domains
+        self.apps = apps
+        self.keywords = keywords
+        self.blocksAdultContent = blocksAdultContent
         self.mode = mode
         self.allowsAdditions = allowsAdditions
         self.startedAt = startedAt
         self.expiresAt = expiresAt
         self.reason = reason
         self.isLocked = isLocked
+        self.isLocalOnly = isLocalOnly
     }
 
-    public init(list: BlocklistConfig, reason: BlockReason, startedAt: Date, expiresAt: Date?, isLocked: Bool, triggerId: UUID? = nil) {
-        self.init(blocklistId: list.id, domains: list.domains, mode: list.mode,
-                  allowsAdditions: list.allowsAdditionsDuringBlock, startedAt: startedAt, expiresAt: expiresAt, reason: reason, isLocked: isLocked, triggerId: triggerId)
+    public init(list: BlocklistConfig, reason: BlockReason, startedAt: Date, expiresAt: Date?, isLocked: Bool, isLocalOnly: Bool = false, triggerId: UUID? = nil) {
+        let isBlocklist = list.mode == .block
+        self.init(blocklistId: list.id, domains: list.domains, apps: isBlocklist ? list.apps : [],
+                  keywords: isBlocklist ? list.keywords : [], blocksAdultContent: isBlocklist && list.blocksAdultContent,
+                  mode: list.mode, allowsAdditions: list.allowsAdditionsDuringBlock, startedAt: startedAt,
+                  expiresAt: expiresAt, reason: reason, isLocked: isLocked, isLocalOnly: isLocalOnly, triggerId: triggerId)
     }
 
     public init(from decoder: Decoder) throws {
@@ -288,15 +368,23 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
         blocklistId = try container.decode(UUID.self, forKey: .blocklistId)
         triggerId = try container.decodeIfPresent(UUID.self, forKey: .triggerId)
         domains = try container.decode([String].self, forKey: .domains)
+        apps = try container.decodeIfPresent([BlockedApp].self, forKey: .apps) ?? []
+        keywords = try container.decodeIfPresent([String].self, forKey: .keywords) ?? []
+        blocksAdultContent = try container.decodeIfPresent(Bool.self, forKey: .blocksAdultContent) ?? false
         mode = try container.decodeIfPresent(BlocklistMode.self, forKey: .mode) ?? .block
         allowsAdditions = try container.decodeIfPresent(Bool.self, forKey: .allowsAdditions) ?? true
         startedAt = try container.decode(Date.self, forKey: .startedAt)
         expiresAt = try container.decodeIfPresent(Date.self, forKey: .expiresAt)
         reason = try container.decode(BlockReason.self, forKey: .reason)
         isLocked = try container.decode(Bool.self, forKey: .isLocked)
+        isLocalOnly = try container.decodeIfPresent(Bool.self, forKey: .isLocalOnly) ?? false
+        allowlistLock = try container.decodeIfPresent(AllowlistLock.self, forKey: .allowlistLock)
     }
 
-    public var isExpired: Bool { isExpired(at: Date()) }
+    public func isRunning(at now: Date) -> Bool { !isExpired(at: now) }
+
+    /// True while nothing but the end time or an emergency unlock can end the block.
+    public func isHeld(at now: Date) -> Bool { isLocked && !isExpired(at: now) }
 
     public func isExpired(at now: Date) -> Bool {
         guard let expiresAt else { return false }
@@ -349,6 +437,62 @@ public struct VisitRecord: Codable, Sendable, Identifiable, Equatable {
     }
 }
 
+/// A change that weakens the setup and waits out the commitment period.
+public struct PendingChange: Codable, Sendable, Equatable, Identifiable {
+    public enum Target: Codable, Sendable, Equatable {
+        /// `desired` is nil when the list was deleted.
+        case list(listId: UUID, desired: BlocklistConfig?)
+        case trigger(triggerId: UUID, desired: IndependentTrigger?)
+        case dailyReset(hour: Int, minute: Int)
+        case commitmentDelay(seconds: Int)
+        case emergencyUnlock
+    }
+
+    public var target: Target
+    public var requestedAt: Date
+    public var appliesAt: Date
+
+    public init(target: Target, requestedAt: Date, appliesAt: Date) {
+        self.target = target
+        self.requestedAt = requestedAt
+        self.appliesAt = appliesAt
+    }
+
+    /// One pending change exists per target.
+    public var id: String {
+        switch target {
+        case .list(let id, _): return "list-\(id.uuidString)"
+        case .trigger(let id, _): return "trigger-\(id.uuidString)"
+        case .dailyReset: return "dailyReset"
+        case .commitmentDelay: return "commitmentDelay"
+        case .emergencyUnlock: return "emergencyUnlock"
+        }
+    }
+}
+
+public struct EmergencyRequest: Codable, Sendable, Equatable {
+    public var blockId: UUID
+    public var requestedAt: Date
+    /// When the unlock can be confirmed.
+    public var opensAt: Date
+    /// When an unconfirmed request lapses.
+    public var closesAt: Date
+}
+
+/// An emergency unlock keeps its list from starting again on this device until the ended block would have ended,
+/// or for a day if that is sooner.
+public struct BlockRelease: Codable, Sendable, Equatable {
+    public var blockId: UUID
+    public var listId: UUID
+    public var releasedAt: Date
+    public var until: Date
+
+    /// True for the ended block, and for blocks on the same list that already ran on other devices.
+    func covers(_ block: ActiveBlock) -> Bool {
+        block.id == blockId || (block.blocklistId == listId && block.startedAt <= releasedAt)
+    }
+}
+
 public struct WillpowerState: Codable, Sendable {
     public var blocklists: [BlocklistConfig]
     public var independentTriggers: [IndependentTrigger]
@@ -358,10 +502,24 @@ public struct WillpowerState: Codable, Sendable {
     public var daemonVersion: String
     public var dailyResetHour: Int
     public var dailyResetMinute: Int
+    /// How long a change that weakens the setup waits. Zero means changes apply at once.
+    public var commitmentDelay: Int
+    public var pendingChanges: [PendingChange]
+    public var emergencyUnlockEnabled: Bool
+    public var emergencyRequest: EmergencyRequest?
+    public var emergencyUnlocks: [Date]
+    public var releases: [BlockRelease]
+    public var clock: ClockAnchor?
+    /// Trusted time minus the system clock when the state was written.
+    public var clockOffset: TimeInterval
+    /// Lists that block apps only this device knows, such as iPhone apps picked with Screen Time.
+    public var listsWithDeviceApps: Set<UUID>
 
     private enum CodingKeys: String, CodingKey {
         case blocklists, independentTriggers, activeBlocks, visitRecords
         case lastUpdated, daemonVersion, dailyResetHour, dailyResetMinute
+        case commitmentDelay, pendingChanges, emergencyUnlockEnabled, emergencyRequest
+        case emergencyUnlocks, releases, clock, clockOffset, listsWithDeviceApps
     }
 
     public init(from decoder: Decoder) throws {
@@ -375,6 +533,15 @@ public struct WillpowerState: Codable, Sendable {
         let decodedHour = try container.decodeIfPresent(Int.self, forKey: .dailyResetHour) ?? 5
         let decodedMinute = try container.decodeIfPresent(Int.self, forKey: .dailyResetMinute) ?? 0
         (dailyResetHour, dailyResetMinute) = Self.clampedResetTime(hour: decodedHour, minute: decodedMinute)
+        commitmentDelay = max(0, try container.decodeIfPresent(Int.self, forKey: .commitmentDelay) ?? 0)
+        pendingChanges = try container.decodeIfPresent([PendingChange].self, forKey: .pendingChanges) ?? []
+        emergencyUnlockEnabled = try container.decodeIfPresent(Bool.self, forKey: .emergencyUnlockEnabled) ?? true
+        emergencyRequest = try container.decodeIfPresent(EmergencyRequest.self, forKey: .emergencyRequest)
+        emergencyUnlocks = try container.decodeIfPresent([Date].self, forKey: .emergencyUnlocks) ?? []
+        releases = try container.decodeIfPresent([BlockRelease].self, forKey: .releases) ?? []
+        clock = try container.decodeIfPresent(ClockAnchor.self, forKey: .clock)
+        clockOffset = try container.decodeIfPresent(TimeInterval.self, forKey: .clockOffset) ?? 0
+        listsWithDeviceApps = try container.decodeIfPresent(Set<UUID>.self, forKey: .listsWithDeviceApps) ?? []
     }
 
     static func clampedResetTime(hour: Int, minute: Int) -> (hour: Int, minute: Int) {
@@ -389,7 +556,8 @@ public struct WillpowerState: Codable, Sendable {
         lastUpdated: Date = Date(),
         daemonVersion: String = "1.0.0",
         dailyResetHour: Int = 5,
-        dailyResetMinute: Int = 0
+        dailyResetMinute: Int = 0,
+        commitmentDelay: Int = 0
     ) {
         self.blocklists = blocklists
         self.independentTriggers = independentTriggers
@@ -399,15 +567,27 @@ public struct WillpowerState: Codable, Sendable {
         self.daemonVersion = daemonVersion
         self.dailyResetHour = dailyResetHour
         self.dailyResetMinute = dailyResetMinute
+        self.commitmentDelay = commitmentDelay
+        pendingChanges = []
+        emergencyUnlockEnabled = true
+        emergencyUnlocks = []
+        releases = []
+        clockOffset = 0
+        listsWithDeviceApps = []
     }
 
-    public var hasActiveAllowList: Bool {
-        activeBlocks.contains { !$0.isExpired && $0.mode == .allow }
+    public func hasContent(_ list: BlocklistConfig) -> Bool {
+        list.hasContent || listsWithDeviceApps.contains(list.id)
+    }
+
+    public func hasHeldBlock(at now: Date) -> Bool {
+        activeBlocks.contains { $0.isHeld(at: now) }
     }
 }
 
 public enum DaemonCommand: Codable, Sendable {
-    case activateBlocklist(blocklistId: UUID, trigger: TriggerConfig?, isLocked: Bool)
+    /// `isLocalOnly` is optional so that commands from 1.x still decode.
+    case activateBlocklist(blocklistId: UUID, trigger: TriggerConfig?, isLocked: Bool, isLocalOnly: Bool? = nil)
     case extendBlock(blocklistId: UUID, until: Date)
     /// Deactivate a blocklist (will fail if locked and not expired)
     case deactivateBlocklist(blocklistId: UUID)
@@ -416,6 +596,13 @@ public enum DaemonCommand: Codable, Sendable {
     case deleteIndependentTrigger(triggerId: UUID)
     case reportVisit(patternId: UUID, url: String)
     case updateDailyResetTime(hour: Int, minute: Int)
+    case updateCommitmentDelay(seconds: Int)
+    case setEmergencyUnlockEnabled(isEnabled: Bool)
+    case requestEmergencyUnlock(blockId: UUID)
+    case confirmEmergencyUnlock(blockId: UUID)
+    case cancelEmergencyUnlock
+    /// Start or extend a block that began on another of the user's devices.
+    case adoptBlock(ActiveBlock)
 }
 
 public struct CommandWrapper: Codable, Sendable, Identifiable {

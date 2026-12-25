@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import AppKit
 import ApplicationServices
@@ -36,49 +37,44 @@ public actor BrowserMonitor {
             }
         }
 
-        public var urlAppleScript: String {
+        /// Open browsers whose tabs the user keeps Willpower from reading.
+        public static var deniedAndRunning: [Browser] {
+            let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+            return allCases.filter { running.contains($0.bundleIdentifier) && BrowserMonitor.access(for: $0) == .denied }
+        }
+
+        private var currentTab: String {
             switch self {
-            case .safari:
-                return """
-                tell application "Safari"
-                    if (count of windows) > 0 then
-                        return URL of current tab of front window
-                    end if
-                end tell
-                return ""
-                """
-
-            case .chrome, .chromium, .brave, .edge, .ardia:
-                return """
-                tell application "\(rawValue)"
-                    if (count of windows) > 0 then
-                        return URL of active tab of front window
-                    end if
-                end tell
-                return ""
-                """
-
-            case .arc:
-                return """
-                tell application "Arc"
-                    if (count of windows) > 0 then
-                        return URL of active tab of front window
-                    end if
-                end tell
-                return ""
-                """
-
-            case .firefox:
-                // Firefox doesn't support AppleScript well
-                return """
-                tell application "Firefox"
-                    if (count of windows) > 0 then
-                        return URL of current tab of front window
-                    end if
-                end tell
-                return ""
-                """
+            case .safari, .firefox: return "current tab of front window"
+            case .chrome, .chromium, .brave, .arc, .ardia, .edge: return "active tab of front window"
             }
+        }
+
+        /// Returns the tab's address and title on separate lines. Firefox has little AppleScript support, so it may return nothing.
+        var tabAppleScript: String {
+            """
+            tell application "\(rawValue)"
+                if (count of windows) > 0 then
+                    set theTab to \(currentTab)
+                    set theTitle to ""
+                    try
+                        set theTitle to \(self == .safari ? "name" : "title") of theTab
+                    end try
+                    return (URL of theTab) & linefeed & theTitle
+                end if
+            end tell
+            return ""
+            """
+        }
+
+        func openAppleScript(address: URL) -> String {
+            """
+            tell application "\(rawValue)"
+                if (count of windows) > 0 then
+                    set URL of \(currentTab) to "\(address.absoluteString)"
+                end if
+            end tell
+            """
         }
     }
 
@@ -101,11 +97,13 @@ public actor BrowserMonitor {
     public struct BrowserTab: Sendable {
         public let browser: Browser
         public let url: String
+        public let title: String
         public let timestamp: Date
 
-        public init(browser: Browser, url: String, timestamp: Date = Date()) {
+        public init(browser: Browser, url: String, title: String = "", timestamp: Date = Date()) {
             self.browser = browser
             self.url = url
+            self.title = title
             self.timestamp = timestamp
         }
     }
@@ -113,13 +111,18 @@ public actor BrowserMonitor {
     private var isMonitoring = false
     private var monitoringTask: Task<Void, Never>?
     private var patterns: [URLPattern] = []
+    private var tabRules: TabRules?
+    private var blockedPage: URL?
     private let pollingInterval: TimeInterval = 1.0
 
     private var lastSeenURLs: [Browser: String] = [:]
+    /// The address each browser was last sent away from, to notice when it refuses the block page.
+    private var redirected: [Browser: String] = [:]
 
     private let deduplicationInterval: TimeInterval = 30.0
 
-    private var lastVisitTimes: [UUID: Date] = [:]
+    /// Uptime of the last visit, because the user can move the clock and stop every count.
+    private var lastVisitTimes: [UUID: TimeInterval] = [:]
 
     public var onPatternMatch: (@Sendable (URLPattern) async -> Void)?
 
@@ -131,6 +134,12 @@ public actor BrowserMonitor {
 
     public func setPatterns(_ patterns: [URLPattern]) {
         self.patterns = patterns
+    }
+
+    /// Sends tabs that `rules` cover to `page`. Pass nil to stop.
+    public func setTabRules(_ rules: TabRules?, blockedPage page: URL?) {
+        tabRules = rules
+        blockedPage = page
     }
 
     public func startMonitoring() {
@@ -163,32 +172,37 @@ public actor BrowserMonitor {
     public nonisolated func getActiveTab(browser: Browser) async -> BrowserTab? {
         guard isAppRunning(browser) else { return nil }
 
-        guard let url = executeAppleScript(browser.urlAppleScript),
-              !url.isEmpty else {
+        guard let lines = executeAppleScript(browser.tabAppleScript)?.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false),
+              let url = lines.first, !url.isEmpty else {
             return nil
         }
 
-        return BrowserTab(browser: browser, url: url)
+        return BrowserTab(browser: browser, url: String(url), title: lines.count > 1 ? String(lines[1]) : "")
     }
 
     private func pollBrowsers() async {
         for browser in Browser.allCases {
             guard isAppRunning(browser) else { continue }
+            // Reading a tab makes macOS ask for permission. Plain site blocks work without it, so only
+            // triggers and keywords, which need tabs, may cause the question.
+            let needsTabs = !patterns.isEmpty || tabRules?.hasKeywords == true
+            guard needsTabs || Self.access(for: browser) == .allowed else { continue }
 
             if let tab = await getActiveTab(browser: browser) {
                 await checkPatternMatches(for: tab)
+                redirectIfBlocked(tab)
             }
         }
     }
 
     private func checkPatternMatches(for tab: BrowserTab) async {
-        let now = Date()
+        let uptime = ProcessInfo.processInfo.systemUptime
 
         for pattern in patterns {
             guard pattern.matches(url: tab.url) else { continue }
 
             if let lastVisit = lastVisitTimes[pattern.id],
-               now.timeIntervalSince(lastVisit) < deduplicationInterval {
+               uptime - lastVisit < deduplicationInterval {
                 continue
             }
 
@@ -202,8 +216,27 @@ public actor BrowserMonitor {
         lastSeenURLs[tab.browser] = tab.url
     }
 
+    private func redirectIfBlocked(_ tab: BrowserTab) {
+        guard let blockedPage, let reason = tabRules?.reason(toBlock: tab.url, title: tab.title) else {
+            redirected[tab.browser] = nil
+            return
+        }
+        var page = URLComponents(url: blockedPage, resolvingAgainstBaseURL: false)
+        switch reason {
+        case .site(let site): page?.fragment = "site=\(site)"
+        case .keyword(let keyword): page?.fragment = "keyword=\(keyword)"
+        case .adultContent: page?.fragment = "adult"
+        }
+        // A tab still on the same address a second later means the browser would not open a local file.
+        let wasRefused = redirected[tab.browser] == tab.url
+        guard let address = wasRefused ? URL(string: "about:blank") : page?.url else { return }
+        redirected[tab.browser] = tab.url
+        _ = executeAppleScript(tab.browser.openAppleScript(address: address))
+        logger.info("Sent a blocked tab to the block page")
+    }
+
     private func recordVisit(for pattern: URLPattern) async {
-        lastVisitTimes[pattern.id] = Date()
+        lastVisitTimes[pattern.id] = ProcessInfo.processInfo.systemUptime
         logger.debug("Visit recorded: \(pattern.pattern)")
         await onPatternMatch?(pattern)
     }
@@ -233,3 +266,4 @@ public actor BrowserMonitor {
         return result.stringValue
     }
 }
+#endif

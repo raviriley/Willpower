@@ -1,5 +1,6 @@
+#if os(macOS)
 import Foundation
-import os.log
+import os
 
 private let logger = WillpowerLogger.hosts
 
@@ -15,6 +16,7 @@ public final class HostsManager: Sendable {
         case writeError(underlying: Error)
         case invalidHostsFormat
         case permissionDenied
+        case noAdultDomains
 
         public var errorDescription: String? {
             switch self {
@@ -28,29 +30,86 @@ public final class HostsManager: Sendable {
                 return "Hosts file has invalid format"
             case .permissionDenied:
                 return "Permission denied - daemon must run as root"
+            case .noAdultDomains:
+                return "The list of adult sites is missing or empty"
             }
         }
     }
 
-    public init() {}
+    /// Used when a block starts and the file is missing.
+    static let defaultContents = "127.0.0.1\tlocalhost\n255.255.255.255\tbroadcasthost\n::1\tlocalhost\n"
 
-    public func applyBlocklist(domains: [String]) throws {
-        let contents = Self.removingWillpowerSection(from: try readHostsFile())
+    /// The names an adult filter adds, one per line. Lines that start with # are comments.
+    private let adultDomains: @Sendable () -> [String]
+    private let path: String
+    private let state = OSAllocatedUnfairLock(initialState: Applied())
 
-        guard !domains.isEmpty else {
-            try writeHostsFile(contents)
-            return
+    private struct Applied {
+        var names: Set<String> = []
+        var blocksAdultContent = false
+        var section = ""
+        var fileVersion: FileVersion?
+    }
+
+    private struct FileVersion: Equatable {
+        var inode: UInt64
+        var size: Int64
+        var modified: Double
+    }
+
+    public init(path: String = HostsManager.hostsPath, adultDomains: @escaping @Sendable () -> [String] = { [] }) {
+        self.path = path
+        self.adultDomains = adultDomains
+    }
+
+    /// Makes the file's Willpower section match `names`, whoever changed it. Returns true when it wrote the file.
+    /// An unchanged file costs one `stat`.
+    @discardableResult
+    public func apply(names: Set<String>, blocksAdultContent: Bool = false) throws -> Bool {
+        let previous = state.withLock { $0 }
+        let isSameSection = previous.names == names && previous.blocksAdultContent == blocksAdultContent
+        if isSameSection, let version = previous.fileVersion, version == fileVersion() { return false }
+
+        var section = previous.section
+        var isIncomplete = false
+        if !isSameSection || previous.fileVersion == nil {
+            let adult = blocksAdultContent ? adultDomains() : []
+            isIncomplete = blocksAdultContent && adult.isEmpty
+            section = Self.section(names: names, adultDomains: adult)
         }
-
-        var newContents = contents.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !newContents.isEmpty {
-            newContents += "\n\n"
+        let current: String?
+        do {
+            current = try readHostsFile()
+        } catch HostsError.fileNotFound {
+            guard !section.isEmpty else { return false }
+            current = nil
         }
-        newContents += Self.markerStart + "\n"
-        newContents += generateBlockEntries(for: domains)
-        newContents += Self.markerEnd + "\n"
+        let expected = Self.contents(current ?? Self.defaultContents, with: section)
+        let needsWrite = current != expected
+        if needsWrite { try writeHostsFile(expected) }
+        let version = fileVersion()
+        let applied = Applied(names: names, blocksAdultContent: blocksAdultContent, section: section, fileVersion: version)
+        state.withLock { $0 = applied }
+        if isIncomplete {
+            // Block the other names, and look for the list again next time.
+            state.withLock { $0.fileVersion = nil }
+            throw HostsError.noAdultDomains
+        }
+        return needsWrite
+    }
 
-        try writeHostsFile(newContents)
+    private func fileVersion() -> FileVersion? {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        let modified = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000
+        return FileVersion(inode: info.st_ino, size: info.st_size, modified: modified)
+    }
+
+    static func contents(_ contents: String, with section: String) -> String {
+        let rest = removingWillpowerSection(from: contents)
+        guard !section.isEmpty else { return rest }
+        let trimmed = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trimmed.isEmpty ? "" : trimmed + "\n\n") + section
     }
 
     public func flushDNSCache() throws {
@@ -67,13 +126,8 @@ public final class HostsManager: Sendable {
         logger.info("DNS cache flushed")
     }
 
-    public func applyBlocklistAndFlush(domains: [String]) throws {
-        try applyBlocklist(domains: domains)
-        try flushDNSCache()
-    }
-
     private func readHostsFile() throws -> String {
-        let url = URL(fileURLWithPath: Self.hostsPath)
+        let url = URL(fileURLWithPath: path)
 
         do {
             return try String(contentsOf: url, encoding: .utf8)
@@ -89,7 +143,7 @@ public final class HostsManager: Sendable {
     }
 
     private func writeHostsFile(_ contents: String) throws {
-        let url = URL(fileURLWithPath: Self.hostsPath)
+        let url = URL(fileURLWithPath: path)
 
         do {
             try contents.write(to: url, atomically: true, encoding: .utf8)
@@ -124,24 +178,24 @@ public final class HostsManager: Sendable {
         return lines.joined(separator: "\n")
     }
 
-    private func generateBlockEntries(for domains: [String]) -> String {
-        let uniqueDomains = Set(domains.compactMap { DomainParser.hostName($0) })
-
-        // Use ::1 and :: for IPv6 blocking (critical - browsers use IPv6!)
-        var entries: [String] = []
-
-        for domain in uniqueDomains.sorted() {
-            entries.append("127.0.0.1 \(domain)")
-            entries.append("127.0.0.1 www.\(domain)")
-            entries.append("0.0.0.0 \(domain)")
-            entries.append("0.0.0.0 www.\(domain)")
-            entries.append("::1 \(domain)")
-            entries.append("::1 www.\(domain)")
-            entries.append(":: \(domain)")
-            entries.append(":: www.\(domain)")
+    static func section(names: Set<String>, adultDomains: [String]) -> String {
+        let hosts = Set(names.compactMap { DomainParser.hostName($0, normalize: false) })
+        guard !hosts.isEmpty || !adultDomains.isEmpty else { return "" }
+        var entries = [markerStart]
+        // ::1 and :: matter because browsers prefer IPv6.
+        for host in hosts.sorted() {
+            entries.append("127.0.0.1 \(host)")
+            entries.append("0.0.0.0 \(host)")
+            entries.append("::1 \(host)")
+            entries.append(":: \(host)")
         }
-
+        // One line per address family keeps a list this long readable for the resolver.
+        for host in adultDomains where !hosts.contains(host) && !SiteCatalog.neverBlocked.contains(host) {
+            entries.append("0.0.0.0 \(host)")
+            entries.append(":: \(host)")
+        }
+        entries.append(markerEnd)
         return entries.joined(separator: "\n") + "\n"
     }
 }
-
+#endif

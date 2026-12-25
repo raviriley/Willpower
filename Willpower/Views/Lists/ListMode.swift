@@ -44,7 +44,6 @@ struct ListMode {
     let domainFooter: String
     let activeDomainFooter: String?
     let domainExample: String
-    let activationVerb: String
     let lockLabel: String
     let lockWarning: String
     let startLabel: String
@@ -57,14 +56,14 @@ struct ListMode {
                 mode: mode, tint: .accentColor, activeTint: .orange, lockedTint: .red,
                 activationIcon: "play.fill", namePlaceholder: "Blocklist Name", defaultName: "New Blocklist",
                 navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist",
-                emptyTitle: "No Blocklists", emptyDescription: "Create a blocklist to group distracting websites together. Block them manually or automatically with schedules and triggers.", emptyAction: "Create Blocklist",
+                emptyTitle: "No Blocklists", emptyDescription: "Create a blocklist to group distracting websites and apps together. Block them manually or automatically with schedules and triggers.", emptyAction: "Create Blocklist",
                 selectTitle: "Select a Blocklist", selectDescription: "Choose a blocklist from the list to view details",
                 missingTitle: "Blocklist Not Found", missingDescription: "This blocklist may have been deleted",
-                caution: nil, inactiveDescription: "This blocklist is not currently blocking any domains",
+                caution: nil, inactiveDescription: "This blocklist is not blocking anything right now",
                 triggerDescription: "Triggers automatically activate this blocklist based on schedules or visit counts.",
-                activeTitle: "Blocklist is Active", activeDescription: "You can add new domains but cannot remove existing ones until the block expires.",
+                activeTitle: "Blocklist is Active", activeDescription: "You can add to the list but cannot remove anything until the block expires.",
                 lockedDescription: "This block cannot be deactivated until it expires", deactivateLabel: "Deactivate Block", deactivateTitle: "Deactivate Block?",
-                deactivateMessage: { "This will immediately unblock all domains in \"\($0)\". Are you sure?" },
+                deactivateMessage: { "This will immediately unblock everything in \"\($0)\". Are you sure?" },
                 deleteLabel: "Delete Blocklist", deleteTitle: "Delete Blocklist?",
                 deleteMessage: { list in
                     let count = list.triggers.filter { $0.type == .scheduleBased }.count
@@ -73,7 +72,7 @@ struct ListMode {
                 domainTitle: "Blocked Domains", domainHelp: "Cannot remove while blocklist is active",
                 domainFooter: "Paste a URL or a list of domains (separated by commas, spaces or new lines) to add them right away.",
                 activeDomainFooter: "New domains will be blocked immediately.", domainExample: "youtube.com",
-                activationVerb: "blocked", lockLabel: "Lock Block", lockWarning: "This block cannot be cancelled once started", startLabel: "Start Block",
+                lockLabel: "Lock Block", lockWarning: "This block cannot be cancelled once started", startLabel: "Start Block",
                 presets: [
                     .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil),
                     .init(name: "News & Reddit", icon: "newspaper", domains: ["reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com", "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"], subtitle: nil),
@@ -102,7 +101,7 @@ struct ListMode {
                 domainTitle: "Allowed Domains", domainHelp: "Cannot remove while allow list is active",
                 domainFooter: "Only these domains will be accessible. All other websites will be blocked.",
                 activeDomainFooter: nil, domainExample: "google.com",
-                activationVerb: "allowed", lockLabel: "Lock Allow List", lockWarning: "This allow list cannot be cancelled once started", startLabel: "Start Allow List",
+                lockLabel: "Lock Allow List", lockWarning: "This allow list cannot be cancelled once started", startLabel: "Start Allow List",
                 presets: [
                     .init(name: "Work Focus", icon: "briefcase", domains: ["google.com", "gmail.com", "github.com", "stackoverflow.com", "slack.com", "notion.com", "linear.app", "figma.com"], subtitle: "Productivity apps and tools"),
                     .init(name: "Study Mode", icon: "book", domains: ["google.com", "wikipedia.org", "khanacademy.org", "coursera.org", "wolframalpha.com"], subtitle: "Educational resources")

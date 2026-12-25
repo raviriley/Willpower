@@ -1,11 +1,5 @@
 import Foundation
 
-public struct EnforcementTargets: Sendable, Equatable {
-    public let blockedDomains: Set<String>
-    public let allowedDomains: Set<String>
-    public let isAllowListActive: Bool
-}
-
 public enum DaemonCore {
     private static var log: DaemonLogger { DaemonLogger() }
 
@@ -13,7 +7,7 @@ public enum DaemonCore {
         var mutableState = state
         var configChanged = false
         switch command {
-        case .activateBlocklist(let blocklistId, let trigger, let isLocked):
+        case .activateBlocklist(let blocklistId, let trigger, let isLocked, let isLocalOnly):
             guard mutableState.blocklists.contains(where: { $0.id == blocklistId }) else {
                 log.warning("SKIPPED: activateBlocklist for non-existent blocklist \(blocklistId)")
                 break
@@ -22,6 +16,7 @@ public enum DaemonCore {
                 blocklistId,
                 trigger: trigger,
                 isLocked: isLocked,
+                isLocalOnly: isLocalOnly ?? false,
                 state: mutableState,
                 now: now
             )
@@ -41,31 +36,10 @@ public enum DaemonCore {
             mutableState = deactivateBlocklist(blocklistId, state: mutableState, now: now)
 
         case .updateBlocklists(let blocklists):
-            mutableState.blocklists = blocklists
+            let enforced = Commitment.submit(blocklists, to: &mutableState, now: now)
+            replaceBlocklists(enforced, in: &mutableState, now: now)
             mutableState.lastUpdated = now
             configChanged = true
-
-            let validBlocklistIds = Set(blocklists.map { $0.id })
-            mutableState.activeBlocks.removeAll { block in
-                guard block.reason != .visitCountTrigger else { return false }
-                return !validBlocklistIds.contains(block.blocklistId)
-                    && (!block.isLocked || block.isExpired(at: now))
-            }
-
-            for (blockIdx, activeBlock) in mutableState.activeBlocks.enumerated() {
-                if let updatedBlocklist = blocklists.first(where: { $0.id == activeBlock.blocklistId }) {
-                    let currentDomains = Set(activeBlock.domains)
-                    let updatedDomains = Set(updatedBlocklist.domains)
-                    switch activeBlock.mode {
-                    case .block:
-                        mutableState.activeBlocks[blockIdx].domains += updatedBlocklist.domains.filter { !currentDomains.contains($0) }
-                    case .allow:
-                        mutableState.activeBlocks[blockIdx].domains = activeBlock.allowsAdditions
-                            ? updatedBlocklist.domains
-                            : activeBlock.domains.filter { updatedDomains.contains($0) }
-                    }
-                }
-            }
 
         case .reportVisit(let patternId, let url):
             if let idx = mutableState.visitRecords.firstIndex(where: { $0.patternId == patternId }) {
@@ -90,7 +64,8 @@ public enum DaemonCore {
                         }
                     }
                 }
-                var record = VisitRecord(patternId: patternId, pattern: patternString, lastVisitAt: now, firstVisitAt: now)
+                // Counting starts now, so today's reset must not erase this first visit.
+                var record = VisitRecord(patternId: patternId, pattern: patternString, lastVisitAt: now, firstVisitAt: now, lastDailyResetDate: now)
                 record.recordVisit(at: now)
                 mutableState.visitRecords.append(record)
                 log.debug("New visit record created for pattern \(patternId)")
@@ -98,34 +73,132 @@ public enum DaemonCore {
             mutableState.lastUpdated = now
 
         case .updateIndependentTriggers(let triggers):
-            mutableState.independentTriggers = triggers
+            mutableState.independentTriggers = Commitment.submit(triggers, to: &mutableState, now: now)
             mutableState.lastUpdated = now
             configChanged = true
             log.info("Updated independent triggers: \(triggers.count) trigger(s)")
 
         case .deleteIndependentTrigger(let triggerId):
-            let beforeCount = mutableState.independentTriggers.count
-            mutableState.independentTriggers.removeAll { $0.id == triggerId }
-            if beforeCount > mutableState.independentTriggers.count {
-                log.info("Deleted independent trigger \(triggerId)")
-                configChanged = true
-            }
+            // The daemon may hold back other changes, so delete from what the user asked for last.
+            var desired = desiredTriggers(in: mutableState)
+            guard desired.contains(where: { $0.id == triggerId }) else { break }
+            desired.removeAll { $0.id == triggerId }
+            mutableState.independentTriggers = Commitment.submit(desired, to: &mutableState, now: now)
+            log.info("Deleted independent trigger \(triggerId)")
+            configChanged = true
             mutableState.lastUpdated = now
 
         case .updateDailyResetTime(let hour, let minute):
-            (mutableState.dailyResetHour, mutableState.dailyResetMinute) = WillpowerState.clampedResetTime(hour: hour, minute: minute)
+            Commitment.setDailyReset(hour: hour, minute: minute, state: &mutableState, now: now)
             mutableState.lastUpdated = now
             configChanged = true
             log.info("Updated global daily reset time to \(mutableState.dailyResetHour):\(String(format: "%02d", mutableState.dailyResetMinute))")
+
+        case .updateCommitmentDelay(let seconds):
+            Commitment.setDelay(seconds, state: &mutableState, now: now)
+            configChanged = true
+
+        case .setEmergencyUnlockEnabled(let isEnabled):
+            Commitment.setEmergencyUnlock(isEnabled, state: &mutableState, now: now)
+            configChanged = true
+
+        case .requestEmergencyUnlock(let blockId):
+            EmergencyUnlock.request(blockId, state: &mutableState, now: now)
+
+        case .confirmEmergencyUnlock(let blockId):
+            EmergencyUnlock.confirm(blockId, state: &mutableState, now: now)
+
+        case .cancelEmergencyUnlock:
+            mutableState.emergencyRequest = nil
+
+        case .adoptBlock(let block):
+            adopt(block, in: &mutableState, now: now)
         }
+        recordAllowlistLocks(in: &mutableState, now: now)
         state = mutableState
         return configChanged
+    }
+
+    /// Runs the time-driven rules once: resets, waiting changes, triggers, and expiry.
+    /// `alternates` are other readings of a clock or time zone in doubt. They can start a schedule but never end a block.
+    /// Returns true when a waiting change took effect.
+    @discardableResult
+    public static func tick(_ state: inout WillpowerState, now: Date, calendar: Calendar, alternates: [ScheduleContext] = []) -> Bool {
+        let changed = Commitment.applyDueChanges(to: &state, now: now)
+        EmergencyUnlock.removeStaleEntries(from: &state, now: now)
+        state = performDailyResets(state: state, now: now, calendar: calendar)
+        state = evaluateTriggers(state: state, triggerEvaluator: TriggerEvaluator(), now: now, calendar: calendar, alternates: alternates)
+        recordAllowlistLocks(in: &state, now: now)
+        state = cleanupExpiredBlocks(state: state, now: now)
+        return changed
+    }
+
+    /// The triggers the user asked for last, including changes that still wait.
+    public static func desiredTriggers(in state: WillpowerState) -> [IndependentTrigger] {
+        state.independentTriggers.compactMap { trigger in
+            for change in state.pendingChanges {
+                if case .trigger(trigger.id, let desired) = change.target { return desired }
+            }
+            return trigger
+        }
+    }
+
+    /// Replaces the enforced lists and updates running blocks without ever loosening a locked one.
+    static func replaceBlocklists(_ blocklists: [BlocklistConfig], in state: inout WillpowerState, now: Date) {
+        state.blocklists = blocklists
+        let validIDs = Set(blocklists.map(\.id))
+        state.activeBlocks.removeAll { block in
+            guard block.reason != .visitCountTrigger else { return false }
+            return !validIDs.contains(block.blocklistId) && !block.isHeld(at: now)
+        }
+
+        for index in state.activeBlocks.indices {
+            let block = state.activeBlocks[index]
+            guard let list = blocklists.first(where: { $0.id == block.blocklistId }) else { continue }
+            switch block.mode {
+            case .block:
+                state.activeBlocks[index].domains += list.domains.filter { !block.domains.contains($0) }
+                let appIDs = Set(block.apps.map(\.id))
+                state.activeBlocks[index].apps += list.apps.filter { !appIDs.contains($0.id) }
+                state.activeBlocks[index].keywords += list.keywords.filter { !block.keywords.contains($0) }
+                state.activeBlocks[index].blocksAdultContent = block.blocksAdultContent || list.blocksAdultContent
+            case .allow:
+                state.activeBlocks[index].domains = block.allowsAdditions
+                    ? list.domains
+                    : block.domains.filter { list.domains.contains($0) }
+            }
+        }
+    }
+
+    /// Joins a block that started on another device. It can lengthen or lock a running block, never shorten it.
+    static func adopt(_ block: ActiveBlock, in state: inout WillpowerState, now: Date) {
+        guard let end = block.expiresAt, end > now,
+              !state.releases.contains(where: { $0.covers(block) }) else { return }
+        if let index = state.activeBlocks.firstIndex(where: { $0.blocklistId == block.blocklistId && $0.isRunning(at: now) }) {
+            guard state.activeBlocks[index].mode == block.mode else { return }
+            if let currentEnd = state.activeBlocks[index].expiresAt {
+                state.activeBlocks[index].expiresAt = max(currentEnd, end)
+            } else if block.isLocked {
+                state.activeBlocks[index].expiresAt = end
+            }
+            state.activeBlocks[index].isLocked = state.activeBlocks[index].isLocked || block.isLocked
+        } else {
+            state.activeBlocks.removeAll { $0.blocklistId == block.blocklistId }
+            state.activeBlocks.append(block)
+            if let index = state.blocklists.firstIndex(where: { $0.id == block.blocklistId }) {
+                state.blocklists[index].isActive = true
+                // Lists sync separately, so a list here may hold sites the block's copy lacks.
+                replaceBlocklists(state.blocklists, in: &state, now: now)
+            }
+        }
+        state.lastUpdated = now
     }
 
     public static func activateBlocklist(
         _ blocklistId: UUID,
         trigger: TriggerConfig?,
         isLocked: Bool,
+        isLocalOnly: Bool = false,
         state: WillpowerState,
         now: Date
     ) -> WillpowerState {
@@ -137,7 +210,7 @@ public enum DaemonCore {
         }
 
         let blocklist = mutableState.blocklists[blocklistIdx]
-        guard !blocklist.domains.isEmpty else { return state }
+        guard state.hasContent(blocklist) else { return state }
 
         if let existingBlock = mutableState.activeBlocks.first(where: { $0.blocklistId == blocklistId }),
            existingBlock.isLocked && !existingBlock.isExpired(at: now) {
@@ -181,9 +254,11 @@ public enum DaemonCore {
             reason: reason,
             startedAt: now,
             expiresAt: expiresAt,
-            isLocked: isLocked
+            isLocked: isLocked,
+            isLocalOnly: isLocalOnly
         )
 
+        mutableState.releases.removeAll { $0.listId == blocklistId }
         mutableState.activeBlocks.removeAll { $0.blocklistId == blocklistId }
 
         mutableState.activeBlocks.append(block)
@@ -251,14 +326,15 @@ public enum DaemonCore {
         state: WillpowerState,
         triggerEvaluator: TriggerEvaluator,
         now: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        alternates: [ScheduleContext] = []
     ) -> WillpowerState {
         var mutableState = state
 
         mutableState = evaluateIndependentTriggers(state: mutableState, now: now)
 
         for (idx, blocklist) in mutableState.blocklists.enumerated() {
-            guard !blocklist.domains.isEmpty else { continue }
+            guard state.hasContent(blocklist), !mutableState.releases.contains(where: { $0.listId == blocklist.id }) else { continue }
             let hasScheduleTrigger = blocklist.triggers.contains { $0.type == .scheduleBased && $0.isEnabled }
             guard hasScheduleTrigger else { continue }
 
@@ -267,9 +343,16 @@ public enum DaemonCore {
             }
 
             for trigger in blocklist.triggers where trigger.type == .scheduleBased && trigger.isEnabled {
-                let result = triggerEvaluator.evaluateTrigger(trigger, visitRecords: mutableState.visitRecords, now: now, calendar: calendar)
+                var end: Date??
+                for context in [ScheduleContext(now: now, calendar: calendar)] + alternates {
+                    let result = triggerEvaluator.evaluateTrigger(trigger, visitRecords: mutableState.visitRecords, now: context.now, calendar: context.calendar)
+                    guard case .active(let contextEnd) = result else { continue }
+                    // Another clock's end time means nothing here; only the time left does.
+                    end = .some(contextEnd.map { now.addingTimeInterval($0.timeIntervalSince(context.now)) })
+                    break
+                }
 
-                if case .active(let expiresAt) = result {
+                if case .some(let expiresAt) = end {
                     log.info("Schedule window active for '\(blocklist.name)'")
 
                     var block = ActiveBlock(
@@ -337,12 +420,20 @@ public enum DaemonCore {
 
                 case .activateBlocklist(let blocklistId):
                     if let blocklist = mutableState.blocklists.first(where: { $0.id == blocklistId }) {
-                        guard !blocklist.domains.isEmpty else { continue }
-                        let existingBlocklistBlock = mutableState.activeBlocks.first {
+                        guard mutableState.hasContent(blocklist),
+                              !mutableState.releases.contains(where: { $0.listId == blocklistId }) else { continue }
+                        let existing = mutableState.activeBlocks.firstIndex {
                             $0.blocklistId == blocklistId && !$0.isExpired(at: now)
                         }
 
-                        if existingBlocklistBlock == nil {
+                        if let existing {
+                            // Starting the list unlocked just before the limit must not avoid the locked block.
+                            if !mutableState.activeBlocks[existing].isLocked {
+                                mutableState.activeBlocks[existing].isLocked = true
+                                mutableState.activeBlocks[existing].expiresAt = max(mutableState.activeBlocks[existing].expiresAt ?? expiresAt, expiresAt)
+                                mutableState.lastUpdated = now
+                            }
+                        } else {
                             log.info("Visit threshold exceeded - activating blocklist '\(blocklist.name)'")
 
                             let block = ActiveBlock(
@@ -403,31 +494,68 @@ public enum DaemonCore {
         return mutableState
     }
 
-    public static func enforcementTargets(for state: WillpowerState, now: Date) -> EnforcementTargets {
-        var blockedDomains = Set<String>()
-        for block in state.activeBlocks where !block.isExpired(at: now) && block.mode == .block {
-            for domain in block.domains {
-                if let host = DomainParser.hostName(domain) {
-                    blockedDomains.insert(host)
-                } else {
-                    log.warning("Skipping domain that is not a plain host name")
-                }
-            }
+    /// Notes what the other allowlists hold when one gets locked, however that happened.
+    private static func recordAllowlistLocks(in state: inout WillpowerState, now: Date) {
+        for index in state.activeBlocks.indices {
+            let block = state.activeBlocks[index]
+            guard block.mode == .allow, block.isHeld(at: now), block.allowlistLock == nil else { continue }
+            state.activeBlocks[index].allowlistLock = AllowlistLock(
+                runningBlocks: Set(state.activeBlocks.filter { $0.mode == .allow && $0.isRunning(at: now) }.map(\.id)),
+                sites: Dictionary(state.blocklists.filter { $0.mode == .allow }.map { ($0.id.uuidString, $0.domains) }) { $1 }
+            )
         }
-    
-        var allowedDomains = Set<String>()
-        let isAllowListActive = state.activeBlocks.contains { !$0.isExpired(at: now) && $0.mode == .allow }
-        for block in state.activeBlocks where !block.isExpired(at: now) && block.mode == .allow {
-            for domain in block.domains {
-                if let host = DomainParser.hostName(domain) {
-                    allowedDomains.insert(host)
-                } else {
-                    log.warning("Skipping domain that is not a plain host name")
-                }
-            }
-        }
-    
-        allowedDomains.subtract(blockedDomains)
-        return EnforcementTargets(blockedDomains: blockedDomains, allowedDomains: allowedDomains, isAllowListActive: isAllowListActive)
     }
+
+    /// Making or editing an allowlist must not open a site that a locked allowlist keeps closed.
+    private static func lockedDomains(of block: ActiveBlock, beside running: [ActiveBlock], now: Date) -> [String] {
+        running.filter { $0.isHeld(at: now) }.compactMap(\.allowlistLock).reduce(block.domains) { domains, lock in
+            guard !lock.runningBlocks.contains(block.id) else { return domains }
+            let known = Set(lock.sites[block.blocklistId.uuidString] ?? [])
+            return domains.filter(known.contains)
+        }
+    }
+
+    private static func hosts(in domains: [String]) -> Set<String> {
+        Set(domains.compactMap { domain in
+            let host = DomainParser.hostName(domain)
+            if host == nil { log.warning("Skipping domain that is not a plain host name") }
+            return host
+        })
+    }
+
+    public static func enforcementTargets(for state: WillpowerState, now: Date) -> EnforcementTargets {
+        let running = state.activeBlocks.filter { $0.isRunning(at: now) }
+        let blocking = running.filter { $0.mode == .block }
+        let allowing = running.filter { $0.mode == .allow }
+
+        var targets = EnforcementTargets(
+            blockedDomains: hosts(in: blocking.flatMap(\.domains)),
+            isAllowListActive: !allowing.isEmpty,
+            blocksAdultContent: blocking.contains(where: \.blocksAdultContent),
+            keywords: Set(blocking.flatMap(\.keywords)),
+            blockedApps: Set(blocking.filter { $0.startedAt.addingTimeInterval(appQuitGrace) <= now }.flatMap(\.apps).map(\.bundleIdentifier))
+        )
+        // A blocklist always wins, also when the allowlist names a subdomain or sister site of a blocked one.
+        let rules = TabRules(targets: targets)
+        targets.allowedDomains = hosts(in: allowing.flatMap { lockedDomains(of: $0, beside: running, now: now) })
+            .filter { rules.reason(toBlock: "https://\($0)") == nil }
+        return targets
+    }
+
+    /// The sites of an allowlist block that are open beside the running ones. The block itself need not run yet.
+    public static func openSites(of block: ActiveBlock, running: [ActiveBlock], now: Date) -> [String] {
+        let blocks = running.contains { $0.id == block.id } ? running : running + [block]
+        let open = enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now).allowedDomains
+        return block.domains.filter { DomainParser.hostName($0).map(open.contains) ?? false }
+    }
+
+    /// How many sites of an allowlist would stay closed if it started now.
+    public static func closedSiteCount(starting list: BlocklistConfig, running: [ActiveBlock], now: Date) -> Int {
+        guard list.mode == .allow else { return 0 }
+        let block = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: nil, isLocked: false)
+        return list.domains.count - openSites(of: block, running: running, now: now).count
+    }
+
+    /// How long apps that are already open have to save and quit when a block starts.
+    public static let appQuitGrace: TimeInterval = 60
 }

@@ -369,6 +369,18 @@ struct DaemonCoreTests {
         #expect(!expiredOnly.isAllowListActive)
     }
 
+    @Test(arguments: [false, true])
+    func allowlistsAddUp(isLocked: Bool) {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let blocks = ["a.com", "b.com"].map {
+            ActiveBlock(list: BlocklistConfig(name: $0, domains: [$0], mode: .allow), reason: .timeBasedTrigger,
+                        startedAt: now, expiresAt: now.addingTimeInterval(60), isLocked: isLocked)
+        }
+        let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now)
+        #expect(targets.isAllowListActive)
+        #expect(targets.allowedDomains == ["a.com", "b.com"])
+    }
+
     @Test func emptiedAllowlistKeepsBlockingUntilItExpires() {
         let start = date(5, 12)
         let list = BlocklistConfig(name: "Focus", domains: ["docs.com"], mode: .allow)

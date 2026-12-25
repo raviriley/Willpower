@@ -27,7 +27,7 @@ struct ListsView: View {
                         selection.wrappedValue = list.id
                         viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
                     }
-                    .disabled(viewModel.isBlocklistActive(list) || list.domains.isEmpty)
+                    .disabled(viewModel.isBlocklistActive(list) || !list.hasContent)
                     Button("Extend...") {
                         selection.wrappedValue = list.id
                         viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)

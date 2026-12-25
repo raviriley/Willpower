@@ -179,6 +179,15 @@ if [ -d "$APP_PATH/Contents/XPCServices" ]; then
 fi
 
 # Step 4: Sign the main app bundle LAST
+PROFILE_PROBLEM=$(icloud_profile_problem)
+if [ -z "$PROFILE_PROBLEM" ]; then
+    log_info "Embedding the iCloud provisioning profile"
+    cp "$ICLOUD_PROFILE" "$APP_PATH/Contents/embedded.provisionprofile"
+    ENTITLEMENTS_APP="$PROJECT_DIR/Willpower/Willpower-iCloud.entitlements"
+else
+    log_warn "Signing without iCloud sync: $PROFILE_PROBLEM"
+    rm -f "$APP_PATH/Contents/embedded.provisionprofile"
+fi
 log_info "Signing main app bundle..."
 codesign --force --timestamp --options runtime \
     --sign "$SIGNING_IDENTITY" \

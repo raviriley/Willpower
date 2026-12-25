@@ -25,17 +25,13 @@ struct ActiveBlocksDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(groupedTriggerBlocks, id: \.trigger.id) { group in
-                    TriggerBlockGroupView(
-                        trigger: group.trigger,
-                        blocks: group.blocks
-                    )
+                    ForEach(group.blocks) { block in
+                        ActiveBlockCard(viewModel: viewModel, title: group.trigger.name, reason: .visitCountTrigger, block: block)
+                    }
                 }
 
                 ForEach(blocklistBlocks) { block in
-                    BlocklistBlockView(
-                        block: block,
-                        blocklist: viewModel.blocklists.first { $0.id == block.blocklistId }
-                    )
+                    ActiveBlockCard(viewModel: viewModel, title: viewModel.name(of: block), reason: block.reason, block: block)
                 }
             }
             .padding()
@@ -43,47 +39,16 @@ struct ActiveBlocksDetailView: View {
     }
 }
 
-struct TriggerBlockGroupView: View {
-    let trigger: IndependentTrigger
-    let blocks: [ActiveBlock]
-
-    var body: some View {
-        ForEach(blocks) { block in
-            ActiveBlockCard(
-                title: trigger.name,
-                reason: .visitCountTrigger,
-                domains: block.domains,
-                expiresAt: block.expiresAt,
-                isLocked: block.isLocked,
-                isAllowList: block.mode == .allow
-            )
-        }
-    }
-}
-
-struct BlocklistBlockView: View {
-    let block: ActiveBlock
-    let blocklist: BlocklistConfig?
-
-    var body: some View {
-        ActiveBlockCard(
-            title: blocklist?.name ?? "Unknown",
-            reason: block.reason,
-            domains: block.domains,
-            expiresAt: block.expiresAt,
-            isLocked: block.isLocked,
-            isAllowList: block.mode == .allow
-        )
-    }
-}
-
 struct ActiveBlockCard: View {
+    let viewModel: WillpowerViewModel
     let title: String
     let reason: ActiveBlock.BlockReason
-    let domains: [String]
-    let expiresAt: Date?
-    let isLocked: Bool
-    var isAllowList: Bool = false
+    let block: ActiveBlock
+
+    private var domains: [String] { isAllowList ? viewModel.openSites(of: block) : block.domains }
+    private var expiresAt: Date? { block.expiresAt }
+    private var isLocked: Bool { block.isLocked }
+    private var isAllowList: Bool { block.mode == .allow }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -131,6 +96,29 @@ struct ActiveBlockCard: View {
                     .padding(.bottom, 4)
             }
             DomainsListView(domains: domains)
+            if !block.apps.isEmpty || !block.keywords.isEmpty || block.blocksAdultContent {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(block.apps) { app in
+                        HStack(spacing: 6) {
+                            AppIcon(bundleIdentifier: app.bundleIdentifier, size: 14)
+                            Text(app.name)
+                        }
+                    }
+                    if !block.keywords.isEmpty {
+                        DomainRow(domain: "Pages about \(block.keywords.formatted(.list(type: .or)))", icon: "text.magnifyingglass")
+                    }
+                    if block.blocksAdultContent {
+                        DomainRow(domain: "Adult sites", icon: "eye.slash")
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.primary.opacity(0.8))
+                .padding(.top, domains.isEmpty ? 0 : 6)
+            }
+            if isLocked {
+                EmergencyUnlockView(viewModel: viewModel, block: block)
+                    .padding(.top, 12)
+            }
         }
         .padding()
         .background {
@@ -177,12 +165,14 @@ struct DomainsListView: View {
 
 struct DomainRow: View {
     let domain: String
+    var icon = "globe"
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "globe")
+            Image(systemName: icon)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                .frame(width: 14)
             Text(domain)
                 .font(.callout)
                 .foregroundStyle(.primary.opacity(0.8))

@@ -1,5 +1,6 @@
 import Foundation
 import WillpowerKit
+import WillpowerSync
 import AppKit
 import os.log
 
@@ -59,6 +60,29 @@ final class WillpowerViewModel {
     var lastDaemonHeartbeat: Date?
     var daemonVersion: String?
 
+    /// Trusted time minus the system clock. The daemon ends blocks by trusted time, so a changed clock must not mislead the app.
+    private(set) var clockOffset: TimeInterval = 0
+    var now: Date { Date().addingTimeInterval(clockOffset) }
+
+    /// The waiting period in force, and the one the user asked for last.
+    private(set) var commitmentDelay = 0
+    private(set) var requestedCommitmentDelay = 0
+    private(set) var isEmergencyUnlockEnabled = true
+    private(set) var requestedEmergencyUnlock = true
+    private(set) var pendingChanges: [PendingChange] = []
+    private(set) var emergencyRequest: EmergencyRequest?
+    private(set) var emergencyAvailability: EmergencyUnlock.Availability = .available
+
+    let cloudSync: CloudSync
+    var isSyncOn = false
+    /// What the daemon wrote last.
+    @ObservationIgnored var daemonState = WillpowerState()
+    @ObservationIgnored var lastPushed: SyncSnapshot?
+    @ObservationIgnored var lastSyncRefresh = Date.distantPast
+    @ObservationIgnored var unprotectedSince: Date?
+    /// Settings and blocks from other devices need the daemon, so they apply again once it is back.
+    @ObservationIgnored var missedRemoteChanges = false
+
     var isBrowserMonitoringActive: Bool = false
 
     var selectedCategory: SidebarCategory = .status
@@ -87,12 +111,13 @@ final class WillpowerViewModel {
     var activationTarget: ActivationTarget?
     var errorMessage: String?
 
-    private let ipcManager: IPCManager
+    let ipcManager: IPCManager
+    private let appEnforcer = AppEnforcer()
     private var syncTimer: Timer?
     private let browserMonitor: BrowserMonitor
     private var hasCheckedDaemonVersion = false
     private var heartbeatWasFresh = false
-    private var savedConfigurationDecoded = true
+    private(set) var savedConfigurationDecoded = true
     private var blocklistsDecoded = true
     private var triggersDecoded = true
 
@@ -113,17 +138,30 @@ final class WillpowerViewModel {
         let isExtension: Bool
     }
     private var pendingBlocks: [UUID: PendingBlock] = [:]
+    private struct RequestedSetting<Value: Equatable> {
+        let value: Value
+        let sentAt = Date()
+    }
+    private var sentCommitmentDelay: RequestedSetting<Int>?
+    private var sentEmergencyUnlock: RequestedSetting<Bool>?
+    /// Undone changes stay hidden until the daemon drops them.
+    private var undoneChanges: [PendingChange] = []
+    private var tabTargets: EnforcementTargets?
+    private var hasTabRules = false
+    private var adultDomains: Set<String>?
     private var previousDaemonBlocks: [ActiveBlock]?
     var notifyBlockChanges = false
     var notificationsDenied = false
     private let localNotificationsKey = "willpower.local.blockNotifications"
     /// The daemon drops commands older than 30 s, and its loop runs every 5 s.
     private static let optimisticBlockTimeout: TimeInterval = 35
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
-    init(ipcManager: IPCManager = IPCManager(role: .app), defaults: UserDefaults = .standard) {
+    init(ipcManager: IPCManager = IPCManager(role: .app), defaults: UserDefaults = .standard,
+         cloudSync: CloudSync = CloudSync(storageURL: WillpowerViewModel.syncStorageURL)) {
         self.ipcManager = ipcManager
         self.defaults = defaults
+        self.cloudSync = cloudSync
         self.browserMonitor = BrowserMonitor()
         _ = BlockNotifier.shared
 
@@ -148,6 +186,7 @@ final class WillpowerViewModel {
 
     private func loadLocalState() {
         notifyBlockChanges = defaults.bool(forKey: localNotificationsKey)
+        isSyncOn = defaults.bool(forKey: Self.syncKey)
         if let data = defaults.data(forKey: localBlocklistsKey) {
             do {
                 blocklists = try JSONDecoder().decode([BlocklistConfig].self, from: data)
@@ -196,7 +235,7 @@ final class WillpowerViewModel {
         notificationsDenied = notifyBlockChanges && denied
     }
 
-    private func canChangeConfiguration() -> Bool {
+    func canChangeConfiguration() -> Bool {
         guard savedConfigurationDecoded else {
             errorMessage = "Willpower couldn't load your saved lists or triggers. They are unchanged on disk. Use Report a Bug in Settings to tell us."
             return false
@@ -204,7 +243,7 @@ final class WillpowerViewModel {
         return true
     }
 
-    private func saveLocalState() {
+    func saveLocalState() {
         guard savedConfigurationDecoded else { return }
         if blocklistsDecoded, let data = try? JSONEncoder().encode(blocklists) {
             defaults.set(data, forKey: localBlocklistsKey)
@@ -225,6 +264,7 @@ final class WillpowerViewModel {
             if hasVisitCountTriggers {
                 startBrowserMonitoring()
             }
+            if isSyncOn { startSync(isResuming: true) }
 
             syncTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -244,6 +284,8 @@ final class WillpowerViewModel {
     }
 
     func startBrowserMonitoring() {
+        // The task sets this again. Setting it now keeps the 2 s sync from starting twice.
+        isBrowserMonitoringActive = true
         Task {
             await configureBrowserMonitorPatterns()
 
@@ -254,6 +296,7 @@ final class WillpowerViewModel {
     }
 
     func stopBrowserMonitoring() {
+        isBrowserMonitoringActive = false
         Task {
             await browserMonitor.stopMonitoring()
             isBrowserMonitoringActive = false
@@ -279,7 +322,107 @@ final class WillpowerViewModel {
         }
     }
 
+    /// Hands running blocks to the parts of enforcement that need the user's session: browser tabs and open apps.
+    private func enforceInSession() {
+        let blocks = liveBlocks
+        appEnforcer.update(blocks: blocks, now: now) { [weak self] block in
+            self?.name(of: block) ?? "A block"
+        }
+
+        let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now)
+        guard targets != tabTargets else { return }
+        tabTargets = targets
+        if targets.blocksAdultContent && adultDomains == nil { adultDomains = Set(AdultDomains.load()) }
+        let rules = TabRules(targets: targets, adultDomains: adultDomains ?? [])
+        let page = Bundle.main.url(forResource: "blocked", withExtension: "html")
+        Task { await browserMonitor.setTabRules(rules.isEmpty ? nil : rules, blockedPage: page) }
+        hasTabRules = !rules.isEmpty
+        if hasTabRules && !isBrowserMonitoringActive {
+            startBrowserMonitoring()
+        } else if !hasTabRules && isBrowserMonitoringActive && !hasVisitCountTriggers {
+            stopBrowserMonitoring()
+        }
+    }
+
+    func name(of block: ActiveBlock) -> String {
+        if block.reason == .visitCountTrigger, let triggerId = block.triggerId,
+           let trigger = independentTriggers.first(where: { $0.id == triggerId }),
+           !blocklists.contains(where: { $0.id == block.blocklistId }) {
+            return trigger.name
+        }
+        return blocklists.first(where: { $0.id == block.blocklistId })?.name
+            ?? (block.mode == .allow ? "An allowlist" : "A block")
+    }
+
+    private func readRules(from state: WillpowerState) {
+        daemonState = state
+        // The daemon measures this every 5 s. Ignore noise so views do not refresh for nothing.
+        if abs(state.clockOffset - clockOffset) > 1 { clockOffset = abs(state.clockOffset) > 1 ? state.clockOffset : 0 }
+
+        undoneChanges.removeAll { !state.pendingChanges.contains($0) }
+        let changes = state.pendingChanges.filter { !undoneChanges.contains($0) }.sorted { $0.appliesAt < $1.appliesAt }
+        if changes != pendingChanges { pendingChanges = changes }
+
+        if state.commitmentDelay != commitmentDelay { commitmentDelay = state.commitmentDelay }
+        let requested = Commitment.requestedSettings(in: state)
+        var wantedDelay = requested.commitmentDelay
+        var wantsUnlock = requested.emergencyUnlockEnabled
+        if let sent = sentCommitmentDelay, sent.value != wantedDelay, -sent.sentAt.timeIntervalSinceNow < Self.optimisticBlockTimeout {
+            wantedDelay = sent.value
+        } else {
+            sentCommitmentDelay = nil
+        }
+        if let sent = sentEmergencyUnlock, sent.value != wantsUnlock, -sent.sentAt.timeIntervalSinceNow < Self.optimisticBlockTimeout {
+            wantsUnlock = sent.value
+        } else {
+            sentEmergencyUnlock = nil
+        }
+        if wantedDelay != requestedCommitmentDelay { requestedCommitmentDelay = wantedDelay }
+        if wantsUnlock != requestedEmergencyUnlock { requestedEmergencyUnlock = wantsUnlock }
+        if state.emergencyUnlockEnabled != isEmergencyUnlockEnabled { isEmergencyUnlockEnabled = state.emergencyUnlockEnabled }
+        if state.emergencyRequest != emergencyRequest { emergencyRequest = state.emergencyRequest }
+        let availability = EmergencyUnlock.availability(in: state, now: now)
+        if availability != emergencyAvailability { emergencyAvailability = availability }
+    }
+
+    func setCommitmentDelay(_ seconds: Int) {
+        guard sendCommand(.updateCommitmentDelay(seconds: seconds)) else { return }
+        sentCommitmentDelay = RequestedSetting(value: seconds)
+        requestedCommitmentDelay = seconds
+    }
+
+    func setEmergencyUnlockEnabled(_ isEnabled: Bool) {
+        guard sendCommand(.setEmergencyUnlockEnabled(isEnabled: isEnabled)) else { return }
+        sentEmergencyUnlock = RequestedSetting(value: isEnabled)
+        requestedEmergencyUnlock = isEnabled
+    }
+
+    func hidePendingChange(_ change: PendingChange) {
+        undoneChanges.append(change)
+        pendingChanges.removeAll { $0.id == change.id }
+    }
+
+    /// Only the daemon can change blocks, so a command needs it running.
+    func sendCommand(_ command: DaemonCommand) -> Bool {
+        daemonManager?.refreshStatus()
+        guard daemonHealth == .running else {
+            errorMessage = daemonManager?.recoveryMessage ?? "Open Settings to set up the background helper."
+            return false
+        }
+        do {
+            try ipcManager.queueCommand(command)
+            return true
+        } catch {
+            errorMessage = "The background helper could not be reached: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     func syncState() {
+        defer {
+            enforceInSession()
+            syncWithCloud()
+        }
         daemonManager?.refreshStatus()
         lastDaemonHeartbeat = ipcManager.lastDaemonHeartbeat()
         let heartbeatIsFresh = ipcManager.isDaemonAlive()
@@ -305,10 +448,17 @@ final class WillpowerViewModel {
             }
         }
 
+        if !isDaemonRunning, let state = try? ipcManager.loadState() {
+            // Turning the helper off leaves its blocks in place, so keep showing and enforcing them.
+            readRules(from: state)
+            activeBlocks = state.activeBlocks.filter { $0.isRunning(at: now) }
+        }
+
         if isDaemonRunning {
             let state = ipcManager.loadStateOrDefault()
+            readRules(from: state)
 
-            let now = Date()
+            let now = self.now
             let daemonBlocks = state.activeBlocks.filter { !$0.isExpired(at: now) }
             if notifyBlockChanges {
                 for transition in BlockTransitions.changes(from: previousDaemonBlocks, to: state.activeBlocks, now: now) {
@@ -319,17 +469,7 @@ final class WillpowerViewModel {
                         guard pendingBlocks[value.blocklistId]?.isExtension != true else { continue }
                         block = value
                     }
-                    let name: String
-                    if block.reason == .visitCountTrigger,
-                       let triggerId = block.triggerId,
-                       let trigger = independentTriggers.first(where: { $0.id == triggerId }),
-                       !blocklists.contains(where: { $0.id == block.blocklistId }) {
-                        name = trigger.name
-                    } else {
-                        name = blocklists.first(where: { $0.id == block.blocklistId })?.name
-                            ?? (block.mode == .allow ? "An allowlist" : "A block")
-                    }
-                    BlockNotifier.shared.post(transition, name: name)
+                    BlockNotifier.shared.post(transition, name: name(of: block))
                 }
             }
             let retainedExtensions = (previousDaemonBlocks ?? []).filter { block in
@@ -340,7 +480,7 @@ final class WillpowerViewModel {
             for (id, pending) in pendingBlocks {
                 if daemonBlocks.contains(where: { $0.blocklistId == id && ($0.expiresAt.map { $0 >= pending.expectedEnd } ?? false) }) {
                     pendingBlocks[id] = nil
-                } else if now.timeIntervalSince(pending.sentAt) >= Self.optimisticBlockTimeout {
+                } else if -pending.sentAt.timeIntervalSinceNow >= Self.optimisticBlockTimeout {
                     pendingBlocks[id] = nil
                     let name = blocklists.first(where: { $0.id == id })?.name ?? "the list"
                     errorMessage = pending.isExtension
@@ -351,12 +491,12 @@ final class WillpowerViewModel {
 
             var mergedBlocks = daemonBlocks.filter { pendingBlocks[$0.blocklistId] == nil }
             for id in pendingBlocks.keys {
-                if let optimisticBlock = activeBlocks.first(where: { $0.blocklistId == id && !$0.isExpired }) {
+                if let optimisticBlock = activeBlocks.first(where: { $0.blocklistId == id && $0.isRunning(at: now) }) {
                     mergedBlocks.append(optimisticBlock)
                 }
             }
 
-            activeBlocks = mergedBlocks
+            if mergedBlocks != activeBlocks { activeBlocks = mergedBlocks }
             visitRecords = state.visitRecords
             daemonVersion = state.daemonVersion
 
@@ -432,6 +572,7 @@ final class WillpowerViewModel {
                 imported.id = UUID()
                 imported.isActive = false
                 imported.domains = list.domains.compactMap { DomainParser.legacyDomain($0) }
+                imported.keywords = KeywordParser.keywords(in: list.keywords.joined(separator: ","), existing: [])
                 listIDs[list.id] = imported.id
                 addedListIDs.insert(imported.id)
                 lists.append(imported)
@@ -491,8 +632,7 @@ final class WillpowerViewModel {
 
     func deleteBlocklist(_ blocklist: BlocklistConfig) {
         guard canChangeConfiguration() else { return }
-        if let activeBlock = activeBlocks.first(where: { $0.blocklistId == blocklist.id }),
-           activeBlock.isLocked && !activeBlock.isExpired {
+        if isBlocklistLocked(blocklist) {
             errorMessage = "Cannot delete blocklist with active locked block"
             return
         }
@@ -505,7 +645,7 @@ final class WillpowerViewModel {
         syncBlocklistsToIPC()
     }
 
-    private func syncBlocklistsToIPC() {
+    func syncBlocklistsToIPC() {
         guard savedConfigurationDecoded else { return }
         do {
             try ipcManager.updateBlocklists(blocklists)
@@ -515,7 +655,7 @@ final class WillpowerViewModel {
         }
     }
 
-    func activateBlocklist(_ blocklist: BlocklistConfig, durationSeconds: Int, isLocked: Bool = true) {
+    func activateBlocklist(_ blocklist: BlocklistConfig, durationSeconds: Int, isLocked: Bool = true, isLocalOnly: Bool = false) {
         daemonManager?.refreshStatus()
         guard daemonHealth == .running else {
             errorMessage = "Cannot activate blocklist. \(daemonManager?.recoveryMessage ?? "Open Settings to set up the background helper.")"
@@ -529,20 +669,21 @@ final class WillpowerViewModel {
         let optimisticBlock = ActiveBlock(
             list: blocklist,
             reason: .timeBasedTrigger,
-            startedAt: Date(),
-            expiresAt: Date().addingTimeInterval(TimeInterval(durationSeconds)),
-            isLocked: isLocked
+            startedAt: now,
+            expiresAt: now.addingTimeInterval(TimeInterval(durationSeconds)),
+            isLocked: isLocked,
+            isLocalOnly: isLocalOnly
         )
 
         activeBlocks.removeAll { $0.blocklistId == blocklist.id }
         activeBlocks.append(optimisticBlock)
 
-        // IPC's ISO 8601 dates lose fractional seconds.
-        let expectedEnd = Date(timeIntervalSince1970: floor(optimisticBlock.expiresAt!.timeIntervalSince1970))
+        // The daemon times the block by its own trusted clock, which may be corrected by a few seconds meanwhile.
+        let expectedEnd = optimisticBlock.expiresAt!.addingTimeInterval(-30)
         pendingBlocks[blocklist.id] = PendingBlock(expectedEnd: expectedEnd, sentAt: Date(), isExtension: false)
 
         do {
-            try ipcManager.activateBlocklist(blocklist.id, trigger: trigger, isLocked: isLocked)
+            try ipcManager.activateBlocklist(blocklist.id, trigger: trigger, isLocked: isLocked, isLocalOnly: isLocalOnly)
         } catch {
             activeBlocks.removeAll { $0.blocklistId == blocklist.id }
             pendingBlocks[blocklist.id] = nil
@@ -557,9 +698,10 @@ final class WillpowerViewModel {
             return
         }
         guard seconds > 0,
-              let index = activeBlocks.firstIndex(where: { $0.blocklistId == list.id && !$0.isExpired }),
+              let index = activeBlocks.firstIndex(where: { $0.blocklistId == list.id && $0.isRunning(at: now) }),
               let expiresAt = activeBlocks[index].expiresAt else { return }
 
+        // IPC's ISO 8601 dates lose fractional seconds.
         let until = Date(timeIntervalSince1970: floor(expiresAt.addingTimeInterval(TimeInterval(seconds)).timeIntervalSince1970))
         activeBlocks[index].expiresAt = until
         pendingBlocks[list.id] = PendingBlock(expectedEnd: until, sentAt: Date(), isExtension: true)
@@ -579,8 +721,7 @@ final class WillpowerViewModel {
             return
         }
 
-        if let block = activeBlocks.first(where: { $0.blocklistId == blocklist.id }),
-           block.isLocked && !block.isExpired {
+        if isBlocklistLocked(blocklist) {
             errorMessage = "Cannot deactivate: Block is locked until it expires"
             return
         }
@@ -591,6 +732,7 @@ final class WillpowerViewModel {
 
         do {
             try ipcManager.deactivateBlocklist(blocklist.id)
+            if let removedBlock { recordEndedBlock(removedBlock) }
         } catch {
             if let block = removedBlock {
                 activeBlocks.append(block)
@@ -677,12 +819,12 @@ final class WillpowerViewModel {
 
         reconfigureBrowserMonitor()
 
-        if independentTriggers.isEmpty {
+        if independentTriggers.isEmpty && !hasTabRules {
             stopBrowserMonitoring()
         }
     }
 
-    private func syncTriggersToIPC() {
+    func syncTriggersToIPC() {
         guard savedConfigurationDecoded else { return }
         do {
             try ipcManager.updateIndependentTriggers(independentTriggers)
@@ -717,13 +859,27 @@ final class WillpowerViewModel {
     }
 
     var totalDomainsAllowed: Int {
-        Set(liveBlocks.filter { $0.mode == .allow }.flatMap { $0.domains }).count
+        DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: liveBlocks), now: now).allowedDomains.count
+    }
+
+    func openSites(of block: ActiveBlock) -> [String] {
+        DaemonCore.openSites(of: block, running: liveBlocks, now: now)
+    }
+
+    func closedSiteCount(starting list: BlocklistConfig) -> Int {
+        DaemonCore.closedSiteCount(starting: list, running: liveBlocks, now: now)
     }
 
     /// An allowlist block blocks everything it does not allow, so its count is the one that matters.
     var blockingSummary: String {
-        let (verb, count) = hasActiveAllowList ? ("Allowing only", totalDomainsAllowed) : ("Blocking", totalDomainsBlocked)
-        return "\(verb) \(count) domain\(count == 1 ? "" : "s")"
+        if hasActiveAllowList { return "Allowing only \(counted(totalDomainsAllowed, "domain"))" }
+        let blocks = liveBlocks.filter { $0.mode == .block }
+        return "Blocking " + describeContent(
+            domains: totalDomainsBlocked,
+            apps: totalAppsBlocked,
+            keywords: Set(blocks.flatMap(\.keywords)).count,
+            blocksAdultContent: blocks.contains(where: \.blocksAdultContent)
+        )
     }
 
     var selectedSchedule: (blocklist: BlocklistConfig, trigger: TriggerConfig)? {
@@ -741,7 +897,7 @@ final class WillpowerViewModel {
     }
 
     func activeBlock(for blocklist: BlocklistConfig) -> ActiveBlock? {
-        activeBlocks.first { $0.blocklistId == blocklist.id && !$0.isExpired }
+        activeBlocks.first { $0.blocklistId == blocklist.id && $0.isRunning(at: now) }
     }
 
     func activeBlocks(for trigger: IndependentTrigger) -> [ActiveBlock] {
@@ -752,7 +908,7 @@ final class WillpowerViewModel {
             }
         })
         return activeBlocks.filter {
-            !$0.isExpired && $0.reason == .visitCountTrigger &&
+            $0.isRunning(at: now) && $0.reason == .visitCountTrigger &&
                 ($0.triggerId.map { $0 == trigger.id } ?? ids.contains($0.blocklistId))
         }
     }
@@ -767,11 +923,15 @@ final class WillpowerViewModel {
     }
 
     var liveBlocks: [ActiveBlock] {
-        activeBlocks.filter { !$0.isExpired }
+        activeBlocks.filter { $0.isRunning(at: now) }
     }
 
     var totalDomainsBlocked: Int {
         Set(liveBlocks.filter { $0.mode == .block }.flatMap { $0.domains }).count
+    }
+
+    var totalAppsBlocked: Int {
+        Set(liveBlocks.flatMap(\.apps).map(\.bundleIdentifier)).count
     }
 
     func scheduleTriggers(for blocklist: BlocklistConfig) -> [TriggerConfig] {
@@ -785,8 +945,11 @@ final class WillpowerViewModel {
     }
 
     var requiresBackgroundMonitoring: Bool {
-        independentTriggers.contains { $0.isEnabled }
+        independentTriggers.contains { $0.isEnabled } || liveBlocks.contains { !$0.keywords.isEmpty }
     }
+
+    /// The daemon opens the app again when a running block depends on it.
+    var reopensAfterQuit: Bool { DaemonCore.needsApp(daemonState, now: now) }
 
     func clearError() {
         errorMessage = nil

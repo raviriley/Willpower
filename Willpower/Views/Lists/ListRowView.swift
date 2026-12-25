@@ -12,7 +12,7 @@ struct ListRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name)
                     .font(.headline)
-                Text("\(list.domains.count) domain\(list.domains.count == 1 ? "" : "s")")
+                Text(list.hasContent ? list.contentSummary : "Empty")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

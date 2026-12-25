@@ -29,7 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         viewModel.startStateSync()
 
-        let launchedAtLogin = isLaunchedAtLogin()
+        // The daemon opens the app with this argument when a running block needs it.
+        let launchedAtLogin = isLaunchedAtLogin() || CommandLine.arguments.contains("--background")
 
         if launchedAtLogin {
             NSApp.setActivationPolicy(.accessory)
@@ -337,7 +338,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Quit Willpower?"
-        alert.informativeText = "You have visit-based triggers enabled. If you quit Willpower, browser monitoring will stop and these triggers won't work."
+        alert.informativeText = viewModel.reopensAfterQuit
+            ? "A block that is running needs Willpower to watch browser tabs. Willpower will open again by itself."
+            : "Visit limits and keywords need Willpower to watch browser tabs. They stop working until you open it again."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Quit Anyway")
         alert.addButton(withTitle: "Cancel")

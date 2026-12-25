@@ -13,13 +13,15 @@ struct ListDetailView: View {
 
     @State private var name: String = ""
     @State private var nameError: String?
-    @State private var domains: [String] = []
+    @State private var deniedBrowsers: [String] = []
     @State private var newDomain: String = ""
     @State private var domainError: (message: String, input: String)?
 
     var blocklist: BlocklistConfig? {
         viewModel.blocklists.first { $0.id == listId }
     }
+
+    private var domains: [String] { blocklist?.domains ?? [] }
 
     var activeBlock: ActiveBlock? {
         guard let blocklist else { return nil }
@@ -67,9 +69,18 @@ struct ListDetailView: View {
                     Section("Name") {
                         TextField(style.namePlaceholder, text: $name)
                             .textFieldStyle(.plain)
-                            .onChange(of: name) { _, _ in saveIfValid() }
+                            .onChange(of: name) { _, _ in saveName() }
                         if let nameError {
                             Text(nameError).font(.caption).foregroundStyle(.red)
+                        }
+                    }
+
+                    if let change = viewModel.pendingChange(forList: listId) {
+                        Section {
+                            PendingChangeRow(title: "Part of this list is waiting to loosen", change: change) { viewModel.undo(change) }
+                        } footer: {
+                            Text("Until then the stricter rules stay on, even though they are not shown here.")
+                                .foregroundStyle(.secondary)
                         }
                     }
 
@@ -144,6 +155,7 @@ struct ListDetailView: View {
                                     Image(systemName: "info.circle")
                                 }
                                 .foregroundStyle(.secondary)
+                                EmergencyUnlockView(viewModel: viewModel, block: activeBlock)
                             } else {
                                 Button(style.deactivateLabel, role: .destructive) {
                                     isShowingDeactivateConfirmation = true
@@ -175,7 +187,7 @@ struct ListDetailView: View {
                             .buttonStyle(.borderedProminent)
                             .tint(mode == .allow ? style.tint : nil)
                             .controlSize(.large)
-                            .disabled(domains.isEmpty)
+                            .disabled(!blocklist.hasContent)
                         }
                     }
 
@@ -231,7 +243,7 @@ struct ListDetailView: View {
                         }
                     }
 
-                    if domains.isEmpty && !isBlocklistActive {
+                    if !blocklist.hasContent && !isBlocklistActive {
                         Section("Start from Template") {
                             ForEach(style.presets) { preset in
                                 Button {
@@ -273,19 +285,8 @@ struct ListDetailView: View {
                                         .foregroundStyle(.secondary)
                                 }
 
-                                if canDeleteDomain(domain) {
-                                    Button(role: .destructive) {
-                                        domains.removeAll { $0 == domain }
-                                        saveIfValid()
-                                    } label: {
-                                        Image(systemName: "minus.circle.fill")
-                                            .foregroundStyle(.red.opacity(0.8))
-                                    }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    Image(systemName: "lock.fill")
-                                        .foregroundStyle(.secondary)
-                                        .help(style.domainHelp)
+                                RemoveButton(isLocked: !canDeleteDomain(domain), lockedHelp: style.domainHelp) {
+                                    change { $0.domains.removeAll { $0 == domain } }
                                 }
                             }
                         }
@@ -334,6 +335,10 @@ struct ListDetailView: View {
                         }
                     }
 
+                    if mode == .block {
+                        BlockedContentSections(list: blocklist, activeBlock: activeBlock, deniedBrowsers: deniedBrowsers, onChange: change)
+                    }
+
                     Section {
                         Button(style.deleteLabel, role: .destructive) {
                             isShowingDeleteConfirmation = true
@@ -370,16 +375,27 @@ struct ListDetailView: View {
         .onChange(of: listId) { _, _ in
             loadBlocklistData()
         }
+        .onChange(of: blocklist?.name) { _, newName in
+            // Another device may have renamed the list.
+            if let newName, newName != name.trimmingCharacters(in: .whitespaces), nameError == nil { name = newName }
+        }
         .onAppear {
             loadBlocklistData()
+            refreshBrowserAccess()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshBrowserAccess()
+        }
+    }
+
+    private func refreshBrowserAccess() {
+        deniedBrowsers = BrowserMonitor.Browser.deniedAndRunning.map(\.rawValue)
     }
 
     private func loadBlocklistData() {
         if let blocklist {
             name = blocklist.name
             nameError = nil
-            domains = blocklist.domains
             newDomain = ""
             domainError = nil
         }
@@ -387,34 +403,33 @@ struct ListDetailView: View {
 
     private func addDomain() {
         let result = DomainParser.paste(newDomain, existing: domains, exampleDomain: style.domainExample)
-        domains.append(contentsOf: result.newDomains)
         newDomain = result.remainingInput
         domainError = result.error.map { ($0, result.remainingInput) }
         if !result.newDomains.isEmpty {
-            saveIfValid()
+            change { $0.domains += result.newDomains }
         }
     }
 
-    private func saveIfValid() {
-        guard var updated = blocklist else { return }
+    private func saveName() {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
-
         nameError = trimmedName.isEmpty ? "Name cannot be empty. The previous name was kept." : nil
-        if !trimmedName.isEmpty { updated.name = trimmedName }
-        updated.domains = domains
+        guard !trimmedName.isEmpty, trimmedName != blocklist?.name else { return }
+        change { $0.name = trimmedName }
+    }
+
+    private func change(_ edit: (inout BlocklistConfig) -> Void) {
+        guard var updated = blocklist else { return }
+        edit(&updated)
         viewModel.updateBlocklist(updated)
     }
 
     private func applyPreset(_ preset: ListPreset) {
-        if name == style.defaultName || name.isEmpty {
-            name = preset.name
+        let isUnnamed = name == style.defaultName || name.isEmpty
+        change { list in
+            if isUnnamed { list.name = preset.name }
+            list.domains += preset.domains.filter { !list.domains.contains($0) }
         }
-        for domain in preset.domains {
-            if !domains.contains(domain) {
-                domains.append(domain)
-            }
-        }
-        saveIfValid()
+        if isUnnamed { name = preset.name }
     }
 }
 

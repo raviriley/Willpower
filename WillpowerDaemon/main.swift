@@ -18,7 +18,8 @@ if getuid() != 0 {
 
 log.info("IPC directory: \(IPCManager.ipcDirectory)")
 
-let hostsManager = HostsManager()
+let appBlockWorker = AppBlockWorker()
+let networkClock = NetworkClock()
 let packetFilterManager = PacketFilterManager()
 let firewallWorker = FirewallWorker(apply: { [packetFilterManager] targets in
     try packetFilterManager.applyRules(
@@ -26,11 +27,16 @@ let firewallWorker = FirewallWorker(apply: { [packetFilterManager] targets in
         allowedDomains: Array(targets.allowedDomains),
         isAllowListActive: targets.isAllowListActive
     )
+}, isIntact: { [packetFilterManager] in
+    packetFilterManager.isIntact()
 }, onError: { [log] error in
     log.error("Firewall update failed; will retry: \(error)")
 })
 let ipcManager = IPCManager(role: .daemon)
-let triggerEvaluator = TriggerEvaluator()
+let adultDomainsCopy = URL(fileURLWithPath: ipcManager.privateDirectory + "/" + AdultDomains.fileName)
+let hostsManager = HostsManager(adultDomains: { [copy = adultDomainsCopy] in
+    AdultDomains.load(copy: copy)
+})
 
 // NOTE: BrowserMonitor runs in the app, not the daemon.
 // The daemon runs as root and doesn't have access to user's GUI session
@@ -50,14 +56,21 @@ do {
 } catch {
     log.error("Error saving state: \(error)")
 }
+let app = AppKeeper.app
+var appKeeper = AppKeeper()
 ipcManager.updateDaemonHeartbeat()
 
 Task {
-    var previousBlockedDomains: Set<String>?
     log.info("Initialized. Entering run loop...")
 
     while true {
-        let now = Date()
+        let reading = ClockReading.current()
+        let now = state.advanceClock(reading: reading, network: await networkClock.takeTime()).now
+        await networkClock.refresh(isUrgent: state.clock?.isVerified != true)
+        if abs(state.clockOffset) > TrustedClock.tolerance {
+            log.debug("System clock is \(Int(-state.clockOffset))s off trusted time")
+        }
+
         ipcManager.updateDaemonHeartbeat()
 
         var configChanged = false
@@ -65,6 +78,7 @@ Task {
             let (updatedState, changed) = try processCommands(
                 ipcManager: ipcManager,
                 state: state,
+                now: now,
                 log: log
             )
             state = updatedState
@@ -73,25 +87,15 @@ Task {
             log.error("Error processing commands: \(error)")
         }
 
-        state = DaemonCore.performDailyResets(state: state, now: now, calendar: .current)
-
-        state = DaemonCore.evaluateTriggers(
-            state: state,
-            triggerEvaluator: triggerEvaluator,
+        configChanged = DaemonCore.tick(
+            &state,
             now: now,
-            calendar: .current
-        )
+            calendar: TrustedClock.calendar(timeZone: state.clock?.timeZone ?? reading.timeZone),
+            alternates: state.clock.map { TrustedClock.alternateContexts($0, reading: reading) } ?? []
+        ) || configChanged
 
-        state = DaemonCore.cleanupExpiredBlocks(state: state, now: now)
-
-        applyBlocks(
-            state: state,
-            hostsManager: hostsManager,
-            firewallWorker: firewallWorker,
-            previousBlockedDomains: &previousBlockedDomains,
-            log: log,
-            now: now
-        )
+        applyBlocks(state: state, now: now, log: log)
+        keepAppOpen(state: state, now: now, uptime: reading.uptime, log: log)
 
         do {
             try ipcManager.saveState(state, backupFirst: configChanged)
@@ -106,6 +110,7 @@ Task {
 func processCommands(
     ipcManager: IPCManager,
     state: WillpowerState,
+    now: Date,
     log: DaemonLogger
 ) throws -> (WillpowerState, Bool) {
     var mutableState = state
@@ -117,6 +122,7 @@ func processCommands(
     log.info("Processing \(commands.count) command(s)")
 
     for (wrapper, handle) in commands {
+        // The app stamps commands with the system clock, so their age uses it too.
         let commandAge = Date().timeIntervalSince(wrapper.timestamp)
         if commandAge > staleCommandAge {
             log.debug("SKIPPED: Stale command (age: \(Int(commandAge))s) - \(wrapper.command)")
@@ -126,7 +132,7 @@ func processCommands(
 
         log.debug("Command: \(wrapper.command)")
 
-        configChanged = DaemonCore.apply(wrapper.command, to: &mutableState, now: Date()) || configChanged
+        configChanged = DaemonCore.apply(wrapper.command, to: &mutableState, now: now) || configChanged
 
         ipcManager.markCommandProcessed(handle)
     }
@@ -134,21 +140,31 @@ func processCommands(
     return (mutableState, configChanged)
 }
 
-func applyBlocks(
-    state: WillpowerState,
-    hostsManager: HostsManager,
-    firewallWorker: FirewallWorker,
-    previousBlockedDomains: inout Set<String>?,
-    log: DaemonLogger,
-    now: Date
-) {
-    let targets = DaemonCore.enforcementTargets(for: state, now: now)
-    firewallWorker.submit(targets)
-
-    guard previousBlockedDomains != targets.blockedDomains else { return }
+/// Only the app can watch browser tabs, so quitting it would end keyword blocks and visit limits.
+@MainActor
+func keepAppOpen(state: WillpowerState, now: Date, uptime: TimeInterval, log: DaemonLogger) {
+    guard let app else { return }
+    let isNeeded = DaemonCore.needsApp(state, now: now)
+    guard appKeeper.shouldOpen(isNeeded: isNeeded, isRunning: isNeeded && AppKeeper.isRunning(app), uptime: uptime) else { return }
+    log.info("Opening Willpower because a running block needs it")
     do {
-        try hostsManager.applyBlocklistAndFlush(domains: Array(targets.blockedDomains))
-        previousBlockedDomains = targets.blockedDomains
+        try AppKeeper.open(app)
+    } catch {
+        log.error("Could not open Willpower: \(error)")
+    }
+}
+
+func applyBlocks(state: WillpowerState, now: Date, log: DaemonLogger) {
+    var targets = DaemonCore.enforcementTargets(for: state, now: now)
+    targets.closeAdultSites(listedIn: AdultDomains.defaultURL)
+    targets.closeAdultSites(listedIn: adultDomainsCopy)
+    firewallWorker.submit(targets.firewallTargets)
+    appBlockWorker.setBlockedApps(targets.blockedApps)
+
+    do {
+        if try hostsManager.apply(names: targets.hostNames, blocksAdultContent: targets.blocksAdultContent) {
+            try hostsManager.flushDNSCache()
+        }
     } catch {
         log.error("Hosts file update failed; will retry: \(error)")
     }

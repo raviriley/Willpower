@@ -85,6 +85,15 @@ struct TriggerDetailView: View {
         Group {
             if trigger != nil {
                 Form {
+                    if let trigger, let change = viewModel.pendingChange(forTrigger: trigger.id) {
+                        Section {
+                            PendingChangeRow(title: "Part of this trigger is waiting to loosen", change: change) { viewModel.undo(change) }
+                        } footer: {
+                            Text("Until then the stricter limits stay on.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
                     Section("Trigger Name") {
                         TextField("", text: $triggerName, prompt: Text("Limit Doomscrolling"))
                         if let nameError { Text(nameError).font(.caption).foregroundStyle(.red) }
@@ -326,6 +335,14 @@ struct TriggerDetailView: View {
         .onChange(of: viewModel.selectedTriggerId) { _, _ in
             loadTriggerData()
         }
+        .onChange(of: trigger) { _, _ in
+            // Another device may have changed the trigger. A half-typed name must survive that.
+            guard let trigger, nameError == nil, patternsError == nil else { return }
+            if triggerName.trimmingCharacters(in: .whitespaces) != trigger.name { triggerName = trigger.name }
+            if urlPatterns != trigger.urlPatterns { urlPatterns = trigger.urlPatterns }
+            if maxVisits != trigger.maxVisits { maxVisits = trigger.maxVisits }
+            if blockDurationMinutes != trigger.blockDurationSeconds / 60 { blockDurationMinutes = trigger.blockDurationSeconds / 60 }
+        }
         .onAppear {
             loadTriggerData()
             refreshBrowserAccess()
@@ -336,10 +353,7 @@ struct TriggerDetailView: View {
     }
 
     private func refreshBrowserAccess() {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        deniedBrowsers = BrowserMonitor.Browser.allCases.filter {
-            running.contains($0.bundleIdentifier) && BrowserMonitor.access(for: $0) == .denied
-        }
+        deniedBrowsers = BrowserMonitor.Browser.deniedAndRunning
     }
 
     private func loadTriggerData() {
@@ -425,6 +439,7 @@ struct TriggerDetailView: View {
         if !urlPatterns.isEmpty { updated.urlPatterns = urlPatterns }
         updated.maxVisits = maxVisits
         updated.blockDurationSeconds = blockDurationMinutes * 60
+        guard updated != existingTrigger else { return }
 
         viewModel.updateIndependentTrigger(updated)
     }

@@ -30,8 +30,7 @@ final class BlockNotifier: NSObject, UNUserNotificationCenterDelegate {
                 ? "Only sites in \(name) are now allowed"
                 : "\(name) is now blocked"
             if let expiry = block.expiresAt {
-                let dateStyle: Date.FormatStyle.DateStyle = Calendar.current.isDateInToday(expiry) ? .omitted : .abbreviated
-                content.body = "\(action) until \(expiry.formatted(date: dateStyle, time: .shortened))"
+                content.body = "\(action) until \(formattedEnd(expiry))"
             } else {
                 content.body = action
             }

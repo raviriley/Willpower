@@ -14,6 +14,7 @@ struct ContentView: View {
         } detail: {
             DetailView(viewModel: viewModel)
         }
+        .environment(\.clockOffset, viewModel.clockOffset)
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 900, minHeight: 600)
         .sheet(item: $viewModel.activationTarget) { target in

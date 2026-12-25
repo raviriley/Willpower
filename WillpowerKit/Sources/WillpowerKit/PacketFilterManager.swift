@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import os
 
@@ -23,6 +24,16 @@ public final class PacketFilterManager: Sendable {
         "crl.apple.com", "valid.apple.com", "captive.apple.com",
         "time.apple.com", "lcdn-locator.apple.com", "lcdn-registration.apple.com",
         "xp.apple.com", "aaplimg.com"
+    ]
+
+    /// The addresses Google's own sites answer from, taken from https://www.gstatic.com/ipranges/goog.json
+    /// without the ranges that Google Cloud customers use.
+    static let googleAddresses = [
+        "64.233.160.0/19", "66.102.0.0/20", "72.14.192.0/18", "74.125.0.0/16", "108.177.0.0/17",
+        "142.250.0.0/15", "172.217.0.0/16", "172.253.0.0/16", "173.194.0.0/16", "192.178.0.0/15",
+        "209.85.128.0/17", "216.58.192.0/19", "216.239.32.0/19",
+        "2001:4860::/32", "2404:6800::/32", "2404:f340::/32", "2607:f8b0::/32", "2800:3f0::/32",
+        "2a00:1450::/32", "2c0f:fb50::/32"
     ]
 
     public enum PFError: Error, LocalizedError {
@@ -98,8 +109,13 @@ public final class PacketFilterManager: Sendable {
             return
         }
 
-        var blockedHostnames = Set(blockedDomains)
-        for domain in blockedDomains where !domain.hasPrefix("www.") {
+        // Blocking an address YouTube answers from also blocks Docs, Meet, and Google sign-in,
+        // and YouTube still answers from the others. The hosts file blocks these sites by name.
+        let addressableDomains = blockedDomains.flatMap(SiteCatalog.sites(blocking:)).filter {
+            !SiteCatalog.isServedByGoogle($0) && !SiteCatalog.neverBlocked.contains($0)
+        }
+        var blockedHostnames = Set(addressableDomains)
+        for domain in addressableDomains where !domain.hasPrefix("www.") {
             blockedHostnames.insert("www.\(domain)")
         }
         blockedHostnames.formUnion(Self.privateRelayDomains)
@@ -128,7 +144,8 @@ public final class PacketFilterManager: Sendable {
         let rules = generateUnifiedRules(
             blockedIPs: blockedIPs.sorted(),
             allowedIPs: allowedIPs.sorted(),
-            isAllowListActive: isAllowListActive
+            isAllowListActive: isAllowListActive,
+            cutsGoogleConnections: blockedDomains.contains(where: SiteCatalog.isServedByGoogle)
         )
 
         if loadedRules.withLock({ $0 }) != rules {
@@ -209,7 +226,7 @@ public final class PacketFilterManager: Sendable {
         return Resolution(addresses: ips, failed: failed)
     }
 
-    private func generateUnifiedRules(blockedIPs: [String], allowedIPs: [String], isAllowListActive: Bool) -> String {
+    private func generateUnifiedRules(blockedIPs: [String], allowedIPs: [String], isAllowListActive: Bool, cutsGoogleConnections: Bool) -> String {
         var rules: [String] = []
 
         rules.append("# Infrastructure - always allowed")
@@ -227,6 +244,19 @@ public final class PacketFilterManager: Sendable {
             for ip in blockedIPs {
                 rules.append("block return out quick proto tcp from any to \(ip)")
                 rules.append("block return out quick proto udp from any to \(ip)")
+            }
+        }
+
+        if cutsGoogleConnections {
+            let google = "{ \(Self.googleAddresses.joined(separator: ", ")) }"
+            rules.append("")
+            rules.append("# Google sites are blocked by name. Refuse packets of connections opened before the block,")
+            rules.append("# and QUIC, so an open tab has to connect again and look the name up.")
+            rules.append("block return out quick proto udp from any to \(google) port 443")
+            // The allowlist rules below already refuse older connections.
+            if !isAllowListActive {
+                rules.append("pass out quick proto tcp from any to \(google) flags S/SA keep state")
+                rules.append("block return out quick proto tcp from any to \(google)")
             }
         }
 
@@ -306,6 +336,28 @@ public final class PacketFilterManager: Sendable {
         logger.info("pf enabled and rules loaded (pfctl -E -f -F states)")
     }
 
+    /// False when something else turned PF off or removed the rules, such as `pfctl -d` or a VPN app.
+    public func isIntact() -> Bool {
+        guard let rules = loadedRules.withLock({ $0 }), !rules.isEmpty else { return true }
+        func output(_ arguments: [String]) -> String? {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/sbin/pfctl")
+            process.arguments = arguments
+            process.standardOutput = Pipe()
+            process.standardError = FileHandle.nullDevice
+            return (try? process.runWithTimeout()).map { String(decoding: $0, as: UTF8.self) }
+        }
+        // A command that fails says nothing about the rules.
+        guard let info = output(["-s", "info"]), let main = output(["-s", "rules"]),
+              let anchor = output(["-a", Self.anchorName, "-s", "rules"]) else { return true }
+        let intact = info.contains("Status: Enabled") && main.contains("anchor \"\(Self.anchorName)\"") && !anchor.isEmpty
+        if !intact {
+            logger.warning("Firewall rules were removed during a block; loading them again")
+            loadedRules.withLock { $0 = nil }
+        }
+        return intact
+    }
+
     private static func reloadAnchor() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/sbin/pfctl")
@@ -325,3 +377,4 @@ public final class PacketFilterManager: Sendable {
         try flushProcess.runWithTimeout()
     }
 }
+#endif

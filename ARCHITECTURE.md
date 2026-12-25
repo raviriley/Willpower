@@ -1,16 +1,16 @@
 # How Willpower works
 
-Willpower splits into a user app and a root daemon because only root can edit `/etc/hosts` and load PF rules, and only a process in the user's session can read browser tabs. This page explains that split, how a block starts and ends, and the rules for changing a block while it runs. [IPC.md](IPC.md) lists the files the two processes exchange.
+On a Mac, Willpower splits into a user app and a root daemon because only root can edit `/etc/hosts` and load PF rules, and only a process in the user's session can read browser tabs. On an iPhone, an app and two extensions run the same rules through Screen Time. This page explains both, how a block starts and ends, the rules for changing one, and how devices sync. [IPC.md](IPC.md) lists the files the Mac app and daemon exchange.
 
-## Three parts
+## The parts on a Mac
 
-`Willpower.app` is the SwiftUI app. It runs as the user and owns the configuration. It stores lists, triggers, and the daily reset time in its preferences under keys that start with `willpower.local.`. It sends that configuration to the daemon and never reads it back. It also runs `BrowserMonitor`, which reads the active tab URL with AppleScript and reports visits that match a trigger.
+`Willpower.app` is the SwiftUI app. It runs as the user and owns the configuration. It stores lists, triggers, and the daily reset time in its preferences under keys that start with `willpower.local.`. It sends that configuration to the daemon and never reads it back. It also runs the two parts of enforcement that need the user's session. `BrowserMonitor` reads the active tab with AppleScript, reports visits that match a trigger, and sends blocked tabs to a local page. `AppEnforcer` warns before a blocked app closes.
 
 The app is not sandboxed: its build sets `ENABLE_APP_SANDBOX = NO`. It writes command files into `/Library/Application Support/Willpower/ipc`, which the sandbox does not allow, and it sends Apple Events to browsers.
 
 `WillpowerDaemon` is a command-line tool inside the app at `Contents/MacOS/WillpowerDaemon`. The app registers it with `SMAppService.daemon` using `Contents/Library/LaunchDaemons/raviriley.WillpowerDaemon.plist`. launchd runs it as root, starts it at boot, and restarts it if it exits. The daemon has no access to the user's GUI session, so it cannot run the AppleScript that `BrowserMonitor` needs.
 
-`WillpowerKit` is a Swift package that both targets link. The daemon's state rules live in `DaemonCore`, as static functions that take a state and the current time and compute a new state. They read and write no files, so `DaemonCoreTests` can run them at fixed dates. `WillpowerDaemon/main.swift` keeps the loop and the system work.
+`WillpowerKit` is a Swift package that every target links. The state rules live in `DaemonCore`, as static functions that take a state and the current time and compute a new state. They read and write no files, so tests can run them at fixed dates. `WillpowerDaemon/main.swift` keeps the loop and the system work. The package's second product, `WillpowerSync`, holds the CloudKit code. It is separate so the daemon and the iPhone extensions do not load CloudKit.
 
 The two processes talk through files, not an App Group container. macOS attaches a `macl` access label to the App Group container that blocks the root daemon from reading it.
 
@@ -18,15 +18,30 @@ The two processes talk through files, not an App Group container. macOS attaches
 
 Every 5 seconds the daemon runs these steps:
 
-1. Write the current time to `heartbeat`.
-2. Read each command file in name order, apply it with `DaemonCore.apply`, and delete it. A command older than 30 seconds is deleted without being applied. If a file cannot be deleted, later loops skip it and retry the delete, so one stuck file cannot stop the queue.
-3. Reset visit counts once the daily reset time passes.
-4. Start blocks for active schedule windows and for visit counts that reached their limit.
-5. Remove expired blocks.
-6. Apply the blocks to `/etc/hosts` and PF.
-7. Write `state.json`. After a configuration change, copy the old file to `state.json.backup` first.
+1. Work out the trusted time. Every rule below uses it instead of the system clock.
+2. Write the current time to `heartbeat`.
+3. Read each command file in name order, apply it with `DaemonCore.apply`, and delete it. A command older than 30 seconds is deleted without being applied. If a file cannot be deleted, later loops skip it and retry the delete, so one stuck file cannot stop the queue.
+4. Apply waiting changes whose time has come, and drop emergency requests that lapsed.
+5. Reset visit counts once the daily reset time passes.
+6. Start blocks for active schedule windows and for visit counts that reached their limit.
+7. Remove expired blocks.
+8. Apply the blocks to `/etc/hosts`, PF, and running apps.
+9. Open the app if a running block needs it.
+10. Write `state.json`. After a configuration change, copy the old file to `state.json.backup` first.
 
-While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, visit counts, and the daemon version from it. While running, the app can post opt-in block start and expiry notifications; the root daemon cannot post them in the user's session.
+Steps 4 to 7 are `DaemonCore.tick`, which the iPhone runs too.
+
+While the helper runs, the app reads `state.json` every 2 seconds. It takes active blocks, waiting changes, visit counts, and the daemon version from it. While running, the app can post opt-in block start and expiry notifications; the root daemon cannot post them in the user's session.
+
+## Trusted time
+
+The user can change the system clock and time zone, so neither may end a block. `TrustedClock` counts from the kernel's uptime counter, which nobody can set and which runs during sleep. The state keeps the last trusted time, the uptime it was taken at, and the boot it belongs to.
+
+- **Same boot.** Trusted time moves with the uptime counter. It follows the system clock only while the two are within a minute, and slowly, to absorb hardware drift.
+- **After a restart.** Nothing on the Mac proves how long it was off. Trusted time continues from its last value until `NetworkClock` reads the time from an HTTPS response. The sites it asks cannot be blocked. That correction also moves the end of every block and wait that started while the time was uncertain, except scheduled blocks, which the next pass starts again with the right end.
+- **Time zone.** Schedules keep the old time zone for a day after a change, or for the Commitment period if that is longer.
+
+When the system clock or time zone disagrees with trusted time, a schedule starts if either reading says it should. A block ends only by trusted time. `state.clockOffset` holds the difference, so the app shows the right countdown.
 
 ## How a block starts
 
@@ -36,17 +51,31 @@ A block starts in one of three ways.
 - **Schedule.** When a list's schedule window is active and the list has no running block, the daemon starts a locked block that ends with the window. If one schedule ends while another is active, the next window copies the list as it is at the handoff in the same loop pass, keeping the block ID so the sites stay blocked without a false end notification.
 - **Visit count.** `BrowserMonitor` checks the active tab of each running browser every second. It reports a match at most once every 30 seconds per pattern. When the visits for a trigger's patterns reach its limit, the daemon starts a locked block for the trigger's duration and resets the counts. The block covers either one domain or a whole list, depending on the pattern's action.
 
-A block that starts from a list copies the list's domains, its mode, and its allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended. It also ignores a locked start request with no end time, because nothing could ever remove that block. It also never starts a block from a list with no domains, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
+A block that starts from a list copies the list's domains, apps, keywords, adult site setting, mode, and allowlist addition setting. The daemon ignores a start request for a list that already has a locked block that has not ended. It also ignores a locked start request with no end time, because nothing could ever remove that block. It also never starts a block from a list that blocks nothing, whether you start it, a schedule starts it, or a trigger starts it. A block that a visit trigger starts records that trigger's id, so the app shows it under that trigger only.
 
 ## How the daemon enforces blocks
 
-`DaemonCore.enforcementTargets` turns the running blocks into two domain sets. Blocked domains come from blocklists. Allowed domains come from allowlists. The helper skips any domain that is not a plain host name. A domain in both sets is blocked.
+`DaemonCore.enforcementTargets` turns the running blocks into domain sets, keywords, and app identifiers. Blocked domains come from blocklists. Allowed domains come from allowlists. The helper skips any domain that is not a plain host name. A running blocklist always wins over an allowlist, also for a subdomain or sister site of a blocked one, an address that contains a blocked keyword, or a known adult site.
 
-The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each domain and its `www.` form point at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. The daemon rewrites the file only when the blocked set changes. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
+When several allowlists run, a site on any of them is allowed. But making or editing an allowlist must not open a site that a locked one keeps closed. So when an allowlist is locked, the block records what every allowlist holds at that moment, in `allowlistLock`. An allowlist that starts later opens only the sites it had then. One that already ran follows its own addition setting. The app says before the start how many sites stay closed.
+
+The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each name points at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. `/etc/hosts` has no wildcards, so `SiteCatalog` adds the `www.` form, known subdomains such as `old.reddit.com`, and sister sites such as `x.com` for `twitter.com`. A list that blocks adult sites adds the names in `Willpower/Resources/adult-domains.txt`. The daemon keeps its own copy of that file, because the user can delete the one in the app. The daemon checks the file in every loop and writes it again if someone edited its section. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
 
 The PF layer stops connections to addresses a browser already has cached. `PacketFilterManager` looks up each domain and its `www.` form with `dig @8.8.8.8`, which skips `/etc/hosts`. It writes rules to `/etc/pf.anchors/com.willpower`. If `/etc/pf.conf` lacks the anchor, it adds three lines at the end. Before that first change, it saves the old file as `/etc/pf.conf.willpower.backup` unless a backup already exists. Then it runs `pfctl -E -f /etc/pf.conf -F states`. The rules always pass DNS, DHCP, loopback, and private network traffic. They block the addresses of blocked domains and of the iCloud Private Relay servers. While an allowlist runs, they pass the allowed domains and a fixed list of Apple service domains, and they block all other traffic to ports 80 and 443.
 
-DNS lookups can be slow, so `FirewallWorker` runs PF updates on their own queue, and the loop does not wait for them. Lookups run in parallel. When new targets arrive during an update, the worker applies the newest ones as soon as that update finishes. A failed update is retried with the same targets at most once a minute, because each update flushes the connection table. A lookup that times out also counts as a failure: the worker applies the rules it could resolve and retries later. A retry that produces the same rules does not reload PF.
+DNS lookups can be slow, so `FirewallWorker` runs PF updates on their own queue, and the loop does not wait for them. Lookups run in parallel. When new targets arrive during an update, the worker applies the newest ones as soon as that update finishes. A failed update is retried with the same targets at most once a minute, because each update flushes the connection table. A lookup that times out also counts as a failure: the worker applies the rules it could resolve and retries later. A retry that produces the same rules does not reload PF. Every 15 seconds the worker checks that PF is on and still holds the rules, and loads them again if not.
+
+The app layer closes apps. `AppBlockWorker` looks at the running processes every second. It ends each one whose bundle or code signature identifier is blocked, and everything that process started, so a game launcher cannot leave its game running. It asks first and forces the second time. The daemon and the app each run a worker, so stopping one is not enough. `AppBlocking.protectedApps` lists the apps macOS needs, which cannot be blocked. A process counts as one of them only if it runs from `/System`, because any app can claim the Finder's identifier. When a block starts, open apps get 60 seconds: `AppEnforcer` shows a notice and asks them to quit 15 seconds before the end.
+
+The tab layer sees what the others cannot: subdomains nobody listed, keywords, and pages loaded through a VPN or proxy. `TabRules` checks the active tab of each browser every second, and `BrowserMonitor` sends a match to `blocked.html` inside the app. It works only in browsers the user lets Willpower control. A block with only sites never causes the permission question, because the other layers cover it. A locked block with keywords needs this layer, so the daemon opens the app again if it stays closed for 15 seconds. `AppKeeper` decides that.
+
+### YouTube and other Google sites
+
+Google answers for YouTube, Docs, Meet, and sign-in from one pool of addresses, and it signs people in through `accounts.youtube.com`. Blocking the addresses of `youtube.com` therefore breaks all of them, while YouTube keeps working from the addresses that were not blocked. So Google sites are blocked by name only, and never `accounts.youtube.com`.
+
+Blocking a name does not end a connection a browser already has. For Google's address ranges, the PF rules refuse TCP packets that do not open a connection, and refuse QUIC. An open YouTube tab has to connect again, and then the lookup fails. Docs and Meet reconnect at once.
+
+On an allowlist that permits a Google site, the PF rules cannot tell YouTube apart, so the hosts file blocks YouTube unless the list allows it too.
 
 ## How a block ends
 
@@ -54,16 +83,30 @@ A block with an end time ends when the daemon's loop passes that time. The daemo
 
 You can stop an unlocked block from the app at any time. The daemon rejects a stop request for a locked block that has not ended, and the app refuses to send one.
 
+### Emergency unlock
+
+A locked block has one early way out, and it is slow on purpose. You ask for it, wait 30 minutes with the block still on, and then confirm within 10 minutes. A request that nobody confirms lapses and costs nothing. One unlock works per week. After an unlock, the list's schedule stays quiet until the block would have ended, but for a day at most. The unlock ends the block on that device only.
+
+You can turn emergency unlock off in Settings. Turning it on again while a locked block runs takes effect after that block ends. `EmergencyUnlock` holds these rules.
+
 ## Rules for changing a running block
 
 A locked block exists to hold you to a decision you made earlier. So a change to a list never loosens a running locked block beyond what the list allowed when the block started. `DaemonCoreTests.swift` covers the daemon side of each rule below.
 
 - Extending a timed block still in daemon state only moves its end later, even if its old end passed before the command was processed. Commands run before expired blocks are removed in each loop. The block keeps its copied domains, mode, addition setting, lock, reason, and start time.
 - A running block keeps the mode and allowlist addition setting it copied at the start. The app disables the **Allow sites I add during a block right away** toggle while the list runs.
-- On a blocklist, sites you add are blocked at once. Sites you remove stay blocked until the block ends. The app hides the delete button for sites that the running block copied.
+- On a blocklist, sites, apps, and keywords you add are blocked at once. Ones you remove stay blocked until the block ends. The app hides the delete button for those that the running block copied.
 - On an allowlist, sites you remove lose access at once. Sites you add become reachable at once only if the list allowed additions when the block started. Otherwise the running block ignores them.
 - When a list is deleted, its unlocked or ended blocks end. A locked block keeps running with the domains it copied until its end time. The app also refuses to delete a list with a running locked block.
 - Blocks that a visit-count trigger started for a single domain belong to no list, so list changes do not affect them.
+
+## Commitment
+
+Commitment is a waiting period from an hour to a week. It is off until the user picks one. While it is on, a change that makes any list, schedule, trigger, or setting weaker waits for that long. A change that makes one stricter applies at once.
+
+`Commitment.submit` compares what the user asked for with what is in force. It enforces the stricter of the two and stores the request in `state.pendingChanges`, which `DaemonCore.tick` applies when its time comes. The app shows what was asked for, plus the waiting changes, and each one can be undone. Asking for the same or a stricter change again keeps the original time. Asking for a weaker one starts the wait over.
+
+A shorter Commitment, or none, is itself a weaker setting, so it waits the current period. A change that arrives from another device goes through the same rules.
 
 ## Helper health
 
@@ -76,3 +119,38 @@ A locked block exists to hold you to a decision you made earlier. So a change to
 At launch, the app shows onboarding the first time and the helper setup sheet whenever the helper is not running. When the heartbeat turns fresh after being stale, the app sends its lists, triggers, and daily reset time again if this account has saved lists or triggers. If it saved only a reset time, it sends that alone. An account with nothing saved sends nothing, so a new account on the same Mac does not replace the lists the daemon has. Commands sent while the helper was down expire after 30 seconds, so the helper may have missed changes.
 
 Once per launch, the app compares `daemonVersion` in `state.json` with its own version. If they differ, it reinstalls the helper. The daemon reads `daemonVersion` from the embedded Info.plist, which uses the project's `MARKETING_VERSION`.
+
+## The iPhone app
+
+iOS has no hosts file and no daemon. Apps block through Screen Time, which three targets share:
+
+- `WillpowerMobile` is the app. `PhoneModel` holds its state.
+- `WillpowerMonitor` is a Device Activity extension. iOS runs it when a schedule starts and when a block or wait ends, whether or not the app is open.
+- `WillpowerShield` supplies the text on the screen iOS shows over a blocked app.
+
+`PhoneStore` keeps one file in the App Group container. Every change locks it, runs `DaemonCore.apply` and `DaemonCore.tick`, and saves, so the iPhone follows the same rules as the Mac. `PhoneEnforcer` then turns the running blocks into `ManagedSettingsStore` settings. `WakePlanner` picks the times iOS has to wake the monitor. iOS watches at most 20 stretches of time, so 16 different schedule times fit and 4 stay free for ends. The app says so when a user has more.
+
+Some things differ from the Mac:
+
+- Screen Time hands out opaque tokens for apps, which mean nothing on another device. `DeviceAppRules` keeps them per list, outside the synced list, under the same rules for running blocks and Commitment.
+- The Screen Time web filter holds 50 sites and drops the filter when given more. The app uses the first 50 and tells the user.
+- Blocking `youtube.com` would also cover `accounts.youtube.com`, so the filter names `www.youtube.com`, `m.youtube.com`, and `music.youtube.com`.
+- Adult sites are blocked by Apple's own filter instead of the list the Mac uses. That filter cannot run beside an allowlist, so while both run, the app removes the sites on the Mac's list from the allowlist.
+- Allowing a site also opens its subdomains. When a blocklist covers one of them, only the `www.` form of the site is allowed.
+- Visit limits and Mac apps do nothing on an iPhone. Keywords only keep an allowlist from opening a site whose address contains one. The app keeps all of them in the list for the Mac.
+- During a locked block, and always with Commitment on, iOS keeps the date and time automatic and refuses to delete apps.
+
+iOS lets anyone who can open Settings turn off an app's Screen Time access, and no app can prevent that. When it happens, the app reports `isProtected: false`, and the other devices show a warning.
+
+## Sync
+
+Sync is off until the user turns it on. `CloudSync` moves items through the user's private iCloud database with `CKSyncEngine`, and their contents are encrypted fields. An item is a list, a visit trigger, a block, the settings, or a device. After its first fetch, `CKSyncEngine` contacts iCloud only when a push notification arrives. So `CloudSync.refresh` also asks iCloud for changes itself: every two minutes on the Mac, and when the iPhone app opens or iOS runs its background refresh. `SyncLedger` decides what to send and how to merge, without any CloudKit, so `SyncLedgerTests` covers it.
+
+- **Lists, triggers, and settings.** The newest edit wins. A deleted item leaves a marker, so an old copy cannot bring it back. The first settings a device sends never replace the settings of the others.
+- **After a launch.** The local lists may be gone or come from an old backup. So nothing counts as deleted then, and only newer edits replace what the ledger holds.
+- **Blocks.** The stricter version wins: the later end, and locked over unlocked. A block that ended never comes back. A block marked **This Mac Only** or **This Device Only** is not shared. Neither are scheduled blocks, because each device runs the schedules itself.
+- **Stopping.** Ending an unlocked block ends it everywhere. No device can end another's locked block.
+
+What arrives goes through the same commands as a local change, so Commitment and the rules for running blocks apply to it. While the Mac's daemon is not running, settings and blocks cannot apply. The app then sends no settings of its own, and applies what it missed when the daemon is back.
+
+A Mac app outside the App Store can use iCloud only with a Developer ID provisioning profile. macOS refuses to open an app that claims iCloud without one. `scripts/codesign.sh` adds the claim only when the profile is there, and `CloudSync.isSupportedByBuild` turns the setting off in builds without it.

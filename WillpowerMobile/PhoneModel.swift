@@ -1,0 +1,288 @@
+import Combine
+import FamilyControls
+import Foundation
+import UIKit
+import WillpowerKit
+import WillpowerSync
+
+/// The iPhone app's state. Changes go through `PhoneStore`, which applies the same rules as the Mac's daemon.
+@MainActor
+@Observable
+final class PhoneModel: EmergencyUnlocking {
+    private(set) var data = PhoneData()
+    private(set) var isAuthorized = false
+    /// iOS watches a limited number of schedules. False when some of them start only while the app is open.
+    private(set) var watchesAllSchedules = true
+    private(set) var isSyncOn = false
+    var hasFinishedSetup = false {
+        didSet { defaults.set(hasFinishedSetup, forKey: Self.setupKey) }
+    }
+    var errorMessage: String?
+
+    let cloudSync: CloudSync
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let networkClock = NetworkClock()
+    @ObservationIgnored private var authorizationUpdates: AnyCancellable?
+    @ObservationIgnored private var lastPushed: SyncSnapshot?
+    /// False when the saved file could not be read. Syncing then would delete lists on every device.
+    @ObservationIgnored private var isLoaded = false
+
+    private static let setupKey = "hasFinishedSetup"
+    private static let syncKey = "sync"
+    private static let deviceIDKey = "deviceID"
+
+    #if DEBUG
+    static let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
+    #else
+    static let isDemo = false
+    #endif
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        cloudSync = CloudSync(storageURL: .applicationSupportDirectory.appending(path: "sync.json"))
+        hasFinishedSetup = defaults.bool(forKey: Self.setupKey)
+        isSyncOn = defaults.bool(forKey: Self.syncKey)
+        isAuthorized = Self.isDemo
+        update()
+        guard !Self.isDemo else { return }
+
+        // The status is unknown for a moment after launch and changes when the user turns access off in Settings.
+        authorizationUpdates = AuthorizationCenter.shared.$authorizationStatus.receive(on: DispatchQueue.main).sink { [weak self] status in
+            MainActor.assumeIsolated { self?.authorizationChanged(to: status) }
+        }
+        if isSyncOn { startSync(isResuming: true) }
+    }
+
+    // MARK: Reading
+
+    var state: WillpowerState { data.state }
+    var clockOffset: TimeInterval { state.clockOffset }
+    var now: Date { Date().addingTimeInterval(clockOffset) }
+    var lists: [BlocklistConfig] { DaemonCore.desiredLists(in: state) }
+    var settings: SyncedSettings { Commitment.requestedSettings(in: state) }
+    var runningBlocks: [ActiveBlock] { state.activeBlocks.filter { $0.isRunning(at: now) } }
+    var isGuarded: Bool { PhoneEnforcer.isGuarded(state, now: now) }
+
+    var isEmergencyUnlockEnabled: Bool { state.emergencyUnlockEnabled }
+    var emergencyAvailability: EmergencyUnlock.Availability { EmergencyUnlock.availability(in: state, now: now) }
+    var emergencyRequest: EmergencyRequest? { state.emergencyRequest }
+
+    var otherDevices: [SyncedDevice] { cloudSync.devices.filter { $0.id != deviceID } }
+
+    func list(_ id: UUID) -> BlocklistConfig? { lists.first { $0.id == id } }
+    func block(for listId: UUID) -> ActiveBlock? { runningBlocks.first { $0.blocklistId == listId } }
+    func selection(for listId: UUID) -> AppSelection { data.apps.desired(for: listId) }
+    func hasContent(_ list: BlocklistConfig) -> Bool { list.hasContent || !selection(for: list.id).isEmpty }
+
+    func name(of block: ActiveBlock) -> String {
+        lists.first { $0.id == block.blocklistId }?.name
+            ?? state.independentTriggers.first { $0.id == block.triggerId }?.name
+            ?? "A block from another device"
+    }
+
+    func pendingChange(forList id: UUID) -> PendingChange? {
+        state.pendingChanges.first { if case .list(id, _) = $0.target { true } else { false } }
+    }
+
+    // MARK: Changing
+
+    /// Runs the rules, applies them to Screen Time, and tells the other devices.
+    @discardableResult
+    private func update(network: Date? = nil, ended: [UUID] = [], _ change: (inout PhoneData, _ now: Date) -> Void = { _, _ in }) -> Bool {
+        do {
+            data = try PhoneStore.update(network: network, change)
+            isLoaded = true
+        } catch {
+            errorMessage = "Willpower couldn't read or save its data. Blocks that run stay on. \(error.localizedDescription)"
+            return false
+        }
+        if isAuthorized && !Self.isDemo {
+            let isComplete = PhoneEnforcer.enforce(data)
+            if isComplete != watchesAllSchedules { watchesAllSchedules = isComplete }
+        }
+        push(ended: ended)
+        return true
+    }
+
+    private func send(_ command: DaemonCommand, ended: [UUID] = []) {
+        update(ended: ended) { data, now in _ = DaemonCore.apply(command, to: &data.state, now: now) }
+    }
+
+    /// Called while the app is open, and when iOS wakes it in the background.
+    func refresh() async {
+        await networkClock.refresh(isUrgent: state.clock?.isVerified != true)
+        update(network: await networkClock.takeTime())
+    }
+
+    func addList(name: String, mode: BlocklistMode, preset: ListPreset? = nil) -> UUID {
+        let list = BlocklistConfig(name: name, domains: preset?.domains ?? [], mode: mode)
+        send(.updateBlocklists(lists + [list]))
+        return list.id
+    }
+
+    func change(_ listId: UUID, _ edit: (inout BlocklistConfig) -> Void) {
+        var updated = lists
+        guard let index = updated.firstIndex(where: { $0.id == listId }) else { return }
+        edit(&updated[index])
+        guard updated[index] != lists[index] else { return }
+        updated[index].updatedAt = Date()
+        send(.updateBlocklists(updated))
+    }
+
+    func deleteList(_ listId: UUID) {
+        send(.updateBlocklists(lists.filter { $0.id != listId }))
+    }
+
+    func setSelection(_ selection: AppSelection, for listId: UUID) {
+        update { data, now in
+            data.apps.set(selection, for: listId, commitmentDelay: data.state.commitmentDelay, now: now)
+        }
+    }
+
+    func undoSelection(for listId: UUID) {
+        update { data, _ in data.apps.undo(listId) }
+    }
+
+    func start(_ list: BlocklistConfig, seconds: Int, isLocked: Bool, isLocalOnly: Bool) {
+        send(.activateBlocklist(blocklistId: list.id, trigger: .timeBased(TimeBasedTrigger(durationSeconds: seconds)),
+                                isLocked: isLocked, isLocalOnly: isLocalOnly))
+    }
+
+    func extend(_ block: ActiveBlock, seconds: Int) {
+        guard let end = block.expiresAt else { return }
+        send(.extendBlock(blocklistId: block.blocklistId, until: end.addingTimeInterval(TimeInterval(seconds))))
+    }
+
+    func end(_ block: ActiveBlock) {
+        guard !block.isLocked else { return }
+        send(.deactivateBlocklist(blocklistId: block.blocklistId), ended: [block.id])
+    }
+
+    func setCommitmentDelay(_ seconds: Int) { send(.updateCommitmentDelay(seconds: seconds)) }
+    func setEmergencyUnlockEnabled(_ isEnabled: Bool) { send(.setEmergencyUnlockEnabled(isEnabled: isEnabled)) }
+    func requestEmergencyUnlock(of block: ActiveBlock) { send(.requestEmergencyUnlock(blockId: block.id)) }
+    func confirmEmergencyUnlock(of block: ActiveBlock) { send(.confirmEmergencyUnlock(blockId: block.id)) }
+    func cancelEmergencyUnlock() { send(.cancelEmergencyUnlock) }
+
+    /// Goes back to the rules still in force. Undoing only tightens, so it takes effect at once.
+    func undo(_ change: PendingChange) {
+        switch change.target {
+        case .list(let id, _):
+            guard let enforced = state.blocklists.first(where: { $0.id == id }) else { return }
+            var updated = lists
+            if let index = updated.firstIndex(where: { $0.id == id }) { updated[index] = enforced } else { updated.append(enforced) }
+            send(.updateBlocklists(updated))
+        case .trigger(let id, _):
+            guard let enforced = state.independentTriggers.first(where: { $0.id == id }) else { return }
+            var updated = DaemonCore.desiredTriggers(in: state)
+            if let index = updated.firstIndex(where: { $0.id == id }) { updated[index] = enforced } else { updated.append(enforced) }
+            send(.updateIndependentTriggers(updated))
+        case .dailyReset:
+            send(.updateDailyResetTime(hour: state.dailyResetHour, minute: state.dailyResetMinute))
+        case .commitmentDelay:
+            setCommitmentDelay(state.commitmentDelay)
+        case .emergencyUnlock:
+            setEmergencyUnlockEnabled(false)
+        }
+    }
+
+    // MARK: Screen Time access
+
+    func requestAuthorization() async {
+        do {
+            try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
+            authorizationChanged(to: AuthorizationCenter.shared.authorizationStatus)
+        } catch FamilyControlsError.authorizationCanceled {
+            return
+        } catch {
+            errorMessage = "Screen Time access was not granted. \(error.localizedDescription)"
+        }
+    }
+
+    private func authorizationChanged(to status: AuthorizationStatus) {
+        let isAllowed = switch status {
+        case .notDetermined, .denied: false
+        default: true
+        }
+        guard isAllowed != isAuthorized else { return }
+        isAuthorized = isAllowed
+        // Turning access off clears every setting, so put running blocks back as soon as it returns.
+        update()
+    }
+
+    // MARK: Sync
+
+    private var deviceID: UUID {
+        if let id = defaults.string(forKey: Self.deviceIDKey).flatMap(UUID.init(uuidString:)) { return id }
+        let id = UUID()
+        defaults.set(id.uuidString, forKey: Self.deviceIDKey)
+        return id
+    }
+
+    func setSync(_ isOn: Bool) {
+        guard isOn != isSyncOn else { return }
+        isSyncOn = isOn
+        defaults.set(isOn, forKey: Self.syncKey)
+        if isOn {
+            startSync(isResuming: false)
+        } else {
+            cloudSync.stop()
+            lastPushed = nil
+        }
+    }
+
+    private func startSync(isResuming: Bool) {
+        guard isLoaded, !Self.isDemo else { return }
+        cloudSync.onRemoteChange = { [weak self] snapshot, ended in self?.apply(snapshot, ended: ended) }
+        let snapshot = localSnapshot
+        lastPushed = snapshot
+        cloudSync.start(with: snapshot, isResuming: isResuming)
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    private func push(ended: [UUID]) {
+        guard isLoaded, cloudSync.isOn else { return }
+        let snapshot = localSnapshot
+        guard snapshot != lastPushed || !ended.isEmpty else { return }
+        lastPushed = snapshot
+        cloudSync.push(snapshot, ended: ended, now: now)
+    }
+
+    private var localSnapshot: SyncSnapshot {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let hour = floor(now.timeIntervalSince1970 / 3_600) * 3_600
+        return SyncSnapshot(
+            lists: lists,
+            triggers: DaemonCore.desiredTriggers(in: state),
+            blocks: SyncSnapshot.shareable(runningBlocks),
+            settings: settings,
+            devices: [SyncedDevice(id: deviceID, name: UIDevice.current.name, kind: isPad ? .pad : .phone,
+                                   lastSeen: Date(timeIntervalSince1970: hour), isProtected: isAuthorized || !hasFinishedSetup)]
+        )
+    }
+
+    private func apply(_ remote: SyncSnapshot, ended: Set<UUID>) {
+        update { data, now in
+            var commands: [DaemonCommand] = []
+            let lists = DaemonCore.desiredLists(in: data.state)
+            let triggers = DaemonCore.desiredTriggers(in: data.state)
+            let settings = Commitment.requestedSettings(in: data.state)
+            let newLists = remote.lists(replacing: lists)
+            let newTriggers = remote.triggers(replacing: triggers)
+            if newLists != lists { commands.append(.updateBlocklists(newLists)) }
+            if newTriggers != triggers { commands.append(.updateIndependentTriggers(newTriggers)) }
+            if let new = remote.settings {
+                if (new.dailyResetHour, new.dailyResetMinute) != (settings.dailyResetHour, settings.dailyResetMinute) {
+                    commands.append(.updateDailyResetTime(hour: new.dailyResetHour, minute: new.dailyResetMinute))
+                }
+                if new.commitmentDelay != settings.commitmentDelay { commands.append(.updateCommitmentDelay(seconds: new.commitmentDelay)) }
+                if new.emergencyUnlockEnabled != settings.emergencyUnlockEnabled {
+                    commands.append(.setEmergencyUnlockEnabled(isEnabled: new.emergencyUnlockEnabled))
+                }
+            }
+            for command in commands + remote.blockCommands(for: data.state, ended: ended, now: now) {
+                _ = DaemonCore.apply(command, to: &data.state, now: now)
+            }
+        }
+    }
+}

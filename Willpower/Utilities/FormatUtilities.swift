@@ -13,6 +13,31 @@ func formatDuration(_ seconds: Int) -> String {
     }
 }
 
+/// A waiting period, which can be days long.
+func waitDescription(_ seconds: Int) -> String {
+    guard seconds >= 86_400 else { return formatDuration(seconds) }
+    return seconds == 604_800 ? "1 week" : counted(seconds / 86_400, "day")
+}
+
+/// "5:30 PM" today, "Dec 27, 5:30 PM" on another day.
+func formattedEnd(_ date: Date) -> String {
+    date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
+}
+
+func counted(_ count: Int, _ noun: String) -> String {
+    "\(count) \(noun)\(count == 1 ? "" : "s")"
+}
+
+/// "9 domains, 2 apps, and adult sites", leaving out what is not there.
+func describeContent(domains: Int, apps: Int, keywords: Int, blocksAdultContent: Bool) -> String {
+    var parts: [String] = []
+    if domains > 0 { parts.append(counted(domains, "domain")) }
+    if apps > 0 { parts.append(counted(apps, "app")) }
+    if keywords > 0 { parts.append(counted(keywords, "keyword")) }
+    if blocksAdultContent { parts.append("adult sites") }
+    return parts.isEmpty ? "nothing" : parts.formatted(.list(type: .and))
+}
+
 func visitCountColor(current: Int, max: Int) -> Color {
     let ratio = Double(current) / Double(max)
     if ratio >= 1.0 {

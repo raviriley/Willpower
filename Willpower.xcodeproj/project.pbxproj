@@ -12,6 +12,13 @@
 		BA54CBC12F03507000E56C58 /* WillpowerKit in Frameworks */ = {isa = PBXBuildFile; productRef = BA54CBC02F03507000E56C58 /* WillpowerKit */; };
 		BA54CBFA2F03AB8600E56C58 /* WillpowerDaemon in Copy Daemon Binary */ = {isa = PBXBuildFile; fileRef = BA68A52F2F03466D00112297 /* WillpowerDaemon */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		BA54CBFF2F03ABEF00E56C58 /* ServiceManagement.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BA54CBFE2F03ABEF00E56C58 /* ServiceManagement.framework */; };
+		C2A000000000000000000001 /* WillpowerSync in Frameworks */ = {isa = PBXBuildFile; productRef = C2A000000000000000000002 /* WillpowerSync */; };
+		C2A000000000000000000003 /* WillpowerKit in Frameworks */ = {isa = PBXBuildFile; productRef = C2A000000000000000000004 /* WillpowerKit */; };
+		C2A000000000000000000005 /* WillpowerKit in Frameworks */ = {isa = PBXBuildFile; productRef = C2A000000000000000000006 /* WillpowerKit */; };
+		C2A000000000000000000007 /* WillpowerKit in Frameworks */ = {isa = PBXBuildFile; productRef = C2A000000000000000000008 /* WillpowerKit */; };
+		C2A000000000000000000009 /* WillpowerSync in Frameworks */ = {isa = PBXBuildFile; productRef = C2A00000000000000000000A /* WillpowerSync */; };
+		C2A00000000000000000000B /* WillpowerMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C2A00000000000000000000C /* WillpowerMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C2A00000000000000000000D /* WillpowerShield.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C2A00000000000000000000E /* WillpowerShield.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -21,6 +28,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = BA68A52E2F03466D00112297;
 			remoteInfo = WillpowerDaemon;
+		};
+		C2A00000000000000000000F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BA68A5132F03461E00112297 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C2A000000000000000000010;
+			remoteInfo = WillpowerMonitor;
+		};
+		C2A000000000000000000012 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BA68A5132F03461E00112297 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C2A000000000000000000013;
+			remoteInfo = WillpowerShield;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -46,6 +67,18 @@
 			name = "Copy Daemon Plist";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C2A000000000000000000015 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C2A00000000000000000000B /* WillpowerMonitor.appex in Embed Foundation Extensions */,
+				C2A00000000000000000000D /* WillpowerShield.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -53,6 +86,9 @@
 		BA54CBFE2F03ABEF00E56C58 /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
 		BA68A51B2F03461E00112297 /* Willpower.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Willpower.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BA68A52F2F03466D00112297 /* WillpowerDaemon */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = WillpowerDaemon; sourceTree = BUILT_PRODUCTS_DIR; };
+		C2A000000000000000000016 /* WillpowerMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WillpowerMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C2A00000000000000000000C /* WillpowerMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WillpowerMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C2A00000000000000000000E /* WillpowerShield.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WillpowerShield.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -62,6 +98,44 @@
 				Info.plist,
 			);
 			target = BA68A51A2F03461E00112297 /* Willpower */;
+		};
+		C2A000000000000000000017 /* Exceptions for "Willpower" folder in "WillpowerMobile" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Resources/adult-domains.txt",
+				Utilities/BundleVersion.swift,
+				Utilities/FormatUtilities.swift,
+				Views/Components/EmergencyUnlockView.swift,
+				Views/Components/PendingChangeRow.swift,
+				Views/Components/StatusBadge.swift,
+				Views/Components/SyncStatusRows.swift,
+				Views/Components/TimeRemainingView.swift,
+				Views/Components/WeekdayPicker.swift,
+				Views/Lists/ListMode.swift,
+				Views/ModelDisplay.swift,
+			);
+			target = C2A000000000000000000018 /* WillpowerMobile */;
+		};
+		C2A000000000000000000019 /* Exceptions for "WillpowerMobile" folder in "WillpowerMobile" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C2A000000000000000000018 /* WillpowerMobile */;
+		};
+		C2A00000000000000000001A /* Exceptions for "WillpowerMonitor" folder in "WillpowerMonitor" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C2A000000000000000000010 /* WillpowerMonitor */;
+		};
+		C2A00000000000000000001B /* Exceptions for "WillpowerShield" folder in "WillpowerShield" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C2A000000000000000000013 /* WillpowerShield */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -80,6 +154,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				BA31D9B12F132A4800E699C4 /* Exceptions for "Willpower" folder in "Willpower" target */,
+				C2A000000000000000000017 /* Exceptions for "Willpower" folder in "WillpowerMobile" target */,
 			);
 			path = Willpower;
 			sourceTree = "<group>";
@@ -92,6 +167,35 @@
 			path = WillpowerDaemon;
 			sourceTree = "<group>";
 		};
+		C2A00000000000000000001C /* WillpowerMobile */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C2A000000000000000000019 /* Exceptions for "WillpowerMobile" folder in "WillpowerMobile" target */,
+			);
+			path = WillpowerMobile;
+			sourceTree = "<group>";
+		};
+		C2A00000000000000000001D /* WillpowerMonitor */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C2A00000000000000000001A /* Exceptions for "WillpowerMonitor" folder in "WillpowerMonitor" target */,
+			);
+			path = WillpowerMonitor;
+			sourceTree = "<group>";
+		};
+		C2A00000000000000000001E /* WillpowerShield */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C2A00000000000000000001B /* Exceptions for "WillpowerShield" folder in "WillpowerShield" target */,
+			);
+			path = WillpowerShield;
+			sourceTree = "<group>";
+		};
+		C2A00000000000000000001F /* WillpowerMobileShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WillpowerMobileShared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -101,6 +205,7 @@
 			files = (
 				BA2FBB682F0BE977003F8785 /* Sparkle in Frameworks */,
 				BA54CBBF2F03506200E56C58 /* WillpowerKit in Frameworks */,
+				C2A000000000000000000001 /* WillpowerSync in Frameworks */,
 				BA54CBFF2F03ABEF00E56C58 /* ServiceManagement.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -113,6 +218,31 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C2A000000000000000000020 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2A000000000000000000003 /* WillpowerKit in Frameworks */,
+				C2A000000000000000000009 /* WillpowerSync in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000023 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2A000000000000000000005 /* WillpowerKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000026 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2A000000000000000000007 /* WillpowerKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -122,6 +252,10 @@
 				BA54CBBD2F03503700E56C58 /* WillpowerKit */,
 				BA68A51D2F03461E00112297 /* Willpower */,
 				BA68A5302F03466E00112297 /* WillpowerDaemon */,
+				C2A00000000000000000001C /* WillpowerMobile */,
+				C2A00000000000000000001D /* WillpowerMonitor */,
+				C2A00000000000000000001E /* WillpowerShield */,
+				C2A00000000000000000001F /* WillpowerMobileShared */,
 				BA68A5372F03473200112297 /* Frameworks */,
 				BA68A51C2F03461E00112297 /* Products */,
 			);
@@ -132,6 +266,9 @@
 			children = (
 				BA68A51B2F03461E00112297 /* Willpower.app */,
 				BA68A52F2F03466D00112297 /* WillpowerDaemon */,
+				C2A000000000000000000016 /* WillpowerMobile.app */,
+				C2A00000000000000000000C /* WillpowerMonitor.appex */,
+				C2A00000000000000000000E /* WillpowerShield.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -168,6 +305,7 @@
 			name = Willpower;
 			packageProductDependencies = (
 				BA54CBBE2F03506200E56C58 /* WillpowerKit */,
+				C2A000000000000000000002 /* WillpowerSync */,
 				BA2FBB672F0BE977003F8785 /* Sparkle */,
 			);
 			productName = Willpower;
@@ -196,6 +334,82 @@
 			productReference = BA68A52F2F03466D00112297 /* WillpowerDaemon */;
 			productType = "com.apple.product-type.tool";
 		};
+		C2A000000000000000000018 /* WillpowerMobile */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C2A000000000000000000029 /* Build configuration list for PBXNativeTarget "WillpowerMobile" */;
+			buildPhases = (
+				C2A000000000000000000021 /* Sources */,
+				C2A000000000000000000020 /* Frameworks */,
+				C2A000000000000000000022 /* Resources */,
+				C2A000000000000000000015 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C2A000000000000000000011 /* PBXTargetDependency */,
+				C2A000000000000000000014 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C2A00000000000000000001C /* WillpowerMobile */,
+				C2A00000000000000000001F /* WillpowerMobileShared */,
+			);
+			name = WillpowerMobile;
+			packageProductDependencies = (
+				C2A000000000000000000004 /* WillpowerKit */,
+				C2A00000000000000000000A /* WillpowerSync */,
+			);
+			productName = WillpowerMobile;
+			productReference = C2A000000000000000000016 /* WillpowerMobile.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C2A000000000000000000010 /* WillpowerMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C2A00000000000000000002A /* Build configuration list for PBXNativeTarget "WillpowerMonitor" */;
+			buildPhases = (
+				C2A000000000000000000024 /* Sources */,
+				C2A000000000000000000023 /* Frameworks */,
+				C2A000000000000000000025 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C2A00000000000000000001D /* WillpowerMonitor */,
+				C2A00000000000000000001F /* WillpowerMobileShared */,
+			);
+			name = WillpowerMonitor;
+			packageProductDependencies = (
+				C2A000000000000000000006 /* WillpowerKit */,
+			);
+			productName = WillpowerMonitor;
+			productReference = C2A00000000000000000000C /* WillpowerMonitor.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C2A000000000000000000013 /* WillpowerShield */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C2A00000000000000000002B /* Build configuration list for PBXNativeTarget "WillpowerShield" */;
+			buildPhases = (
+				C2A000000000000000000027 /* Sources */,
+				C2A000000000000000000026 /* Frameworks */,
+				C2A000000000000000000028 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C2A00000000000000000001E /* WillpowerShield */,
+				C2A00000000000000000001F /* WillpowerMobileShared */,
+			);
+			name = WillpowerShield;
+			packageProductDependencies = (
+				C2A000000000000000000008 /* WillpowerKit */,
+			);
+			productName = WillpowerShield;
+			productReference = C2A00000000000000000000E /* WillpowerShield.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -211,6 +425,15 @@
 					};
 					BA68A52E2F03466D00112297 = {
 						CreatedOnToolsVersion = 26.2;
+					};
+					C2A000000000000000000018 = {
+						CreatedOnToolsVersion = 26.4;
+					};
+					C2A000000000000000000010 = {
+						CreatedOnToolsVersion = 26.4;
+					};
+					C2A000000000000000000013 = {
+						CreatedOnToolsVersion = 26.4;
 					};
 				};
 			};
@@ -233,12 +456,36 @@
 			targets = (
 				BA68A51A2F03461E00112297 /* Willpower */,
 				BA68A52E2F03466D00112297 /* WillpowerDaemon */,
+				C2A000000000000000000018 /* WillpowerMobile */,
+				C2A000000000000000000010 /* WillpowerMonitor */,
+				C2A000000000000000000013 /* WillpowerShield */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		BA68A5192F03461E00112297 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000022 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000025 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000028 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -262,6 +509,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C2A000000000000000000021 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000024 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000000000000000000027 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -269,6 +537,16 @@
 			isa = PBXTargetDependency;
 			target = BA68A52E2F03466D00112297 /* WillpowerDaemon */;
 			targetProxy = BA54CBF72F03AB5000E56C58 /* PBXContainerItemProxy */;
+		};
+		C2A000000000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C2A000000000000000000010 /* WillpowerMonitor */;
+			targetProxy = C2A00000000000000000000F /* PBXContainerItemProxy */;
+		};
+		C2A000000000000000000014 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C2A000000000000000000013 /* WillpowerShield */;
+			targetProxy = C2A000000000000000000012 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -527,6 +805,213 @@
 			};
 			name = Release;
 		};
+		C2A00000000000000000002C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = WillpowerMobile/WillpowerMobile.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 18;
+				DEVELOPMENT_TEAM = NJ2SQLUU4U;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WillpowerMobile/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Willpower;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = raviriley.Willpower.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C2A00000000000000000002D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = WillpowerMobile/WillpowerMobile.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 18;
+				DEVELOPMENT_TEAM = NJ2SQLUU4U;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WillpowerMobile/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Willpower;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = raviriley.Willpower.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C2A00000000000000000002E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WillpowerMonitor/WillpowerMonitor.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 18;
+				DEVELOPMENT_TEAM = NJ2SQLUU4U;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WillpowerMonitor/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Willpower;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = raviriley.Willpower.mobile.monitor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C2A00000000000000000002F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WillpowerMonitor/WillpowerMonitor.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 18;
+				DEVELOPMENT_TEAM = NJ2SQLUU4U;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WillpowerMonitor/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Willpower;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = raviriley.Willpower.mobile.monitor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C2A000000000000000000030 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WillpowerShield/WillpowerShield.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 18;
+				DEVELOPMENT_TEAM = NJ2SQLUU4U;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WillpowerShield/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Willpower;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = raviriley.Willpower.mobile.shield;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C2A000000000000000000031 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WillpowerShield/WillpowerShield.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 18;
+				DEVELOPMENT_TEAM = NJ2SQLUU4U;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WillpowerShield/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Willpower;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = raviriley.Willpower.mobile.shield;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -557,6 +1042,33 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		C2A000000000000000000029 /* Build configuration list for PBXNativeTarget "WillpowerMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C2A00000000000000000002C /* Debug */,
+				C2A00000000000000000002D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C2A00000000000000000002A /* Build configuration list for PBXNativeTarget "WillpowerMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C2A00000000000000000002E /* Debug */,
+				C2A00000000000000000002F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C2A00000000000000000002B /* Build configuration list for PBXNativeTarget "WillpowerShield" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C2A000000000000000000030 /* Debug */,
+				C2A000000000000000000031 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -583,6 +1095,26 @@
 		BA54CBC02F03507000E56C58 /* WillpowerKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WillpowerKit;
+		};
+		C2A000000000000000000002 /* WillpowerSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WillpowerSync;
+		};
+		C2A000000000000000000004 /* WillpowerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WillpowerKit;
+		};
+		C2A000000000000000000006 /* WillpowerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WillpowerKit;
+		};
+		C2A000000000000000000008 /* WillpowerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WillpowerKit;
+		};
+		C2A00000000000000000000A /* WillpowerSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WillpowerSync;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
