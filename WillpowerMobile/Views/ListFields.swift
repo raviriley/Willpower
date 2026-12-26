@@ -143,8 +143,9 @@ struct SelectionRows: View {
     let selection: AppSelection
 
     var body: some View {
-        ForEach(Array(selection.categories), id: \.self) { Label($0) }
-        ForEach(Array(selection.apps), id: \.self) { Label($0) }
-        ForEach(Array(selection.websites), id: \.self) { Label($0) }
+        // The app loads the selection again every few seconds, so its own order would move the rows each time.
+        ForEach(selection.categories.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
+        ForEach(selection.apps.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
+        ForEach(selection.websites.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
     }
 }

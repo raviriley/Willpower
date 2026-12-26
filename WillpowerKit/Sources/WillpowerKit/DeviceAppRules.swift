@@ -83,6 +83,17 @@ public struct DeviceAppRules<Selection: DeviceAppSelection>: Codable, Equatable 
     }
 }
 
+extension Set where Element: Encodable {
+    /// The same order for the same items. A `Set` picks its own order, and picks a new one each time it is loaded.
+    public var inStableOrder: [Element] {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return map { (item: $0, key: (try? encoder.encode($0)) ?? Data()) }
+            .sorted { $0.key.lexicographicallyPrecedes($1.key) }
+            .map(\.item)
+    }
+}
+
 extension DaemonCore {
     /// The lists the user asked for last, including changes that still wait.
     public static func desiredLists(in state: WillpowerState) -> [BlocklistConfig] {
