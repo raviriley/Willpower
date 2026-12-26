@@ -41,6 +41,15 @@ struct HomeView: View {
                     }
                 }
 
+                // A row and not an overlay, because warnings and waiting changes can show with it.
+                if model.runningBlocks.isEmpty && startable.isEmpty && model.isAuthorized {
+                    Section {
+                        ContentUnavailableView("Nothing to Block Yet", systemImage: "shield",
+                                               description: Text("Add apps and websites in Lists, then start a block here."))
+                            .listRowBackground(Color.clear)
+                    }
+                }
+
                 if !model.state.pendingChanges.isEmpty {
                     Section("Waiting Changes") {
                         ForEach(model.state.pendingChanges) { change in
@@ -50,12 +59,6 @@ struct HomeView: View {
                 }
             }
             .navigationTitle("Willpower")
-            .overlay {
-                if model.runningBlocks.isEmpty && startable.isEmpty && model.isAuthorized {
-                    ContentUnavailableView("Nothing to Block Yet", systemImage: "shield",
-                                           description: Text("Add apps and websites in Lists, then start a block here."))
-                }
-            }
             .sheet(item: $listToStart) { StartBlockView(model: model, list: $0) }
         }
     }

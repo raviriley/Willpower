@@ -19,7 +19,11 @@ struct DemoView: View {
             if isFilled { content }
         }
         .onAppear {
-            Self.fill(model)
+            switch screen {
+            case "home-empty": break
+            case "home-waiting": Self.fillWithWaitingDeletions(model)
+            default: Self.fill(model)
+            }
             isFilled = true
         }
     }
@@ -30,7 +34,7 @@ struct DemoView: View {
         case "setup-access": SetupView(model: model, onFinish: {}, step: .access)
         case "setup-sync": SetupView(model: model, onFinish: {}, step: .sync)
         case "setup-commitment": SetupView(model: model, onFinish: {}, step: .commitment)
-        case "home": HomeView(model: model)
+        case "home", "home-empty", "home-waiting": HomeView(model: model)
         case "lists": ListsView(model: model)
         case "editor": if let list = model.lists.first { NavigationStack { ListEditorView(model: model, listId: list.id) } }
         case "allowlist": if let list = model.lists.last { NavigationStack { ListEditorView(model: model, listId: list.id) } }
@@ -42,6 +46,15 @@ struct DemoView: View {
         case "guide": NavigationStack { HardeningGuide(model: model) }
         default: MainView(model: model)
         }
+    }
+
+    /// Every list is deleted, but Commitment makes the deletions wait.
+    private static func fillWithWaitingDeletions(_ model: PhoneModel) {
+        for preset in ListMode.forMode(.block).presets {
+            model.create(BlocklistConfig(name: preset.name, domains: preset.domains), selection: AppSelection())
+        }
+        model.setCommitmentDelay(86_400)
+        for list in model.lists { model.deleteList(list.id) }
     }
 
     private static func fill(_ model: PhoneModel) {
