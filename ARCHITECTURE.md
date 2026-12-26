@@ -143,8 +143,9 @@ iOS has no hosts file and no daemon. Apps block through Screen Time, which three
 Some things differ from the Mac:
 
 - Screen Time hands out opaque tokens for apps, which mean nothing on another device. `DeviceAppRules` keeps them per list, outside the synced list, under the same rules for running blocks and Commitment.
-- The Screen Time web filter holds 50 sites and drops the filter when given more. The app uses the first 50 and tells the user.
-- Blocking `youtube.com` would also cover `accounts.youtube.com`, so the filter names `www.youtube.com`, `m.youtube.com`, and `music.youtube.com`.
+- Apple's app picker also offers websites, and no option hides them. Their names stay hidden from the app too, so it cannot add them to the synced list. The app shows them under **Blocked Websites** and puts their tokens in the web filter next to the sites added by name. iOS turns the tokens back into domains when it applies the filter. The app also shields them, because an allowlist's filter has no place for blocked tokens.
+- The Screen Time web filter holds 50 sites and drops the filter when given more. The app uses the first 50 and tells the user. Sites added by name come first, then websites from the picker, then sister sites.
+- Blocking `youtube.com` would also cover `accounts.youtube.com`, so the filter names `www.youtube.com`, `m.youtube.com`, and `music.youtube.com`. The app cannot do this for `youtube.com` from the picker, because it does not know the name.
 - Adult sites are blocked by Apple's own filter instead of the list the Mac uses. That filter cannot run beside an allowlist, so while both run, the app removes the sites on the Mac's list from the allowlist.
 - Allowing a site also opens its subdomains. When a blocklist covers one of them, only the `www.` form of the site is allowed.
 - Visit limits and Mac apps do nothing on an iPhone. Keywords only keep an allowlist from opening a site whose address contains one. The app keeps all of them in the list for the Mac.

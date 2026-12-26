@@ -82,6 +82,17 @@ struct ScreenTimeDomainTests {
         #expect(result.domains.count == SiteCatalog.screenTimeLimit)
         #expect(result.skipped == 10)
     }
+
+    @Test func pickedWebsitesComeBeforeSisterSitesAndAfterListedOnes() {
+        let listed = Set((0..<46).map { "site\($0).com" }).union(["x.com", "reddit.com"])
+        #expect(SiteCatalog.screenTimeDomains(blocking: listed).domains.count == 50)
+        let one = SiteCatalog.screenTimeDomains(blocking: listed, leavingRoomFor: 1)
+        #expect(one.domains.count == 49)
+        #expect(listed.isSubset(of: one.domains))
+        let many = SiteCatalog.screenTimeDomains(blocking: listed, leavingRoomFor: 10)
+        #expect(Set(many.domains) == listed)
+        #expect(many.skipped == 0)
+    }
 }
 
 struct DeviceAppRulesTests {

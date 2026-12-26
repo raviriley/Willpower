@@ -1,4 +1,5 @@
 import FamilyControls
+import ManagedSettings
 import SwiftUI
 import WillpowerKit
 
@@ -33,9 +34,9 @@ struct ListFields: View {
 
     private var appSection: some View {
         Section("Apps on This Device") {
-            SelectionRows(selection: selection)
-            Button(selection.isEmpty ? "Choose Apps" : "Change Apps", systemImage: "square.grid.2x2", action: pickApps)
-                .familyActivityPicker(headerText: pickerHint, isPresented: $isPickingApps, selection: $picked)
+            AppRows(selection: selection)
+            Button(selection.hasApps ? "Change Apps" : "Choose Apps", systemImage: "square.grid.2x2", action: pickApps)
+                .familyActivityPicker(headerText: pickerHeader, isPresented: $isPickingApps, selection: $picked)
                 .onChange(of: isPickingApps) { _, isOpen in
                     if !isOpen { select(AppSelection(picked)) }
                 }
@@ -46,12 +47,19 @@ struct ListFields: View {
         }
     }
 
+    /// The picker also offers websites. Added by name instead, they are blocked on the user's other devices too.
+    private var pickerHeader: String {
+        "\(pickerHint ?? "Choose only apps here, not websites.") To block a website, add it under Blocked Websites."
+    }
+
     private func pickApps() {
         picked = selection.picked
         isPickingApps = true
     }
 
+    /// Apple's picker offers websites next to apps and cannot hide them, so the ones picked there are listed here.
     private var websiteSection: some View {
+        let pickedWebsites = selection.websites.inStableOrder
         let skipped = list.mode == .block
             ? SiteCatalog.screenTimeDomains(blocking: Set(list.domains)).skipped
             : max(0, list.domains.count - SiteCatalog.screenTimeLimit)
@@ -68,6 +76,12 @@ struct ListFields: View {
                 .deleteDisabled(list.mode == .block && block?.domains.contains(domain) == true)
             }
             .onDelete { offsets in change { $0.domains.remove(atOffsets: offsets) } }
+            ForEach(pickedWebsites, id: \.self) { PickedWebsiteRow(website: $0).deleteDisabled(block != nil) }
+                .onDelete { offsets in
+                    var remaining = selection
+                    remaining.websites.subtract(offsets.map { pickedWebsites[$0] })
+                    select(remaining)
+                }
 
             HStack {
                 TextField("Add website", text: $newDomain)
@@ -99,6 +113,8 @@ struct ListFields: View {
                     .foregroundStyle(.orange)
             } else if list.mode == .allow {
                 Text("Every other website is blocked. Apps stay open.")
+            } else if !pickedWebsites.isEmpty {
+                Text("iOS hides the names of websites you pick with your apps, so Willpower can't sync them. To block one on your other devices too, add it by name.")
             }
         }
     }
@@ -139,13 +155,25 @@ struct ListFields: View {
 }
 
 /// Only iOS knows the names behind the tokens, so it draws these labels.
-struct SelectionRows: View {
+struct AppRows: View {
     let selection: AppSelection
 
     var body: some View {
         // The app loads the selection again every few seconds, so its own order would move the rows each time.
         ForEach(selection.categories.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
         ForEach(selection.apps.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
-        ForEach(selection.websites.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
+    }
+}
+
+struct PickedWebsiteRow: View {
+    let website: WebDomainToken
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SteadyLabel { Label(website).labelStyle(.titleOnly) }
+            Text("Only on this device")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }

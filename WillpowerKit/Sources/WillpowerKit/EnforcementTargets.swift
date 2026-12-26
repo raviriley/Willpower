@@ -106,8 +106,9 @@ public enum SiteCatalog {
     /// Screen Time silently stops filtering when a list is longer than this.
     public static let screenTimeLimit = 50
 
-    /// Domains for the Screen Time web filter, which covers subdomains by itself. Sites the user listed come first.
-    public static func screenTimeDomains(blocking domains: Set<String>) -> (domains: [String], skipped: Int) {
+    /// Domains for the Screen Time web filter, which covers subdomains by itself. Sites the user listed come first,
+    /// then the `picked` websites the caller adds as Screen Time tokens, then sister sites.
+    public static func screenTimeDomains(blocking domains: Set<String>, leavingRoomFor picked: Int = 0) -> (domains: [String], skipped: Int) {
         // Listing youtube.com would cover accounts.youtube.com and lock people out of Google.
         let youTube = ["www.youtube.com", "m.youtube.com", "music.youtube.com"]
         var seen = Set<String>()
@@ -119,7 +120,8 @@ public enum SiteCatalog {
         }
         listed = listed.filter { seen.insert($0).inserted }
         sisters = sisters.filter { seen.insert($0).inserted }
-        return (Array((listed + sisters).prefix(screenTimeLimit)), max(0, listed.count - screenTimeLimit))
+        let room = max(0, screenTimeLimit - listed.count - picked)
+        return (Array(listed.prefix(screenTimeLimit) + sisters.prefix(room)), max(0, listed.count - screenTimeLimit))
     }
 
     /// Domains the Screen Time web filter leaves open. Each one opens its subdomains too, so when a blocklist

@@ -178,7 +178,7 @@ struct ListEditorView: View {
                     PendingChangeRow(title: "Your change to this list", appliesAt: change.appliesAt) { model.undo(change) }
                 }
                 if let apps {
-                    PendingChangeRow(title: "Apps you removed", appliesAt: apps.appliesAt) { model.undoSelection(for: listId) }
+                    PendingChangeRow(title: "Apps or websites you removed", appliesAt: apps.appliesAt) { model.undoSelection(for: listId) }
                 }
             } footer: {
                 Text("Until then, this list blocks everything it did before.")

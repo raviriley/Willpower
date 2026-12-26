@@ -24,7 +24,8 @@ nonisolated struct AppSelection: DeviceAppSelection {
         return selection
     }
 
-    var isEmpty: Bool { apps.isEmpty && categories.isEmpty && websites.isEmpty }
+    var hasApps: Bool { !apps.isEmpty || !categories.isEmpty }
+    var isEmpty: Bool { !hasApps && websites.isEmpty }
 
     func union(_ other: AppSelection) -> AppSelection {
         var result = self
