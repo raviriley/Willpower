@@ -57,7 +57,7 @@ struct SetupView: View {
             switch step {
             case .welcome:
                 page("shield.fill", "Take Back Your Time",
-                     "Willpower blocks the apps and websites that distract you. A locked block can't be turned off until its time is up.")
+                     "Willpower blocks the apps and websites that distract you. A block can't be turned off until its time is up.")
             case .access:
                 EmptyView()
             case .sync:

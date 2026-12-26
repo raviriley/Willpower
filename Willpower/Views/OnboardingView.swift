@@ -123,7 +123,7 @@ struct WelcomeStepView: View {
                     .fontWeight(.bold)
                     .multilineTextAlignment(.center)
 
-                Text("Willpower blocks the apps and websites that distract you. A locked block can't be turned off until its time is up.")
+                Text("Willpower blocks the apps and websites that distract you. A block can't be turned off until its time is up.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
