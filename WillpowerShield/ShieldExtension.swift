@@ -19,9 +19,8 @@ final class ShieldExtension: ShieldConfigurationDataSource {
     }
 
     override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration {
-        shield(name: webDomain.domain) { selection in
-            webDomain.token.map(selection.websites.contains) ?? false
-        }
+        // On an iPhone, the token for www.tiktok.com matched none of the picked ones, so it cannot tell which list has the website.
+        shield(name: webDomain.domain) { !$0.websites.isEmpty }
     }
 
     override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration {
