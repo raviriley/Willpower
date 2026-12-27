@@ -46,11 +46,12 @@ public struct EnforcementTargets: Sendable, Equatable {
 /// Facts about sites that the address of the site alone does not tell.
 public enum SiteCatalog {
     /// Google signs people in through accounts.youtube.com, so blocking it locks them out of Gmail, Docs, and Meet.
+    /// The iPhone's web filter cannot leave it open while youtube.com is blocked.
     /// `NetworkClock` reads the time from the other two.
     public static let neverBlocked: Set<String> = ["accounts.youtube.com", "captive.apple.com", "www.gstatic.com"]
 
     private static let googleSites: Set<String> = [
-        "youtube.com", "youtu.be", "youtube-nocookie.com", "youtubekids.com", "ytimg.com", "googlevideo.com",
+        "youtube.com", "youtu.be", "youtube-nocookie.com", "youtubeeducation.com", "youtubekids.com", "ytimg.com", "googlevideo.com",
         "google.com", "gmail.com", "googlemail.com", "googleapis.com", "gstatic.com", "googleusercontent.com",
         "blogger.com", "blogspot.com", "goo.gl", "withgoogle.com", "android.com", "chrome.com"
     ]
@@ -64,7 +65,7 @@ public enum SiteCatalog {
     }
 
     public static func isYouTube(_ domain: String) -> Bool {
-        ["youtube.com", "youtu.be", "youtube-nocookie.com"].contains { matches(domain, site: $0) }
+        sites(blocking: "youtube.com").contains { matches(domain, site: $0) }
     }
 
     /// True when `host` is `site` or one of its subdomains.
@@ -73,7 +74,7 @@ public enum SiteCatalog {
     }
 
     private static let sisterSites: [[String]] = [
-        ["youtube.com", "youtu.be", "youtube-nocookie.com"],
+        ["youtube.com", "youtu.be", "youtube-nocookie.com", "youtubeeducation.com", "youtube.googleapis.com"],
         ["twitter.com", "x.com"],
         ["facebook.com", "fb.com"],
         ["reddit.com", "redd.it"],
@@ -106,27 +107,15 @@ public enum SiteCatalog {
     /// Screen Time silently stops filtering when a list is longer than this.
     public static let screenTimeLimit = 50
 
-    /// The Screen Time web filter covers subdomains and ignores `www.`, so both `youtube.com` and `www.youtube.com` would
-    /// cover accounts.youtube.com and lock people out of Google. No exception can undo that. These entries leave it open.
-    /// iPhones get YouTube from `m.`. The paths are for its desktop pages. The desktop home page has no entry,
-    /// and videos play from it. ARCHITECTURE.md explains why nothing closes it alone.
-    private static let youTubeHosts = (subdomains["youtube.com"] ?? []).map { "\($0).youtube.com" }
-    private static let youTubePages = ["watch", "shorts", "live", "results", "feed", "playlist", "@", "channel", "c", "user", "embed"]
-        .map { "youtube.com/\($0)" }
-
-    /// Entries for the Screen Time web filter. Sites the user listed come first, then YouTube's pages, then sister sites.
-    public static func screenTimeDomains(blocking domains: Set<String>) -> (domains: [String], skipped: Int) {
-        var seen = Set<String>()
-        var sisters: [String] = []
-        var listed: [String] = []
-        for domain in domains.sorted() where !neverBlocked.contains(domain) {
-            listed += domain == "youtube.com" ? youTubeHosts : [domain]
-            sisters += sites(blocking: domain).filter { $0 != domain }.flatMap { $0 == "youtube.com" ? youTubeHosts : [$0] }
-        }
-        let pages = domains.contains { sites(blocking: $0).contains("youtube.com") } ? youTubePages : []
-        listed = listed.filter { seen.insert($0).inserted }
-        let others = (pages + sisters).filter { seen.insert($0).inserted }
-        return (Array((listed + others).prefix(screenTimeLimit)), max(0, listed.count - screenTimeLimit))
+    /// Entries for the Screen Time web filter, which covers subdomains by itself. Sites the user listed come first, then the
+    /// `picked` websites the caller adds as Screen Time tokens, then sister sites.
+    /// `youtube.com` also covers accounts.youtube.com, which Google sign-in uses. No narrower entry closes YouTube's desktop
+    /// home page, and videos play from it.
+    public static func screenTimeDomains(blocking domains: Set<String>, leavingRoomFor picked: Int = 0) -> (domains: [String], skipped: Int) {
+        let listed = domains.subtracting(neverBlocked).sorted()
+        let sisters = Set(listed.flatMap(sites(blocking:))).subtracting(listed).sorted()
+        let room = max(0, screenTimeLimit - listed.count - picked)
+        return (Array(listed.prefix(screenTimeLimit) + sisters.prefix(room)), max(0, listed.count - screenTimeLimit))
     }
 
     /// Domains the Screen Time web filter leaves open. Each one opens its subdomains too, with or without `www.`, and iOS

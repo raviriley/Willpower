@@ -33,7 +33,7 @@ struct ListFields: View {
     }
 
     private var appSection: some View {
-        Section("Apps on This Device") {
+        Section {
             AppRows(selection: selection)
             Button(selection.hasApps ? "Change Apps" : "Choose Apps", systemImage: "square.grid.2x2") {
                 Haptic.tap.play()
@@ -46,16 +46,23 @@ struct ListFields: View {
                 .alert("Add Websites by Name", isPresented: $hasLeftOutWebsites) {
                     Button("OK") { Haptic.tap.play() }
                 } message: {
-                    Text("Willpower can't fully block the websites you just picked. Add them under Blocked Websites instead.")
+                    Text("iOS hides the names of websites you pick here, so Willpower can't sync them. Add them under Blocked Websites instead.")
                 }
                 .onChange(of: pickerHint) { _, hint in
                     if hint != nil { pickApps() }
                 }
+        } header: {
+            Text("Apps on This Device")
+        } footer: {
+            // iOS does not tell which apps were picked, so this cannot check whether YouTube is one of them.
+            if list.domains.contains(where: SiteCatalog.isYouTube) {
+                Text("This list blocks YouTube in browsers. To block the YouTube app, choose it here.")
+            }
         }
     }
 
-    /// Apple's picker also offers websites, and nothing hides them. Added by name, a website is blocked with its subdomains and
-    /// on the user's other devices. The names of picked ones stay hidden, and blocking youtube.com takes special care.
+    /// Apple's picker also offers websites, and nothing hides them. Added by name, a website is blocked on the user's other
+    /// devices too. The names of picked ones stay hidden.
     private var pickerHeader: String {
         "\(pickerHint ?? "Choose only apps here, not websites.") To block a website, add it under Blocked Websites."
     }
@@ -185,14 +192,14 @@ struct AppRows: View {
     }
 }
 
-/// A website from Apple's picker, saved by an earlier version. It is only shielded, which misses most subdomains.
+/// A website from Apple's picker, saved by an earlier version.
 struct PickedWebsiteRow: View {
     let website: WebDomainToken
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             SteadyLabel { Label(website).labelStyle(.titleOnly) }
-            Text("Not fully blocked. Add it by name, then remove this one.")
+            Text("Only on this device")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

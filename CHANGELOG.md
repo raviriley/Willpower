@@ -13,7 +13,8 @@
 - Strict Mode for allowlists replaces "Allow sites I add during a block right away". You can turn it on during a block, but turning it off waits until the block ends. Your lists keep the setting they have
 - Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage
 - A companion app for iPhone and iPad blocks apps and websites with Screen Time
-- Blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
+- On a Mac, blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
+- Blocking YouTube also blocks its player on youtube.googleapis.com and youtubeeducation.com
 - Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once
 - Blocks cover more ways around them: common subdomains such as old.reddit.com, sister websites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
 - A running blocklist always wins over an allowlist, even when the allowlist names a subdomain of a blocked website

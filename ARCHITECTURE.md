@@ -71,7 +71,7 @@ The tab layer sees what the others cannot: subdomains nobody listed, keywords, a
 
 ### YouTube and other Google sites
 
-Google answers for YouTube, Docs, Meet, and sign-in from one pool of addresses, and it signs people in through `accounts.youtube.com`. Blocking the addresses of `youtube.com` therefore breaks all of them, while YouTube keeps working from the addresses that were not blocked. So Google sites are blocked by name only, and never `accounts.youtube.com`.
+Google answers for YouTube, Docs, Meet, and sign-in from one pool of addresses, and it signs people in through `accounts.youtube.com`. Blocking the addresses of `youtube.com` therefore breaks all of them, while YouTube keeps working from the addresses that were not blocked. So Google sites are blocked by name only, and on a Mac never `accounts.youtube.com`.
 
 Blocking a name does not end a connection a browser already has. For Google's address ranges, the PF rules refuse TCP packets that do not open a connection, and refuse QUIC. An open YouTube tab has to connect again, and then the lookup fails. Docs and Meet reconnect at once.
 
@@ -143,11 +143,10 @@ iOS has no hosts file and no daemon. Apps block through Screen Time, which three
 Some things differ from the Mac:
 
 - Screen Time hands out opaque tokens for apps, which mean nothing on another device. `DeviceAppRules` keeps them per list, outside the synced list, under the same rules for running blocks and Commitment.
-- Apple's app picker also offers websites, and no option hides them. The app leaves them out and asks the user to add them by name. It cannot read their names, so it could not sync them, or tell when one is `youtube.com`. Websites that a list saved before this rule are still shielded.
+- Apple's app picker also offers websites, and no option hides them. The app leaves them out and asks the user to add them by name. It cannot read their names, so it could not sync them. Websites that a list saved before this rule are still blocked.
 - A category also shields the websites Apple puts in it, with their subdomains. Entertainment contains `accounts.youtube.com`, so blocking that category interrupts Google sign-in. An exception needs a token for that website, and only the picker hands those out.
-- The Screen Time web filter holds 50 entries and drops the filter when given more. The app uses the first 50 and tells the user. Sites the user listed come first, then YouTube's pages, then sister sites.
-- The web filter covers subdomains and ignores `www.`, so an entry for `youtube.com` or `www.youtube.com` also blocks `accounts.youtube.com`, and an exception does not open it again. The filter names YouTube's other subdomains instead, and paths such as `youtube.com/watch` for the desktop site. iPhones load YouTube from `m.youtube.com`, which is covered.
-- YouTube's desktop home page stays open, and search and videos play from it, because YouTube changes pages in place and iOS checks an address only when a page loads. iPads get the desktop website by default. An iPhone gets it after `youtube.com/?app=desktop` or **Request Desktop Website**, and YouTube remembers the choice. No filter entry can close it alone: iOS looks for the entry anywhere in the address, and `accounts.youtube.com/` contains `youtube.com/`.
+- The Screen Time web filter holds 50 entries and drops the filter when given more. The app uses the first 50 and tells the user. Sites the user listed come first, then websites picked with Screen Time, then sister sites.
+- The web filter covers subdomains and ignores `www.`, so blocking `youtube.com` also blocks `accounts.youtube.com`, and an exception does not open it again. Google sign-in passes through that address, so it may fail until the block ends. Naming YouTube's other subdomains and paths instead does not work. It leaves the desktop home page open, and search and videos play from it, because YouTube changes pages in place and iOS checks an address only when a page loads.
 - Adult sites are blocked by Apple's own filter instead of the list the Mac uses. That filter cannot run beside an allowlist, so while both run, the app removes the sites on the Mac's list from the allowlist.
 - Allowing a site also opens its subdomains, and iOS ignores blocked sites while an allowlist runs. So when a running blocklist covers a subdomain of an allowed site, the iPhone keeps the whole allowed site closed. The Mac closes only the subdomain.
 - Visit limits and Mac apps do nothing on an iPhone. Keywords only keep an allowlist from opening a site whose address contains one. The app keeps all of them in the list for the Mac.
