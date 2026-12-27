@@ -74,7 +74,7 @@ public enum SiteCatalog {
     }
 
     private static let sisterSites: [[String]] = [
-        ["youtube.com", "youtu.be", "youtube-nocookie.com", "youtubeeducation.com", "youtube.googleapis.com"],
+        ["youtube.com", "youtu.be", "youtube-nocookie.com", "youtubeeducation.com", "youtubekids.com", "youtube.googleapis.com"],
         ["twitter.com", "x.com"],
         ["facebook.com", "fb.com"],
         ["reddit.com", "redd.it"],

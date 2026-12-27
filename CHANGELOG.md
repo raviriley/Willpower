@@ -16,7 +16,7 @@
 - A companion app for iPhone and iPad blocks apps and websites with Screen Time
 - On iPhone and iPad, a template also asks for its apps. It opens Apple's app picker and names the ones to choose, such as Instagram and TikTok for Social Media, or the Games category for Gaming. Turning the template off takes them out again
 - On a Mac, blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
-- Blocking YouTube also blocks its player on youtube.googleapis.com and youtubeeducation.com
+- Blocking YouTube also blocks YouTube Kids, and the YouTube player on youtube.googleapis.com and youtubeeducation.com
 - Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once
 - Blocks cover more ways around them: common subdomains such as old.reddit.com, sister websites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
 - A running blocklist always wins over an allowlist, even when the allowlist names a subdomain of a blocked website

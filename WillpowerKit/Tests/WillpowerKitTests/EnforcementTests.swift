@@ -14,7 +14,7 @@ struct EnforcementTests {
     @Test func blockingYouTubeKeepsGoogleSignInWorking() {
         let targets = EnforcementTargets(blockedDomains: ["youtube.com"])
         #expect(targets.hostNames.isSuperset(of: ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com",
-                                                        "www.youtubeeducation.com", "youtube.googleapis.com"]))
+                                                        "www.youtubeeducation.com", "www.youtubekids.com", "youtube.googleapis.com"]))
         #expect(!targets.hostNames.contains("accounts.youtube.com"))
         #expect(!targets.hostNames.contains { $0.hasSuffix("google.com") })
         let rules = TabRules(targets: targets)

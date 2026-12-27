@@ -86,7 +86,7 @@ struct ScreenTimeDomainTests {
     func noYouTubePageOpens(blocked: Set<String>) {
         let entries = SiteCatalog.screenTimeDomains(blocking: blocked).domains
         for url in ["www.youtube.com/", "www.youtube.com/?app=desktop", "m.youtube.com/", "music.youtube.com/", "www.youtube.com/watch?v=1",
-                    "youtu.be/1", "www.youtube-nocookie.com/embed/1", "www.youtubeeducation.com/embed/1", "youtube.googleapis.com/embed/1"] {
+                    "youtu.be/1", "www.youtube-nocookie.com/embed/1", "www.youtubeeducation.com/embed/1", "youtube.googleapis.com/embed/1", "www.youtubekids.com/watch?v=1"] {
             #expect(isCovered(url, by: entries), "\(url)")
         }
         for url in ["accounts.google.com/", "docs.google.com/", "www.googleapis.com/"] {
