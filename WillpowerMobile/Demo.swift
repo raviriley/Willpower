@@ -38,7 +38,7 @@ struct DemoView: View {
         case "lists": ListsView(model: model)
         case "editor": if let list = model.lists.first { NavigationStack { ListEditorView(model: model, listId: list.id) } }
         case "allowlist": if let list = model.lists.last { NavigationStack { ListEditorView(model: model, listId: list.id) } }
-        case "delete": Color.clear.sheet(isPresented: .constant(true)) { DeleteConfirmation {} }
+        case "delete": Color.clear.sheet(isPresented: .constant(true)) { DeleteConfirmation(list: BlocklistConfig(name: "Games", domains: [], createdAt: .now - 42 * 86_400), now: .now) {} }
         case "disclaimer": Color.clear.sheet(isPresented: .constant(true)) { AllowlistDisclaimer {} }
         case "schedule": ScheduleEditorView(draft: ScheduleDraft(), onSave: { _ in }, onDelete: {})
         case "start": if let list = model.lists.last { StartBlockView(model: model, list: list) }

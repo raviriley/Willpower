@@ -245,7 +245,7 @@ struct ListDetailView: View {
                     Text(style.deactivateMessage(blocklist.name))
                 }
                 .sheet(isPresented: $isShowingDeleteConfirmation) {
-                    DeleteConfirmation { viewModel.deleteBlocklist(blocklist) }
+                    DeleteConfirmation(list: blocklist, now: viewModel.now) { viewModel.deleteBlocklist(blocklist) }
                 }
             } else {
                 ContentUnavailableView(

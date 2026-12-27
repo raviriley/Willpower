@@ -280,6 +280,9 @@ public struct BlocklistConfig: Codable, Sendable, Identifiable, Equatable {
         return !domains.isEmpty || !apps.isEmpty || !keywords.isEmpty || blocksAdultContent
     }
 
+    /// Whole days since the list was created.
+    public func daysKept(at now: Date) -> Int { max(0, Int(now.timeIntervalSince(createdAt) / 86_400)) }
+
     /// Compares what the list does, not when it was edited or whether it runs.
     public func hasSameRules(as other: BlocklistConfig) -> Bool {
         var copy = other

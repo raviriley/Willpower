@@ -162,7 +162,7 @@ struct ListEditorView: View {
         .navigationTitle(list.name)
         .sheet(isPresented: $isStarting) { StartBlockView(model: model, list: list) }
         .sheet(isPresented: $isConfirmingDelete) {
-            DeleteConfirmation {
+            DeleteConfirmation(list: list, now: model.now) {
                 model.deleteList(listId)
                 dismiss()
             }

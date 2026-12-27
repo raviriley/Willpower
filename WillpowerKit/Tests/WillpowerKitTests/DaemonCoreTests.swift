@@ -3,6 +3,14 @@ import Testing
 import WillpowerKit
 
 struct DaemonCoreTests {
+    @Test func daysKeptCountsWholeDays() {
+        let made = Date(timeIntervalSince1970: 1_800_000_000)
+        let list = BlocklistConfig(name: "Games", domains: [], createdAt: made)
+        #expect(list.daysKept(at: made + 10 * 86_400 - 1) == 9)
+        #expect(list.daysKept(at: made + 10 * 86_400) == 10)
+        #expect(list.daysKept(at: made - 86_400) == 0)
+    }
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!

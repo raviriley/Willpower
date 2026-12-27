@@ -106,7 +106,7 @@ A locked block exists to hold you to a decision you made earlier. So a change to
 
 A new list is a draft that only the sheet holds. The user fills it in, and then `ListReview` says in plain sentences what it will do. The checkmark saves it. Until then the draft is not stored, sent to the daemon, or synced, so nothing on it can start blocking. Changes to a saved list still apply at once.
 
-`HoldToDeleteButton` asks for a 20-second hold before the app asks whether to delete a list. **Reset All Data** on the Mac uses the same button. The hold is only in the app. The daemon does not know about it, so it does not replace Commitment.
+`HoldToDeleteButton` asks for a 20-second hold before the app asks whether to delete a list. **Reset All Data** on the Mac uses the same button. The hold is only in the app. The daemon does not know about it, so it does not replace Commitment. On iPhone, Core Haptics plays one 20-second rumble that grows stronger. A trackpad only has taps of one strength, so on the Mac they come closer together.
 
 Allowlists are off until the user turns them on in Settings and reads `AllowlistDisclaimer`. The setting only hides the ways to create one. Allowlists that exist keep working while it is off, so it weakens nothing in either direction and skips Commitment. It syncs with the other settings, so the user reads the disclaimer on one device only.
 
