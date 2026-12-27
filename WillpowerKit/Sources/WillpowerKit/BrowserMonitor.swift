@@ -54,7 +54,7 @@ public actor BrowserMonitor {
 
         /// Returns the tab's address and title on separate lines. Firefox has little AppleScript support, so it may return nothing.
         var tabAppleScript: String {
-            """
+            withTimeout("""
             tell application "\(rawValue)"
                 if (count of windows) > 0 then
                     set theTab to \(currentTab)
@@ -66,16 +66,26 @@ public actor BrowserMonitor {
                 end if
             end tell
             return ""
-            """
+            """)
         }
 
         func openAppleScript(address: URL) -> String {
-            """
+            withTimeout("""
             tell application "\(rawValue)"
                 if (count of windows) > 0 then
                     set URL of \(currentTab) to "\(address.absoluteString)"
                 end if
             end tell
+            """)
+        }
+
+        /// AppleScript waits two minutes for a browser that hangs or whose permission question is still open.
+        /// Meanwhile, nobody would watch the tabs of the others.
+        private func withTimeout(_ script: String) -> String {
+            """
+            with timeout of 2 seconds
+            \(script)
+            end timeout
             """
         }
     }
@@ -132,6 +142,10 @@ public actor BrowserMonitor {
     private var lastSeenURLs: [Browser: String] = [:]
     /// The address each browser was last sent away from, to notice when it refuses the block page.
     private var redirected: [Browser: String] = [:]
+
+    /// The last known answers. The poll never waits for new ones, because macOS can hold them back.
+    private var knownAccess: [Browser: BrowserAccess] = [:]
+    private var isCheckingAccess = false
 
     private let deduplicationInterval: TimeInterval = 30.0
 
@@ -195,17 +209,28 @@ public actor BrowserMonitor {
     }
 
     private func pollBrowsers() async {
-        for browser in Browser.allCases {
-            guard isAppRunning(browser) else { continue }
-            // Reading a tab makes macOS ask for permission. Plain site blocks work without it, so only
-            // triggers and keywords, which need tabs, may cause the question.
-            let needsTabs = !patterns.isEmpty || tabRules?.hasKeywords == true
-            guard needsTabs || Self.access(for: browser) == .allowed else { continue }
+        // Reading a tab makes macOS ask for permission. Plain site blocks work without it, so only
+        // triggers and keywords, which need tabs, may cause the question.
+        let needsTabs = !patterns.isEmpty || tabRules?.hasKeywords == true
+        let running = Browser.allCases.filter(isAppRunning)
+        if !needsTabs { refreshKnownAccess(for: running) }
+
+        for browser in running {
+            guard needsTabs || knownAccess[browser] == .allowed else { continue }
 
             if let tab = await getActiveTab(browser: browser) {
                 await checkPatternMatches(for: tab)
                 redirectIfBlocked(tab)
             }
+        }
+    }
+
+    private func refreshKnownAccess(for browsers: [Browser]) {
+        guard !isCheckingAccess else { return }
+        isCheckingAccess = true
+        Task {
+            knownAccess = await Self.access(for: browsers)
+            isCheckingAccess = false
         }
     }
 

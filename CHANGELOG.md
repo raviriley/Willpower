@@ -28,6 +28,7 @@
 - In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
 - A new trigger starts with a name instead of an error message
 - The window no longer freezes while macOS asks whether an app may control a browser
+- A browser that stops responding no longer holds up keyword blocks and visit counts in your other browsers
 - On macOS 26, the duration slider no longer has a black line under it
 
 ### 1.1.0
