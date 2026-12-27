@@ -250,7 +250,7 @@ struct BlockCard: View {
                 TimeRemainingView(expiresAt: end)
             }
             Text(block.mode == .allow
-                 ? "Allows only \(counted(DaemonCore.openSites(of: block, running: model.runningBlocks, now: model.now).count, "website"))"
+                 ? "Allows only \(counted(DaemonCore.openSites(of: block, running: model.runningBlocks, now: model.now, inScreenTime: true).count, "website"))"
                  : phoneContent(domains: block.domains.count, adult: block.blocksAdultContent, selection: selection))
                 .font(.subheadline)
                 .foregroundStyle(blocksNothingHere ? .orange : .secondary)
@@ -295,7 +295,7 @@ struct StartBlockView: View {
     private var seconds: Int { hours * 3_600 + minutes * 60 }
 
     var body: some View {
-        let closedSites = DaemonCore.closedSiteCount(starting: list, running: model.runningBlocks, now: model.now)
+        let closedSites = DaemonCore.closedSiteCount(starting: list, running: model.runningBlocks, now: model.now, inScreenTime: true)
         NavigationStack {
             Form {
                 if closedSites > 0 {

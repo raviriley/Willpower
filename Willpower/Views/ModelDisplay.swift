@@ -64,7 +64,7 @@ extension TriggerConfig {
 
 /// Shown before an allowlist starts beside blocks that keep some of its sites closed.
 func closedSitesNote(_ count: Int) -> String {
-    "\(counted(count, "site")) on this list will stay blocked. Either a running blocklist covers \(count == 1 ? "it" : "them"), or you added \(count == 1 ? "it" : "them") after a locked allowlist started."
+    "\(counted(count, "website")) on this list will stay blocked. Either a running blocklist covers \(count == 1 ? "it" : "them"), or you added \(count == 1 ? "it" : "them") after a locked allowlist started."
 }
 
 extension BlocklistConfig {

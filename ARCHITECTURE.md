@@ -147,7 +147,7 @@ Some things differ from the Mac:
 - The Screen Time web filter holds 50 entries and drops the filter when given more. The app uses the first 50 and tells the user. Sites the user listed come first, then YouTube's pages, then sister sites.
 - The web filter covers subdomains and ignores `www.`, so an entry for `youtube.com` or `www.youtube.com` also blocks `accounts.youtube.com`, and an exception does not open it again. The filter names YouTube's other subdomains instead, and paths such as `youtube.com/watch` for the desktop site. iPhones load YouTube from `m.youtube.com`, which is covered. The desktop home page, which iPads load, stays open.
 - Adult sites are blocked by Apple's own filter instead of the list the Mac uses. That filter cannot run beside an allowlist, so while both run, the app removes the sites on the Mac's list from the allowlist.
-- Allowing a site also opens its subdomains. When a blocklist covers one of them, only the `www.` form of the site is allowed.
+- Allowing a site also opens its subdomains, and iOS ignores blocked sites while an allowlist runs. So when a running blocklist covers a subdomain of an allowed site, the iPhone keeps the whole allowed site closed. The Mac closes only the subdomain.
 - Visit limits and Mac apps do nothing on an iPhone. Keywords only keep an allowlist from opening a site whose address contains one. The app keeps all of them in the list for the Mac.
 - During a locked block, iOS refuses to delete apps. With Commitment on, it also does so between blocks, unless the user turns off **Prevent App Uninstall**. iOS can protect all apps or none.
 - During a locked block, with Commitment on, or while a schedule is on, iOS keeps the date, time, and time zone automatic.

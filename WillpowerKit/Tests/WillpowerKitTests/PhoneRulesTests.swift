@@ -94,6 +94,17 @@ struct ScreenTimeDomainTests {
         }
     }
 
+    @Test func theCountOfOpenSitesFollowsTheWebFilter() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let allow = BlocklistConfig(name: "Allow", domains: ["google.com", "github.com"], mode: .allow)
+        let blocks = [allow, BlocklistConfig(name: "Block", domains: ["scholar.google.com"])].map {
+            ActiveBlock(list: $0, reason: .manualActivation, startedAt: now, expiresAt: now + 60, isLocked: false)
+        }
+        #expect(DaemonCore.openSites(of: blocks[0], running: blocks, now: now) == ["google.com", "github.com"])
+        #expect(DaemonCore.openSites(of: blocks[0], running: blocks, now: now, inScreenTime: true) == ["github.com"])
+        #expect(DaemonCore.closedSiteCount(starting: allow, running: [blocks[1]], now: now, inScreenTime: true) == 1)
+    }
+
     @Test func anAllowlistNeverOpensABlockedSite() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func openEntries(allowing allowed: [String], blocking blocked: [String]) -> [String] {

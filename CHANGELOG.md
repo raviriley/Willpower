@@ -17,6 +17,7 @@
 - Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once
 - Blocks cover more ways around them: common subdomains such as old.reddit.com, sister sites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
 - A running blocklist always wins over an allowlist, also when the allowlist names a subdomain of a blocked site
+- On iPhone, an allowed site stays closed while a running blocklist covers one of its subdomains. For example, blocking scholar.google.com also closes google.com, because iOS cannot open one without the other
 - While a locked allowlist runs, a new allowlist, or sites you add to another one, cannot open anything until the lock ends
 - Starting a list unlocked just before a visit limit no longer avoids the locked block
 - The first visit to a new trigger's site counts

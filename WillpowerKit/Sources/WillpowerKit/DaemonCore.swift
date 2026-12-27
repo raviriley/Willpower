@@ -557,17 +557,21 @@ public enum DaemonCore {
     }
 
     /// The sites of an allowlist block that are open beside the running ones. The block itself need not run yet.
-    public static func openSites(of block: ActiveBlock, running: [ActiveBlock], now: Date) -> [String] {
+    /// `inScreenTime` counts what the iPhone's web filter opens, which can be less than on a Mac.
+    public static func openSites(of block: ActiveBlock, running: [ActiveBlock], now: Date, inScreenTime: Bool = false) -> [String] {
         let blocks = running.contains { $0.id == block.id } ? running : running + [block]
-        let open = enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now).allowedDomains
+        let targets = enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now)
+        let open = inScreenTime
+            ? Set(SiteCatalog.screenTimeDomains(allowing: targets.allowedDomains, blocking: targets.blockedDomains))
+            : targets.allowedDomains
         return block.domains.filter { DomainParser.hostName($0).map(open.contains) ?? false }
     }
 
     /// How many sites of an allowlist would stay closed if it started now.
-    public static func closedSiteCount(starting list: BlocklistConfig, running: [ActiveBlock], now: Date) -> Int {
+    public static func closedSiteCount(starting list: BlocklistConfig, running: [ActiveBlock], now: Date, inScreenTime: Bool = false) -> Int {
         guard list.mode == .allow else { return 0 }
         let block = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: nil, isLocked: false)
-        return list.domains.count - openSites(of: block, running: running, now: now).count
+        return list.domains.count - openSites(of: block, running: running, now: now, inScreenTime: inScreenTime).count
     }
 
     /// How long apps that are already open have to save and quit when a block starts.
