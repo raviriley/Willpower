@@ -57,9 +57,31 @@ struct SyncLedgerTests {
         pair.phone.record(SyncSnapshot(settings: strict), now: now)
         pair.mac.record(SyncSnapshot(settings: loose), now: now.addingTimeInterval(60))
         pair.exchange()
-        #expect(pair.mac.snapshot().settings == strict)
-        #expect(pair.phone.snapshot().settings == strict)
+        var merged = strict
+        (merged.dailyResetHour, merged.dailyResetMinute) = (macResetHour, 30)
+        #expect(pair.mac.snapshot().settings == merged)
+        #expect(pair.phone.snapshot().settings == merged)
         #expect(pair.mac.unsent.isEmpty && pair.phone.unsent.isEmpty)
+    }
+
+    @Test func joiningKeepsAResetTimeTheOthersNeverChose() {
+        let mac = SyncedSettings(dailyResetHour: 6, dailyResetMinute: 30)
+        for (phoneHour, expected) in [(5, [6, 30]), (4, [4, 0])] {
+            var pair = Pair()
+            pair.phone.record(SyncSnapshot(settings: SyncedSettings(dailyResetHour: phoneHour)), now: now)
+            pair.phone.record(SyncSnapshot(settings: SyncedSettings(dailyResetHour: phoneHour, commitmentDelay: 86_400)), now: now + 60)
+            pair.mac.record(SyncSnapshot(settings: mac), now: now + 120)
+            pair.exchange()
+            for settings in [pair.mac.snapshot().settings, pair.phone.snapshot().settings] {
+                #expect(settings.map { [$0.dailyResetHour, $0.dailyResetMinute] } == expected)
+                #expect(settings?.commitmentDelay == 86_400)
+            }
+            // Later edits win as always, also one back to the default.
+            pair.phone.record(SyncSnapshot(settings: SyncedSettings(commitmentDelay: 86_400)), now: now + 180)
+            pair.exchange()
+            #expect(pair.mac.snapshot().settings == SyncedSettings(commitmentDelay: 86_400))
+            #expect(pair.mac.unsent.isEmpty && pair.phone.unsent.isEmpty)
+        }
     }
 
     @Test func turningOnAllowlistsReachesTheOtherDevice() throws {

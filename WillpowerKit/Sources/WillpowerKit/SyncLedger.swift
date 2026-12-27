@@ -48,6 +48,10 @@ public struct SyncedSettings: Codable, Sendable, Equatable {
         allowlistsEnabled = try container.decodeIfPresent(Bool.self, forKey: .allowlistsEnabled) ?? false
     }
 
+    var hasDefaultResetTime: Bool {
+        (dailyResetHour, dailyResetMinute) == (SyncedSettings().dailyResetHour, SyncedSettings().dailyResetMinute)
+    }
+
     /// Compared in order: a longer Commitment first, then no emergency unlock.
     var strictness: [Int] { [commitmentDelay, emergencyUnlockEnabled ? 0 : 1] }
 }
@@ -225,6 +229,9 @@ public struct SyncLedger: Codable, Sendable, Equatable {
         }
     }
 
+    /// Settings with an earlier time come from a device that just turned sync on.
+    private static let firstEdit = Date(timeIntervalSince1970: 60)
+
     private static let settingsID = UUID(uuidString: "00000000-0000-4000-8000-000000000000")!
 
     private mutating func recordValue<Value: Codable>(_ value: Value, kind: SyncItem.Kind, id: UUID, modifiedAt: Date, now: Date, isSame: (Value) -> Bool) {
@@ -251,7 +258,7 @@ public struct SyncLedger: Codable, Sendable, Equatable {
             items[remote.id] = remote
             return
         }
-        let winner = Self.winner(local, remote)
+        let winner = Self.keepingChosenResetTime(Self.winner(local, remote), of: local, remote)
         items[remote.id] = winner
         if winner == remote {
             unsent.remove(remote.id)
@@ -287,6 +294,17 @@ public struct SyncLedger: Codable, Sendable, Equatable {
         }
         // Same moment, different edits: any rule works as long as every device picks the same one.
         return (local.payload ?? Data()).lexicographicallyPrecedes(remote.payload ?? Data()) ? remote : local
+    }
+
+    /// A device that joins loses to the settings of the others. But if they still have the default reset
+    /// time, nobody chose it, and the one set on the joining device stays.
+    private static func keepingChosenResetTime(_ winner: SyncItem, of local: SyncItem, _ remote: SyncItem) -> SyncItem {
+        guard winner.kind == .settings else { return winner }
+        let loser = winner == remote ? local : remote
+        guard loser.modifiedAt < firstEdit, let joining: SyncedSettings = decode(loser), !joining.hasDefaultResetTime,
+              var settings: SyncedSettings = decode(winner), settings.hasDefaultResetTime else { return winner }
+        (settings.dailyResetHour, settings.dailyResetMinute) = (joining.dailyResetHour, joining.dailyResetMinute)
+        return SyncItem(id: winner.id, kind: .settings, modifiedAt: winner.modifiedAt.addingTimeInterval(0.001), payload: encode(settings))
     }
 
     private static func stricter(_ base: ActiveBlock, _ other: ActiveBlock) -> ActiveBlock {
