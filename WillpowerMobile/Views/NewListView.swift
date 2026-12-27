@@ -50,12 +50,7 @@ struct NewListView: View {
             ListReview(list: list, content: phoneContent(of: list, selection: selection), hasDeviceApps: selection.hasApps,
                        commitmentDelay: model.state.commitmentDelay, isSyncOn: model.isSyncOn, now: model.now)
             if selection.hasApps { Section("Apps") { AppRows(selection: selection) } }
-            if !list.domains.isEmpty || !selection.websites.isEmpty {
-                Section("Websites") {
-                    ForEach(list.domains, id: \.self) { Text($0) }
-                    ForEach(selection.websites.inStableOrder, id: \.self) { PickedWebsiteRow(website: $0) }
-                }
-            }
+            if !list.domains.isEmpty { Section("Websites") { ForEach(list.domains, id: \.self) { Text($0) } } }
         }
         .navigationTitle("Review")
         .toolbar {

@@ -70,28 +70,42 @@ struct WakePlannerTests {
 }
 
 struct ScreenTimeDomainTests {
-    @Test func googleSignInStaysReachable() {
-        let result = SiteCatalog.screenTimeDomains(blocking: ["youtube.com", "accounts.youtube.com", "x.com"])
-        #expect(result.domains == ["x.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "twitter.com", "youtu.be", "youtube-nocookie.com"])
+    /// How iOS 26.4 matches a filter entry: it drops `www.`, covers subdomains, and compares paths from the start.
+    private func isBlocked(_ url: String, by entries: [String]) -> Bool {
+        func parts(_ text: String) -> (host: String, path: String) {
+            let text = text.hasPrefix("www.") ? String(text.dropFirst(4)) : text
+            let slash = text.firstIndex(of: "/") ?? text.endIndex
+            return (String(text[..<slash]), String(text[slash...]))
+        }
+        let page = parts(url)
+        return entries.map(parts).contains { SiteCatalog.matches(page.host, site: $0.host) && page.path.hasPrefix($0.path) }
+    }
+
+    @Test(arguments: [["youtube.com"], ["youtu.be"], ["youtube.com", "accounts.youtube.com", "x.com"]])
+    func googleSignInStaysReachable(blocked: Set<String>) {
+        let entries = SiteCatalog.screenTimeDomains(blocking: blocked).domains
+        for url in ["accounts.youtube.com/accounts/SetSID?ssdc=1", "accounts.youtube.com/", "accounts.google.com/", "docs.google.com/"] {
+            #expect(!isBlocked(url, by: entries), "\(url)")
+        }
+        for url in ["m.youtube.com/", "m.youtube.com/watch?v=1", "music.youtube.com/", "tv.youtube.com/", "studio.youtube.com/", "youtu.be/1",
+                    "www.youtube.com/watch?v=1", "youtube.com/shorts/1", "www.youtube.com/results?search_query=a", "www.youtube.com/@name/videos",
+                    "www.youtube.com/feed/subscriptions", "www.youtube.com/playlist?list=1", "www.youtube.com/channel/1", "www.youtube-nocookie.com/embed/1"] {
+            #expect(isBlocked(url, by: entries), "\(url)")
+        }
+    }
+
+    @Test func listedSitesComeBeforeYouTubePagesAndSisterSites() {
+        let listed = Set((0..<43).map { "site\($0).com" })
+        let result = SiteCatalog.screenTimeDomains(blocking: listed.union(["youtube.com", "x.com"]))
+        #expect(result.domains.count == SiteCatalog.screenTimeLimit)
         #expect(result.skipped == 0)
-        #expect(!SiteCatalog.screenTimeDomains(blocking: ["youtu.be"]).domains.contains("youtube.com"))
+        #expect(listed.union(["x.com", "m.youtube.com", "music.youtube.com"]).isSubset(of: result.domains))
     }
 
     @Test func listsStayInsideTheLimit() {
         let result = SiteCatalog.screenTimeDomains(blocking: Set((0..<60).map { "site\($0).com" }))
         #expect(result.domains.count == SiteCatalog.screenTimeLimit)
         #expect(result.skipped == 10)
-    }
-
-    @Test func pickedWebsitesComeBeforeSisterSitesAndAfterListedOnes() {
-        let listed = Set((0..<46).map { "site\($0).com" }).union(["x.com", "reddit.com"])
-        #expect(SiteCatalog.screenTimeDomains(blocking: listed).domains.count == 50)
-        let one = SiteCatalog.screenTimeDomains(blocking: listed, leavingRoomFor: 1)
-        #expect(one.domains.count == 49)
-        #expect(listed.isSubset(of: one.domains))
-        let many = SiteCatalog.screenTimeDomains(blocking: listed, leavingRoomFor: 10)
-        #expect(Set(many.domains) == listed)
-        #expect(many.skipped == 0)
     }
 }
 

@@ -18,6 +18,7 @@ struct ListFields: View {
     @State private var isPickingApps = false
     @State private var hasShownHint = false
     @State private var picked = FamilyActivitySelection()
+    @State private var hasLeftOutWebsites = false
     @State private var newDomain = ""
     @State private var domainError: String?
     @State private var editedSchedule: ScheduleDraft?
@@ -38,7 +39,10 @@ struct ListFields: View {
             Button(selection.hasApps ? "Change Apps" : "Choose Apps", systemImage: "square.grid.2x2", action: pickApps)
                 .familyActivityPicker(headerText: pickerHeader, isPresented: $isPickingApps, selection: $picked)
                 .onChange(of: isPickingApps) { _, isOpen in
-                    if !isOpen { select(AppSelection(picked)) }
+                    if !isOpen { selectPickedApps() }
+                }
+                .alert("Add Websites by Name", isPresented: $hasLeftOutWebsites) {} message: {
+                    Text("Willpower can't fully block the websites you just picked. Add them under Blocked Websites instead.")
                 }
                 .onAppear {
                     if pickerHint != nil, !hasShownHint { pickApps() }
@@ -47,7 +51,8 @@ struct ListFields: View {
         }
     }
 
-    /// The picker also offers websites. Added by name instead, they are blocked on the user's other devices too.
+    /// Apple's picker also offers websites, and nothing hides them. Added by name, a website is blocked with its subdomains and
+    /// on the user's other devices. The names of picked ones stay hidden, and blocking youtube.com takes special care.
     private var pickerHeader: String {
         "\(pickerHint ?? "Choose only apps here, not websites.") To block a website, add it under Blocked Websites."
     }
@@ -57,7 +62,15 @@ struct ListFields: View {
         isPickingApps = true
     }
 
-    /// Apple's picker offers websites next to apps and cannot hide them, so the ones picked there are listed here.
+    /// Leaves out new websites. The ones a list already has stay until the user removes them, so no list gets weaker by itself.
+    private func selectPickedApps() {
+        var chosen = AppSelection(picked)
+        let newWebsites = chosen.websites.subtracting(selection.websites)
+        chosen.websites.subtract(newWebsites)
+        select(chosen)
+        hasLeftOutWebsites = !newWebsites.isEmpty
+    }
+
     private var websiteSection: some View {
         let pickedWebsites = selection.websites.inStableOrder
         let skipped = list.mode == .block
@@ -113,8 +126,6 @@ struct ListFields: View {
                     .foregroundStyle(.orange)
             } else if list.mode == .allow {
                 Text("Every other website is blocked. Apps stay open.")
-            } else if !pickedWebsites.isEmpty {
-                Text("iOS hides the names of websites you pick with your apps, so Willpower can't sync them. To block one on your other devices too, add it by name.")
             }
         }
     }
@@ -165,13 +176,14 @@ struct AppRows: View {
     }
 }
 
+/// A website from Apple's picker, saved by an earlier version. It is only shielded, which misses most subdomains.
 struct PickedWebsiteRow: View {
     let website: WebDomainToken
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             SteadyLabel { Label(website).labelStyle(.titleOnly) }
-            Text("Only on this device")
+            Text("Not fully blocked. Add it by name, then remove this one.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

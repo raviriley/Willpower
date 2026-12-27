@@ -106,22 +106,26 @@ public enum SiteCatalog {
     /// Screen Time silently stops filtering when a list is longer than this.
     public static let screenTimeLimit = 50
 
-    /// Domains for the Screen Time web filter, which covers subdomains by itself. Sites the user listed come first,
-    /// then the `picked` websites the caller adds as Screen Time tokens, then sister sites.
-    public static func screenTimeDomains(blocking domains: Set<String>, leavingRoomFor picked: Int = 0) -> (domains: [String], skipped: Int) {
-        // Listing youtube.com would cover accounts.youtube.com and lock people out of Google.
-        let youTube = ["www.youtube.com", "m.youtube.com", "music.youtube.com"]
+    /// The Screen Time web filter covers subdomains and ignores `www.`, so both `youtube.com` and `www.youtube.com` would
+    /// cover accounts.youtube.com and lock people out of Google. No exception can undo that. These entries leave it open.
+    /// iPhones get YouTube from `m.`. The paths are for its desktop pages. Only the desktop home page has no entry.
+    private static let youTubeHosts = (subdomains["youtube.com"] ?? []).map { "\($0).youtube.com" }
+    private static let youTubePages = ["watch", "shorts", "live", "results", "feed", "playlist", "@", "channel", "c", "user", "embed"]
+        .map { "youtube.com/\($0)" }
+
+    /// Entries for the Screen Time web filter. Sites the user listed come first, then YouTube's pages, then sister sites.
+    public static func screenTimeDomains(blocking domains: Set<String>) -> (domains: [String], skipped: Int) {
         var seen = Set<String>()
         var sisters: [String] = []
         var listed: [String] = []
         for domain in domains.sorted() where !neverBlocked.contains(domain) {
-            listed += domain == "youtube.com" ? youTube : [domain]
-            sisters += sites(blocking: domain).filter { $0 != domain }.flatMap { $0 == "youtube.com" ? youTube : [$0] }
+            listed += domain == "youtube.com" ? youTubeHosts : [domain]
+            sisters += sites(blocking: domain).filter { $0 != domain }.flatMap { $0 == "youtube.com" ? youTubeHosts : [$0] }
         }
+        let pages = domains.contains { sites(blocking: $0).contains("youtube.com") } ? youTubePages : []
         listed = listed.filter { seen.insert($0).inserted }
-        sisters = sisters.filter { seen.insert($0).inserted }
-        let room = max(0, screenTimeLimit - listed.count - picked)
-        return (Array(listed.prefix(screenTimeLimit) + sisters.prefix(room)), max(0, listed.count - screenTimeLimit))
+        let others = (pages + sisters).filter { seen.insert($0).inserted }
+        return (Array((listed + others).prefix(screenTimeLimit)), max(0, listed.count - screenTimeLimit))
     }
 
     /// Domains the Screen Time web filter leaves open. Each one opens its subdomains too, so when a blocklist
