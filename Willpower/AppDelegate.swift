@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: NSWindow?
     var openMainWindow: (() -> Void)?
     private var isWindowVisible = false
+    private var startsInBackground = false
     private var iconUpdateTimer: Timer?
     private lazy var logoIcon: NSImage = createLogoIcon()
 
@@ -30,12 +31,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewModel.startStateSync()
 
         // The daemon opens the app with this argument when a running block needs it.
-        let launchedAtLogin = isLaunchedAtLogin() || CommandLine.arguments.contains("--background")
+        startsInBackground = isLaunchedAtLogin() || CommandLine.arguments.contains("--background")
 
-        if launchedAtLogin {
+        if startsInBackground {
             NSApp.setActivationPolicy(.accessory)
+            mainWindow?.orderOut(nil)
             isWindowVisible = false
-            logger.info("Launched at login - running in background")
+            logger.info("Running in background")
         } else {
             NSApp.setActivationPolicy(.regular)
             isWindowVisible = true
@@ -243,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showMainWindow() {
+        startsInBackground = false
         NSApp.setActivationPolicy(.regular)
 
         if let window = mainWindow {
@@ -311,6 +314,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         isWindowVisible = false
         logger.debug("Window hidden - running in background")
+    }
+
+    /// SwiftUI builds the window at every launch. In the background only the menu bar icon should show.
+    func windowWasCreated(_ window: NSWindow) {
+        guard startsInBackground else { return windowDidBecomeVisible(window) }
+        mainWindow = window
+        window.orderOut(nil)
     }
 
     func windowDidBecomeVisible(_ window: NSWindow) {

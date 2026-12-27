@@ -48,6 +48,20 @@ struct SyncLedgerTests {
         #expect(pair.mac.snapshot().settings?.commitmentDelay == 3_600)
     }
 
+    @Test(arguments: [0, 5, 6, 23], [false, true])
+    func joiningKeepsTheStricterSettings(macResetHour: Int, macHasEmergencyUnlock: Bool) {
+        let strict = SyncedSettings(commitmentDelay: 86_400)
+        // Both were changed before sync was on, so neither edit is the newer one.
+        let loose = SyncedSettings(dailyResetHour: macResetHour, dailyResetMinute: 30, emergencyUnlockEnabled: macHasEmergencyUnlock)
+        var pair = Pair()
+        pair.phone.record(SyncSnapshot(settings: strict), now: now)
+        pair.mac.record(SyncSnapshot(settings: loose), now: now.addingTimeInterval(60))
+        pair.exchange()
+        #expect(pair.mac.snapshot().settings == strict)
+        #expect(pair.phone.snapshot().settings == strict)
+        #expect(pair.mac.unsent.isEmpty && pair.phone.unsent.isEmpty)
+    }
+
     @Test func turningOnAllowlistsReachesTheOtherDevice() throws {
         var pair = Pair()
         var phone = WillpowerState()

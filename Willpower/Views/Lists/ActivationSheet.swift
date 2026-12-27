@@ -30,6 +30,10 @@ struct ActivationSheet: View {
     private let maxDuration: Double = 1440
 
     private var durationSeconds: Int { Int(durationMinutes) * 60 }
+    /// Rounds here, because a slider with a step draws a tick mark for each of the 1,440 minutes.
+    private var wholeMinutes: Binding<Double> {
+        Binding(get: { durationMinutes }, set: { durationMinutes = $0.rounded() })
+    }
 
     var formattedDuration: String { formatDuration(durationSeconds) }
 
@@ -88,7 +92,7 @@ struct ActivationSheet: View {
                 .animation(.snappy, value: durationMinutes)
 
             VStack(spacing: 12) {
-                Slider(value: $durationMinutes, in: minDuration...maxDuration, step: 1) {
+                Slider(value: wholeMinutes, in: minDuration...maxDuration) {
                     Text("Duration")
                 } minimumValueLabel: {
                     Text("1m")

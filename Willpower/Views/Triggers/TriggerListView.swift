@@ -73,7 +73,7 @@ struct TriggerListView: View {
             associatedDomain: "example.com"
         )
         let newTrigger = IndependentTrigger(
-            name: "",
+            name: "New Trigger",
             urlPatterns: [defaultPattern],
             maxVisits: 5,
             blockDurationSeconds: 3600

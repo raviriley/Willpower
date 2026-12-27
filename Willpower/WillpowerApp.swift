@@ -110,7 +110,7 @@ struct WindowAccessor: NSViewRepresentable {
         DispatchQueue.main.async {
             if let window = view.window {
                 window.delegate = context.coordinator
-                appDelegate.windowDidBecomeVisible(window)
+                appDelegate.windowWasCreated(window)
             }
         }
         return view

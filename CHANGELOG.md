@@ -26,6 +26,8 @@
 - The first visit to a new trigger's website counts
 - The helper puts its /etc/hosts entries and firewall rules back when something removes them during a block
 - In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
+- A new trigger starts with a name instead of an error message
+- On macOS 26, the duration slider no longer has a black line under it
 
 ### 1.1.0
 - You can extend a running block, locked ones included, from its list

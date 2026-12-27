@@ -47,6 +47,9 @@ public struct SyncedSettings: Codable, Sendable, Equatable {
         // Early 2.0 builds synced settings without this.
         allowlistsEnabled = try container.decodeIfPresent(Bool.self, forKey: .allowlistsEnabled) ?? false
     }
+
+    /// Compared in order: a longer Commitment first, then no emergency unlock.
+    var strictness: [Int] { [commitmentDelay, emergencyUnlockEnabled ? 0 : 1] }
 }
 
 /// What each device tells the others about itself, so a phone whose protection was switched off shows up on the Mac.
@@ -276,6 +279,12 @@ public struct SyncLedger: Codable, Sendable, Equatable {
         }
         if local.modifiedAt != remote.modifiedAt { return local.modifiedAt > remote.modifiedAt ? local : remote }
         if local.payload == remote.payload { return remote }
+        // Settings changed before sync was on carry no time, so the stricter ones win.
+        // Otherwise a device that joins could turn off Commitment on the others.
+        if local.kind == .settings, let mine: SyncedSettings = decode(local), let theirs: SyncedSettings = decode(remote),
+           mine.strictness != theirs.strictness {
+            return theirs.strictness.lexicographicallyPrecedes(mine.strictness) ? local : remote
+        }
         // Same moment, different edits: any rule works as long as every device picks the same one.
         return (local.payload ?? Data()).lexicographicallyPrecedes(remote.payload ?? Data()) ? remote : local
     }
