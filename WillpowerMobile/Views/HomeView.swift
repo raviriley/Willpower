@@ -6,7 +6,8 @@ struct HomeView: View {
     enum Page: Hashable { case list(UUID), settings }
 
     let model: PhoneModel
-    @State var draft: NewList?
+    /// A list the user is still setting up. Nothing is saved until they confirm the review.
+    @State var draft: BlocklistConfig?
     @State private var path: [Page] = []
     @State private var listToStart: BlocklistConfig?
 
@@ -55,7 +56,7 @@ struct HomeView: View {
                 // Keeps the two apart, because they have nothing to do with each other.
                 if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu("New List", systemImage: "plus") { newListButtons }
+                    newListButton("New List")
                 }
             }
             .navigationDestination(for: Page.self) { page in
@@ -66,7 +67,7 @@ struct HomeView: View {
             }
         }
         .sheet(item: $listToStart) { StartBlockView(model: model, list: $0) }
-        .sheet(item: $draft) { NewListView(model: model, pickerHint: $0.pickerHint, list: $0.list) }
+        .sheet(item: $draft) { NewListView(model: model, list: $0) }
     }
 
     private func idleLists(_ mode: BlocklistMode) -> [BlocklistConfig] {
@@ -94,26 +95,27 @@ struct HomeView: View {
         } description: {
             Text("A blocklist groups the apps and websites you want to block together.")
         } actions: {
-            Menu("New List") { newListButtons }
+            newListButton("New Blocklist")
+                .labelStyle(.titleOnly)
                 .buttonStyle(.borderedProminent)
         }
     }
 
-    @ViewBuilder private var newListButtons: some View {
-        Button("New Blocklist", systemImage: "shield") { draft = .distractingApps }
+    /// A menu only when there is a choice.
+    @ViewBuilder private func newListButton(_ title: LocalizedStringKey) -> some View {
+        let style = ListMode.forMode(.block)
         if model.settings.allowlistsEnabled {
-            Button("New Allowlist", systemImage: "checkmark.shield") {
-                draft = NewList(list: BlocklistConfig(name: "New Allowlist", domains: [], mode: .allow))
-            }
-        }
-        Section("Templates") {
-            ForEach(ListMode.forMode(.block).presets) { preset in
-                Button(preset.name, systemImage: preset.icon) {
-                    draft = NewList(list: BlocklistConfig(name: preset.name, domains: preset.domains), pickerHint: preset.pickerHint)
+            Menu(title, systemImage: "plus") {
+                ForEach([style, ListMode.forMode(.allow)], id: \.mode) { style in
+                    Button(style.newLabel, systemImage: style.newIcon) { create(style.mode) }
                 }
             }
+        } else {
+            Button(title, systemImage: "plus") { create(.block) }
         }
     }
+
+    private func create(_ mode: BlocklistMode) { draft = BlocklistConfig(name: "", domains: [], mode: mode) }
 }
 
 /// Two buttons side by side. The wide one starts the list, and the pencil edits it.

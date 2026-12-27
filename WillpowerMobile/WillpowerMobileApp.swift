@@ -69,7 +69,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         if model.hasFinishedSetup {
             // Lists another device shared are ready to use, so show them instead of starting a new one.
-            HomeView(model: model, draft: hasJustFinishedSetup && model.lists.isEmpty ? .distractingApps : nil)
+            HomeView(model: model, draft: hasJustFinishedSetup && model.lists.isEmpty ? BlocklistConfig(name: "", domains: []) : nil)
         } else {
             SetupView(model: model) { hasJustFinishedSetup = true }
         }

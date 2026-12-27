@@ -2,16 +2,6 @@ import FamilyControls
 import SwiftUI
 import WillpowerKit
 
-/// A list the user is still setting up. Nothing is saved until they confirm the review.
-struct NewList: Identifiable {
-    var list: BlocklistConfig
-    /// Opens the app picker once with this text.
-    var pickerHint: String?
-    var id: UUID { list.id }
-
-    static var distractingApps: Self { Self(list: BlocklistConfig(name: "Distracting Apps", domains: [])) }
-}
-
 /// A saved list. Every edit counts at once, or waits when Commitment says so.
 struct ListEditorView: View {
     let model: PhoneModel

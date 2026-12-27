@@ -22,6 +22,7 @@ struct ListMode {
     let navigationTitle: String
     let listsTitle: String
     let newLabel: String
+    let newIcon: String
     let emptyTitle: String
     let emptyDescription: String
     let emptyAction: String
@@ -54,7 +55,7 @@ struct ListMode {
             return Self(
                 mode: mode, tint: .accentColor, activeTint: .orange, lockedTint: .red,
                 activationIcon: "play.fill", namePlaceholder: "Blocklist Name", defaultName: "New Blocklist",
-                navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist",
+                navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist", newIcon: "shield",
                 emptyTitle: "No Blocklists", emptyDescription: "A blocklist groups the websites and apps you want to block together. Start it yourself, or let a schedule or trigger start it.", emptyAction: "Create Blocklist",
                 selectTitle: "Select a Blocklist", selectDescription: "Choose a blocklist from the list to view details",
                 missingTitle: "Blocklist Not Found", missingDescription: "This blocklist may have been deleted",
@@ -79,7 +80,7 @@ struct ListMode {
             return Self(
                 mode: mode, tint: .green, activeTint: .mint, lockedTint: .green,
                 activationIcon: "checkmark.shield.fill", namePlaceholder: "Allowlist Name", defaultName: "New Allowlist",
-                navigationTitle: "Allowlist", listsTitle: "Allowlists", newLabel: "New Allowlist",
+                navigationTitle: "Allowlist", listsTitle: "Allowlists", newLabel: "New Allowlist", newIcon: "checkmark.shield",
                 emptyTitle: "No Allowlists", emptyDescription: "An allowlist blocks every website except the ones on it.", emptyAction: "Create Allowlist",
                 selectTitle: "Select an Allowlist", selectDescription: "Choose an allowlist from the list to view details",
                 missingTitle: "Allowlist Not Found", missingDescription: "This allowlist may have been deleted",

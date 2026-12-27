@@ -10,13 +10,12 @@ struct ListFields: View {
     let selection: AppSelection
     var block: ActiveBlock?
     let commitmentDelay: Int
-    /// Opens the app picker once with this text. Apple lets only the user pick a category.
+    /// Opens the app picker with this text when it appears. Apple lets only the user pick a category.
     var pickerHint: String?
     let change: ((inout BlocklistConfig) -> Void) -> Void
     let select: (AppSelection) -> Void
 
     @State private var isPickingApps = false
-    @State private var hasShownHint = false
     @State private var picked = FamilyActivitySelection()
     @State private var hasLeftOutWebsites = false
     @State private var newDomain = ""
@@ -44,9 +43,8 @@ struct ListFields: View {
                 .alert("Add Websites by Name", isPresented: $hasLeftOutWebsites) {} message: {
                     Text("Willpower can't fully block the websites you just picked. Add them under Blocked Websites instead.")
                 }
-                .onAppear {
-                    if pickerHint != nil, !hasShownHint { pickApps() }
-                    hasShownHint = true
+                .onChange(of: pickerHint) { _, hint in
+                    if hint != nil { pickApps() }
                 }
         }
     }
