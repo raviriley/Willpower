@@ -10,6 +10,9 @@ struct NewListSheet: View {
     @State private var isReviewing = false
     @State private var isConfirmingDiscard = false
     @State private var deniedBrowsers: [String] = []
+    /// Looks for the apps templates add. `installed` has the result.
+    @State private var scan: Task<[InstalledApp], Never>?
+    @State private var installed: [InstalledApp] = []
 
     private var style: ListMode { .forMode(list.mode) }
     private var name: String { list.name.trimmingCharacters(in: .whitespaces) }
@@ -26,6 +29,12 @@ struct NewListSheet: View {
         .frame(width: 520, height: 620)
         .interactiveDismissDisabled(list.hasContent)
         .onAppear { deniedBrowsers = BrowserMonitor.Browser.deniedAndRunning.map(\.rawValue) }
+        .task {
+            guard list.mode == .block, scan == nil else { return }
+            let scan = Task.detached { InstalledApps.all() }
+            self.scan = scan
+            installed = await scan.value
+        }
         .confirmationDialog("Discard this list?", isPresented: $isConfirmingDiscard) {
             Button("Discard List", role: .destructive) { dismiss() }
         }
@@ -87,7 +96,7 @@ struct NewListSheet: View {
                             .frame(width: 24)
                         VStack(alignment: .leading) {
                             Text(preset.name)
-                            Text("\(preset.domains.count) websites\(preset.subtitle.map { " \($0)" } ?? "")")
+                            Text(summary(of: preset))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -124,8 +133,29 @@ struct NewListSheet: View {
 
     private func change(_ edit: (inout BlocklistConfig) -> Void) { edit(&list) }
 
+    private func summary(of preset: ListPreset) -> String {
+        let apps = preset.apps(in: installed)
+        let websites = counted(preset.domains.count, "website")
+        return "\(apps.isEmpty ? websites : "\(websites) and \(counted(apps.count, "app"))")\(preset.subtitle.map { " \($0)" } ?? "")"
+    }
+
     private func apply(_ preset: ListPreset) {
-        if name.isEmpty || name == style.defaultName { list.name = preset.name }
-        list.domains += preset.domains
+        Task {
+            let installed = await scan?.value ?? []
+            // A second click can arrive while the first one waits.
+            guard !list.hasContent else { return }
+            if name.isEmpty || name == style.defaultName { list.name = preset.name }
+            list.domains = preset.domains
+            list.apps = preset.apps(in: installed)
+        }
+    }
+}
+
+private extension ListPreset {
+    func apps(in installed: [InstalledApp]) -> [BlockedApp] {
+        switch apps {
+        case .named(let names): installed.map(\.app).filter { AppBlocking.isApp(named: $0.name, oneOf: names) }
+        case .everyGame: installed.filter(\.isGame).map(\.app)
+        }
     }
 }

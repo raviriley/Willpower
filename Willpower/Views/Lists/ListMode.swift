@@ -6,9 +6,15 @@ struct ListPreset: Identifiable {
     let icon: String
     let domains: [String]
     let subtitle: String?
-    /// The iPhone opens Apple's app picker with this text, because an app can't pick a category for the user.
-    var pickerHint: String?
+    /// A Mac finds these by itself. The iPhone app asks the user to choose them in Apple's app picker, because an app can't choose for them.
+    var apps: Apps = .named([])
     var id: String { name }
+
+    enum Apps {
+        case named([String])
+        /// On an iPhone, Apple's Games category has only games in it. Its other categories also cover apps people want to keep, such as Spotify in Entertainment.
+        case everyGame
+    }
 }
 
 struct ListMode {
@@ -70,11 +76,14 @@ struct ListMode {
                 activeDomainFooter: "New websites will be blocked immediately.", domainExample: "youtube.com",
                 lockLabel: "Lock Block", startLabel: "Start Block",
                 presets: [
-                    .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil),
-                    .init(name: "News & Reddit", icon: "newspaper", domains: ["reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com", "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"], subtitle: nil),
-                    .init(name: "Videos & Streaming", icon: "play.rectangle", domains: ["youtube.com", "netflix.com", "hulu.com", "disneyplus.com", "primevideo.com", "hbomax.com", "peacocktv.com", "twitch.tv", "rumble.com", "kick.com", "parti.com"], subtitle: nil),
-                    .init(name: "Gaming", icon: "gamecontroller", domains: ["steampowered.com", "discord.com", "twitch.tv", "epicgames.com", "roblox.com", "ea.com", "battle.net"], subtitle: nil,
-                          pickerHint: "Choose Games to block every game on this device.")
+                    .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil,
+                          apps: .named(["TikTok", "Instagram", "Facebook", "Snapchat", "X", "LinkedIn", "Threads", "Reddit"])),
+                    .init(name: "News & Reddit", icon: "newspaper", domains: ["reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com", "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"], subtitle: nil,
+                          apps: .named(["Reddit", "CNN", "NYTimes", "BBC", "Fox News", "The Guardian", "Washington Post"])),
+                    .init(name: "Videos & Streaming", icon: "play.rectangle", domains: ["youtube.com", "netflix.com", "hulu.com", "disneyplus.com", "primevideo.com", "hbomax.com", "peacocktv.com", "twitch.tv", "rumble.com", "kick.com", "parti.com"], subtitle: nil,
+                          apps: .named(["YouTube", "Netflix", "Hulu", "Disney+", "Prime Video", "HBO Max", "Peacock", "Twitch", "Rumble", "Kick"])),
+                    .init(name: "Gaming", icon: "gamecontroller", domains: ["steampowered.com", "twitch.tv", "epicgames.com", "roblox.com", "ea.com", "battle.net"], subtitle: nil,
+                          apps: .everyGame)
                 ])
         case .allow:
             return Self(

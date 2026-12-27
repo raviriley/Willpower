@@ -7,12 +7,14 @@
 - Deleting a list takes a 20-second press and hold, and then a confirmation. From day 10, it also says how long you've had the list. Reset All Data takes the same hold
 - Allowlists are off by default. Turn them on in Settings, after a screen that explains what they block. Allowlists you already have keep working
 - Block Mac apps, such as games and launchers. Open apps get a minute to save before they close
+- On a Mac, a template also adds the apps you have for its websites, such as Instagram and Reddit for Social Media. Gaming adds every game and game launcher it finds
 - Block pages by keyword, and block about 77,000 known adult websites with one switch
 - Commitment makes you wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. Pick a wait from an hour to a week. You can block more right away
 - Emergency unlock: turn it on in Settings to end one locked block a week early, after a 30-minute wait. It is off by default, and with sync on it ends the block on all your devices
 - Strict Mode for allowlists replaces "Allow sites I add during a block right away". You can turn it on during a block, but turning it off waits until the block ends. Your lists keep the setting they have
 - Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage
 - A companion app for iPhone and iPad blocks apps and websites with Screen Time
+- On iPhone and iPad, a template also asks for its apps. It opens Apple's app picker and names the ones to choose, such as Instagram and TikTok for Social Media, or the Games category for Gaming. Turning the template off takes them out again
 - On a Mac, blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
 - Blocking YouTube also blocks its player on youtube.googleapis.com and youtubeeducation.com
 - Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once

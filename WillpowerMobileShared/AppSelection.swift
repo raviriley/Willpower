@@ -35,6 +35,14 @@ nonisolated struct AppSelection: DeviceAppSelection {
         return result
     }
 
+    func subtracting(_ other: AppSelection) -> AppSelection {
+        var result = self
+        result.apps.subtract(other.apps)
+        result.categories.subtract(other.categories)
+        result.websites.subtract(other.websites)
+        return result
+    }
+
     func covers(_ other: AppSelection) -> Bool {
         apps.isSuperset(of: other.apps) && categories.isSuperset(of: other.categories) && websites.isSuperset(of: other.websites)
     }

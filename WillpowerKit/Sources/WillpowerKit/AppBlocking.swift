@@ -24,6 +24,23 @@ public enum AppBlocking {
         "com.apple.Spotlight", "com.apple.SecurityAgent", "raviriley.Willpower", "raviriley.WillpowerDaemon"
     ]
 
+    /// True when an app's name starts with one of `names`, in whole words. "BBC" finds BBC News, and "Rumble" does not find
+    /// Warcraft Rumble. A single letter has to be the whole name, so "X" finds neither Xcode nor X-Plane.
+    public static func isApp(named name: String, oneOf names: [String]) -> Bool {
+        let app = words(in: name)
+        return names.contains { name in
+            let wanted = words(in: name)
+            guard !wanted.isEmpty else { return false }
+            return wanted.joined().count == 1 ? app == wanted : app.starts(with: wanted)
+        }
+    }
+
+    /// Keeps "+", which tells Disney+ from Disney's games, and drops "The", which news apps use or leave out.
+    private static func words(in name: String) -> [String] {
+        let words = name.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "+" }.map(String.init)
+        return words.count > 1 && words.first == "the" ? Array(words.dropFirst()) : words
+    }
+
     /// The processes to end: blocked apps and everything they started, children first, so a launcher
     /// such as Steam cannot leave its game running.
     public static func processesToEnd(_ processes: [RunningProcess], blocked: Set<String>) -> [Int32] {

@@ -58,6 +58,18 @@ struct EnforcementTests {
 
     // MARK: Apps
 
+    @Test(arguments: [("Instagram", "Instagram"), ("YouTube Music", "YouTube"), ("BBC News", "BBC"), ("FOX News", "Fox News"),
+                      ("Guardian", "The Guardian"), ("Disney+", "Disney+"), ("X", "X")])
+    func templatesFindApps(app: String, name: String) {
+        #expect(AppBlocking.isApp(named: app, oneOf: ["Something Else", name]))
+    }
+
+    @Test(arguments: [("Xcode", "X"), ("X-Plane", "X"), ("Final Cut Pro X", "X"), ("Warcraft Rumble", "Rumble"), ("Kickstarter", "Kick"),
+                      ("Disney Dreamlight Valley", "Disney+"), ("Fox", "Fox News"), ("", "X"), ("X", "")])
+    func templatesLeaveOtherAppsAlone(app: String, name: String) {
+        #expect(!AppBlocking.isApp(named: app, oneOf: [name]))
+    }
+
     @Test func appsHaveAMinuteToQuit() {
         let list = BlocklistConfig(name: "Games", domains: [], apps: [BlockedApp(bundleIdentifier: "com.game", name: "Game")])
         for (ago, expected) in [(59.0, Set<String>()), (60.0, ["com.game"])] {

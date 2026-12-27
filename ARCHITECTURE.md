@@ -143,6 +143,10 @@ iOS has no hosts file and no daemon. Apps block through Screen Time, which three
 Some things differ from the Mac:
 
 - Screen Time hands out opaque tokens for apps, which mean nothing on another device. `DeviceAppRules` keeps them per list, outside the synced list, under the same rules for running blocks and Commitment.
+- On a Mac, a template adds installed apps by itself: `InstalledApps` finds them, and `AppBlocking.isApp` matches their names. On an iPhone, a template cannot choose apps. It opens Apple's picker and names the apps to choose. Three other ways were tried or read up on in December 2026:
+  - `FamilyActivityData` (iOS 26.4) lists the installed apps and the categories with their tokens. Apple gives it to customers only in the EU, with an Apple Account from there. A build from Xcode gets it anywhere, so a test on your own iPhone proves nothing about the App Store version. It also makes the permission screen say that the app sees every website the user visits. Only one app can have it, and when the user gives it to another app, the first one loses its Screen Time access.
+  - `blockedApplications` takes bundle IDs without the picker. It hides the app instead of showing the shield, and holds 50 apps. Developers report App Review rejections for hiding apps, and icons that lose their place on iOS 27.0.
+  - A saved token does not work on another device. The Games token differed between two simulators.
 - Apple's app picker also offers websites, and no option hides them. The app leaves them out and asks the user to add them by name. It cannot read their names, so it could not sync them. Websites that a list saved before this rule are still blocked.
 - A category also shields the websites Apple puts in it, with their subdomains. Entertainment contains `accounts.youtube.com`, so blocking that category interrupts Google sign-in. An exception needs a token for that website, and only the picker hands those out.
 - The Screen Time web filter holds 50 entries and drops the filter when given more. The app uses the first 50 and tells the user. Sites the user listed come first, then websites picked with Screen Time, then sister sites.

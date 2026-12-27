@@ -49,7 +49,7 @@ struct ListEditorView: View {
             pendingRows
 
             ListFields(list: list, selection: model.selection(for: listId), block: block, commitmentDelay: model.state.commitmentDelay,
-                       change: { model.change(listId, $0) }, select: { model.setSelection($0, for: listId) })
+                       template: .constant(nil), change: { model.change(listId, $0) }, select: { model.setSelection($0, for: listId) })
 
             if !list.apps.isEmpty || !list.keywords.isEmpty {
                 Section {

@@ -8,6 +8,9 @@ struct NewListView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var selection = AppSelection()
+    /// The template whose apps the user is choosing, and what they chose for each one.
+    @State private var openTemplate: ListPreset?
+    @State private var templateApps: [ListPreset.ID: AppSelection] = [:]
     @State private var isReviewing = false
     @State private var isConfirmingDiscard = false
     @FocusState private var isNaming: Bool
@@ -24,10 +27,10 @@ struct NewListView: View {
                     TextField(style.namePlaceholder, text: $list.name)
                         .focused($isNaming)
                 }
-                if list.mode == .block { TemplateSection(list: $list) }
+                if list.mode == .block { TemplateSection(list: $list, added: { openTemplate = $0 }, removed: removeApps) }
                 ListFields(list: list, selection: selection, commitmentDelay: model.state.commitmentDelay,
-                           pickerHint: model.isAuthorized ? pickerHint : nil,
-                           change: { $0(&list) }, select: { selection = $0 })
+                           template: model.isAuthorized ? $openTemplate : .constant(nil),
+                           change: { $0(&list) }, select: select)
             }
             .navigationTitle(style.newLabel)
             .navigationBarTitleDisplayMode(.inline)
@@ -62,7 +65,26 @@ struct NewListView: View {
         .interactiveDismissDisabled(hasContent)
     }
 
-    private var pickerHint: String? { style.presets.first { $0.pickerHint != nil && $0.isIn(list) }?.pickerHint }
+    private func select(_ chosen: AppSelection) {
+        if let openTemplate { credit(chosen.subtracting(selection), to: openTemplate) }
+        selection = chosen
+    }
+
+    /// iOS hides which app is which. So when a template that is still on asks for one of the same apps, such as Reddit,
+    /// it takes them all over.
+    private func removeApps(of template: ListPreset) {
+        if openTemplate?.id == template.id { openTemplate = nil }
+        guard let apps = templateApps.removeValue(forKey: template.id) else { return }
+        if let other = style.presets.first(where: { $0.id != template.id && $0.isIn(list) && $0.sharesApps(with: template) }) {
+            credit(apps, to: other)
+        } else {
+            selection = selection.subtracting(apps)
+        }
+    }
+
+    private func credit(_ apps: AppSelection, to template: ListPreset) {
+        templateApps[template.id] = templateApps[template.id]?.union(apps) ?? apps
+    }
 
     private var review: some View {
         Form {
@@ -86,9 +108,11 @@ struct NewListView: View {
     }
 }
 
-/// Each template adds its websites, and takes them out again. Several can be on at once.
+/// Each template adds its websites and apps, and takes them out again. Several can be on at once.
 private struct TemplateSection: View {
     @Binding var list: BlocklistConfig
+    let added: (ListPreset) -> Void
+    let removed: (ListPreset) -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var templates: [ListPreset] { ListMode.forMode(.block).presets }
@@ -125,8 +149,10 @@ private struct TemplateSection: View {
         if template.isIn(list) {
             let kept = Set(templates.filter { $0.id != template.id && $0.isIn(list) }.flatMap(\.domains))
             list.domains.removeAll { template.domains.contains($0) && !kept.contains($0) }
+            removed(template)
         } else {
             list.domains += template.domains.filter { !list.domains.contains($0) }
+            added(template)
         }
         // Keeps a name the user typed, and the first template's name while that template is on.
         if list.name.isEmpty || templates.contains(where: { $0.name == list.name && !$0.isIn(list) }) {
@@ -137,4 +163,9 @@ private struct TemplateSection: View {
 
 private extension ListPreset {
     func isIn(_ list: BlocklistConfig) -> Bool { Set(domains).isSubset(of: list.domains) }
+
+    func sharesApps(with other: ListPreset) -> Bool {
+        guard case .named(let names) = apps, case .named(let others) = other.apps else { return false }
+        return !Set(names).isDisjoint(with: others)
+    }
 }
