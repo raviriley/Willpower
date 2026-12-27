@@ -11,13 +11,16 @@ struct TimeRemainingView: View {
     var showsEnd = true
 
     @Environment(\.clockOffset) private var clockOffset
+    @Environment(\.dynamicTypeSize) private var textSize
 
     @State private var timeRemaining: TimeInterval = 0
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 4) {
+        // Side by side, very large text would break the countdown in the middle.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 4))
+        layout {
             Text(formattedTime)
                 .font(.system(.body, design: .monospaced))
                 .foregroundStyle(timeRemaining < 300 ? .red : .primary)

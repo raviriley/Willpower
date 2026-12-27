@@ -171,7 +171,8 @@ struct EditButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "pencil")
-                .fontWeight(.semibold)
+                // Fixed, or very large text makes the pencil outgrow its circle.
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 32, height: 32)
                 .background(.quaternary, in: .circle)

@@ -89,12 +89,13 @@ struct NewListView: View {
 /// Each template adds its websites, and takes them out again. Several can be on at once.
 private struct TemplateSection: View {
     @Binding var list: BlocklistConfig
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var templates: [ListPreset] { ListMode.forMode(.block).presets }
 
     var body: some View {
         Section("Templates") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 300 : 150), spacing: 10)], spacing: 10) {
                 ForEach(templates) { template in
                     let isOn = template.isIn(list)
                     Button { toggle(template) } label: {
