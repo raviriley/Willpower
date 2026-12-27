@@ -68,6 +68,16 @@ public struct SyncedDevice: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+extension [SyncedDevice] {
+    /// A device that stays silent this long was probably sold or erased.
+    static let longestSilence: TimeInterval = 30 * 86_400
+
+    /// The user's other devices that are still in use.
+    public func others(than id: UUID, now: Date) -> [SyncedDevice] {
+        filter { $0.id != id && now < $0.lastSeen.addingTimeInterval(Self.longestSilence) }
+    }
+}
+
 /// The synced values in their own types.
 public struct SyncSnapshot: Sendable, Equatable {
     public var lists: [BlocklistConfig]

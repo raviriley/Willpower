@@ -200,6 +200,13 @@ struct SyncLedgerTests {
         #expect(alerts.due(for: [phone], now: now + 86_500).isEmpty)
         phone.isProtected = false
         #expect(alerts.due(for: [phone], now: now + 86_600) == [phone])
-        #expect(alerts.due(for: [phone], now: now + 40 * 86_400).isEmpty)
+    }
+
+    @Test func aDeviceIsForgottenAfterAMonthOfSilence() {
+        let mac = SyncedDevice(id: UUID(), name: "Mac", kind: .mac, lastSeen: now, isProtected: true)
+        let phone = SyncedDevice(id: UUID(), name: "Phone", kind: .phone, lastSeen: now, isProtected: false)
+        #expect([mac, phone].others(than: mac.id, now: now) == [phone])
+        #expect([mac, phone].others(than: mac.id, now: now + 29 * 86_400) == [phone])
+        #expect([mac, phone].others(than: mac.id, now: now + 30 * 86_400).isEmpty)
     }
 }

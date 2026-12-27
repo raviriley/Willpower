@@ -22,6 +22,7 @@ final class PhoneModel: EmergencyUnlocking {
     let cloudSync: CloudSync
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let networkClock = NetworkClock()
+    @ObservationIgnored private lazy var deviceID = DeviceID.load(from: defaults)
     @ObservationIgnored private var authorizationUpdates: AnyCancellable?
     @ObservationIgnored private var lastPushed: SyncSnapshot?
     /// False when the saved file could not be read. Syncing then would delete lists on every device.
@@ -32,7 +33,6 @@ final class PhoneModel: EmergencyUnlocking {
 
     private static let setupKey = "hasFinishedSetup"
     private static let syncKey = "sync"
-    private static let deviceIDKey = "deviceID"
 
     #if DEBUG
     static let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
@@ -72,7 +72,7 @@ final class PhoneModel: EmergencyUnlocking {
     var emergencyAvailability: EmergencyUnlock.Availability { EmergencyUnlock.availability(in: state, now: now) }
     var emergencyRequest: EmergencyRequest? { state.emergencyRequest }
 
-    var otherDevices: [SyncedDevice] { cloudSync.devices.filter { $0.id != deviceID } }
+    var otherDevices: [SyncedDevice] { cloudSync.devices.others(than: deviceID, now: now) }
 
     func list(_ id: UUID) -> BlocklistConfig? { lists.first { $0.id == id } }
     func block(for listId: UUID) -> ActiveBlock? { runningBlocks.first { $0.blocklistId == listId } }
@@ -87,6 +87,11 @@ final class PhoneModel: EmergencyUnlocking {
 
     func pendingChange(forList id: UUID) -> PendingChange? {
         state.pendingChanges.first { if case .list(id, _) = $0.target { true } else { false } }
+    }
+
+    /// Lists with apps or picked websites that stay blocked until the wait is over.
+    var listsLosingApps: [(list: BlocklistConfig, appliesAt: Date)] {
+        lists.compactMap { list in data.apps.pending[list.id].map { (list, $0.appliesAt) } }
     }
 
     // MARK: Changing
@@ -229,13 +234,6 @@ final class PhoneModel: EmergencyUnlocking {
     }
 
     // MARK: Sync
-
-    private var deviceID: UUID {
-        if let id = defaults.string(forKey: Self.deviceIDKey).flatMap(UUID.init(uuidString:)) { return id }
-        let id = UUID()
-        defaults.set(id.uuidString, forKey: Self.deviceIDKey)
-        return id
-    }
 
     func setSync(_ isOn: Bool) {
         guard isOn != isSyncOn else { return }

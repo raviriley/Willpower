@@ -28,13 +28,13 @@ func counted(_ count: Int, _ noun: String) -> String {
     "\(count) \(noun)\(count == 1 ? "" : "s")"
 }
 
-/// "9 websites, 2 apps, and adult sites", leaving out what is not there.
+/// "9 websites, 2 apps, and adult websites", leaving out what is not there.
 func describeContent(domains: Int, apps: Int, keywords: Int, blocksAdultContent: Bool) -> String {
     var parts: [String] = []
     if domains > 0 { parts.append(counted(domains, "website")) }
     if apps > 0 { parts.append(counted(apps, "app")) }
     if keywords > 0 { parts.append(counted(keywords, "keyword")) }
-    if blocksAdultContent { parts.append("adult sites") }
+    if blocksAdultContent { parts.append("adult websites") }
     return parts.isEmpty ? "nothing" : parts.formatted(.list(type: .and))
 }
 

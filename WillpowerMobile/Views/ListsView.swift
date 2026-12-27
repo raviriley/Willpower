@@ -124,10 +124,11 @@ struct ListEditorView: View {
             Section {
                 TextField("Name", text: $name)
                     .onSubmit(saveName)
-                if block != nil {
+                if let block {
                     Label(list.mode == .block
-                          ? "This list is running. You can add to it, but you can't remove anything."
-                          : "This list is running. Websites you remove are blocked right away.", systemImage: "lock.fill")
+                          ? "This list is running. You can add to it, but nothing is unblocked until the block ends."
+                          : "This list is running. Websites you remove are blocked right away.",
+                          systemImage: block.isLocked ? "lock.fill" : "shield.fill")
                         .foregroundStyle(.secondary)
                 } else if model.hasContent(list) {
                     Button("Start Block", systemImage: "play.fill") { isStarting = true }

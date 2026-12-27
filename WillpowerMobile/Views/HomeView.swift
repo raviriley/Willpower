@@ -50,10 +50,13 @@ struct HomeView: View {
                     }
                 }
 
-                if !model.state.pendingChanges.isEmpty {
+                if !model.state.pendingChanges.isEmpty || !model.listsLosingApps.isEmpty {
                     Section("Waiting Changes") {
                         ForEach(model.state.pendingChanges) { change in
                             PendingChangeRow(title: change.title(in: model.state), change: change) { model.undo(change) }
+                        }
+                        ForEach(model.listsLosingApps, id: \.list.id) { list, appliesAt in
+                            PendingChangeRow(title: "Remove apps from \(list.name)", appliesAt: appliesAt) { model.undoSelection(for: list.id) }
                         }
                     }
                 }
@@ -83,7 +86,7 @@ func phoneContent(domains: Int, adult: Bool, selection: AppSelection) -> String 
     default: parts.append("\(selection.categories.count) categories")
     }
     if domains + selection.websites.count > 0 { parts.append(counted(domains + selection.websites.count, "website")) }
-    if adult { parts.append("adult sites") }
+    if adult { parts.append("adult websites") }
     return parts.isEmpty ? "Nothing on this device" : parts.formatted(.list(type: .and))
 }
 

@@ -17,7 +17,7 @@ extension WillpowerViewModel {
     }
 
     var otherDevices: [SyncedDevice] {
-        cloudSync.devices.filter { $0.id != deviceID }
+        cloudSync.devices.others(than: deviceID, now: now)
     }
 
     private var deviceID: UUID {
