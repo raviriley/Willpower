@@ -31,7 +31,7 @@ public final class HostsManager: Sendable {
             case .permissionDenied:
                 return "Permission denied - daemon must run as root"
             case .noAdultDomains:
-                return "The list of adult sites is missing or empty"
+                return "The list of adult websites is missing or empty"
             }
         }
     }

@@ -212,7 +212,7 @@ struct ListDetailView: View {
                                     Text(style.activeTitle)
                                         .font(.headline)
                                     Text(mode == .allow && activeBlock?.allowsAdditions == false
-                                         ? "You can remove allowed sites now. Sites you add wait until this block ends."
+                                         ? "You can remove allowed websites now. Websites you add wait until this block ends."
                                          : style.activeDescription)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)

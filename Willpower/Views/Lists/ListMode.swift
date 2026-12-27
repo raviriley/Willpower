@@ -87,7 +87,7 @@ struct ListMode {
                 caution: "A running allowlist blocks **all** websites except the ones listed below. Add every website you need before you start it.",
                 inactiveDescription: "Only the listed websites will be accessible when active",
                 triggerDescription: "A trigger starts this allowlist on a schedule or after too many visits.",
-                activeTitle: "Allowlist is Active", activeDescription: "You can remove allowed sites now. Sites you add are allowed right away.",
+                activeTitle: "Allowlist is Active", activeDescription: "You can remove allowed websites now. Websites you add are allowed right away.",
                 lockedDescription: "This allowlist cannot be deactivated until it expires", deactivateLabel: "Deactivate Allowlist", deactivateTitle: "Deactivate Allowlist?",
                 deactivateMessage: { _ in "This will restore normal browsing. All websites will become accessible again." },
                 deleteLabel: "Delete Allowlist",

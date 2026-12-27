@@ -31,15 +31,15 @@ struct AllowlistDisclaimer: View {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Before You Use Allowlists")
                         .font(.title.bold())
-                    Text("An allowlist blocks every website except the ones on it. That includes every site you forget to add.")
+                    Text("An allowlist blocks every website except the ones on it. That includes every one you forget to add.")
                     point("desktopcomputer", "On a Mac, apps can't use the web either",
                           "Chat apps, app updates, and photos in Messages can stop working until the block ends.")
                     point("iphone", "On iPhone and iPad, only websites are blocked",
                           "Apps still open, including Messages. Web pages inside apps are blocked, so signing in to an app can fail.")
                     point("lock", "A locked allowlist can't be turned off",
-                          "Add the sites you need for work, banking, and travel before you start one.")
+                          "Add the websites you need for work, banking, and travel before you start one.")
                     point("clock", "Try it unlocked first",
-                          "Run a new allowlist without the lock and add the sites you missed.")
+                          "Run a new allowlist without the lock and add the websites you missed.")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

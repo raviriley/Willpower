@@ -131,9 +131,9 @@ struct WelcomeStepView: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                FeatureRow(icon: "list.bullet.rectangle", title: "Blocklists", description: "Group distracting sites and apps together")
+                FeatureRow(icon: "list.bullet.rectangle", title: "Blocklists", description: "Group distracting websites and apps together")
                 FeatureRow(icon: "calendar.badge.clock", title: "Schedules", description: "Block during the hours you pick")
-                FeatureRow(icon: "eye.trianglebadge.exclamationmark", title: "Visit Limits", description: "Block sites after too many visits")
+                FeatureRow(icon: "eye.trianglebadge.exclamationmark", title: "Visit Limits", description: "Block websites after too many visits")
                 FeatureRow(icon: "lock.fill", title: "Locked Blocks", description: "Stay on until time is up, even if you delete the app")
             }
             .padding(.horizontal, 48)

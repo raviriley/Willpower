@@ -108,7 +108,7 @@ struct ActiveBlockCard: View {
                         DomainRow(domain: "Pages about \(block.keywords.formatted(.list(type: .or)))", icon: "text.magnifyingglass")
                     }
                     if block.blocksAdultContent {
-                        DomainRow(domain: "Adult sites", icon: "eye.slash")
+                        DomainRow(domain: "Adult websites", icon: "eye.slash")
                     }
                 }
                 .font(.callout)

@@ -68,7 +68,7 @@ struct DetailView: View {
                     ContentUnavailableView(
                         "No Active Blocks",
                         systemImage: "checkmark.shield",
-                        description: Text("All sites are currently accessible")
+                        description: Text("All websites are currently accessible")
                     )
                 } else {
                     ActiveBlocksDetailView(viewModel: viewModel)

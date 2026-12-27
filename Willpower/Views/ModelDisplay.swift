@@ -112,10 +112,10 @@ struct StrictModeSection: View {
     }
 
     private var note: String {
-        if isStrict { return "Sites you add during a block stay blocked until it ends." }
+        if isStrict { return "Websites you add during a block stay blocked until it ends." }
         if block?.allowsAdditions == false { return "The running block stays strict until it ends. This change applies to the next one." }
-        let additions = commitmentDelay > 0 ? "Sites you add during a block open after your Commitment wait." : "Sites you add during a block open right away."
-        return "\(additions) Turn on Strict Mode once the list has every site you need."
+        let additions = commitmentDelay > 0 ? "Websites you add during a block open after your Commitment wait." : "Websites you add during a block open right away."
+        return "\(additions) Turn on Strict Mode once the list has every website you need."
     }
 }
 

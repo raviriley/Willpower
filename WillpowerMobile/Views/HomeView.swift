@@ -205,8 +205,12 @@ struct DimWhenPressed: ButtonStyle {
 
 /// What a list blocks on this device. Mac apps and keywords stay out, because they do nothing here.
 func phoneContent(of list: BlocklistConfig, selection: AppSelection) -> String {
-    if list.mode == .allow { return "Allows only \(counted(list.domains.count, "website"))" }
+    if list.mode == .allow { return allowedContent(list.domains.count) }
     return phoneContent(domains: list.domains.count, adult: list.blocksAdultContent, selection: selection)
+}
+
+private func allowedContent(_ websites: Int) -> String {
+    websites == 0 ? "Allows no websites" : "Allows only \(counted(websites, "website"))"
 }
 
 func phoneContent(domains: Int, adult: Bool, selection: AppSelection) -> String {
@@ -279,7 +283,7 @@ struct BlockCard: View {
                 TimeRemainingView(expiresAt: end)
             }
             Text(block.mode == .allow
-                 ? "Allows only \(counted(DaemonCore.openSites(of: block, running: model.runningBlocks, now: model.now, inScreenTime: true).count, "website"))"
+                 ? allowedContent(DaemonCore.openSites(of: block, running: model.runningBlocks, now: model.now, inScreenTime: true).count)
                  : phoneContent(domains: block.domains.count, adult: block.blocksAdultContent, selection: selection))
                 .font(.subheadline)
                 .foregroundStyle(blocksNothingHere ? .orange : .secondary)

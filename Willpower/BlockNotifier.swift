@@ -27,7 +27,7 @@ final class BlockNotifier: NSObject, UNUserNotificationCenterDelegate {
         case .started(let block):
             content.title = "Block started"
             let action = block.mode == .allow
-                ? "Only sites in \(name) are now allowed"
+                ? "Only websites in \(name) are now allowed"
                 : "\(name) is now blocked"
             if let expiry = block.expiresAt {
                 content.body = "\(action) until \(formattedEnd(expiry))"

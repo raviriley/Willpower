@@ -26,7 +26,7 @@ struct ListReview: View {
             } else {
                 Label("\(list.name) blocks every website except the \(list.domains.count == 1 ? "one" : "\(list.domains.count)") on it.", systemImage: "checkmark.shield")
                 if list.isStrict {
-                    Label("Strict Mode is on. Sites you add during a block stay blocked until it ends.", systemImage: "lock")
+                    Label("Strict Mode is on. Websites you add during a block stay blocked until it ends.", systemImage: "lock")
                 }
             }
             ForEach(schedules) { schedule in
@@ -41,7 +41,7 @@ struct ListReview: View {
                 Label(schedules.isEmpty ? "Nothing is blocked until you start it." : "You can also start it yourself at any time.", systemImage: "play")
             }
             if commitmentDelay > 0 {
-                Label("Commitment is on. \(list.mode == .block ? "Removing something from" : "Adding a site to") this list later takes \(waitDescription(commitmentDelay)).", systemImage: "hourglass")
+                Label("Commitment is on. \(list.mode == .block ? "Removing something from" : "Adding a website to") this list later takes \(waitDescription(commitmentDelay)).", systemImage: "hourglass")
             }
             if isSyncOn {
                 Label("Your other devices get this list too.\(hasDeviceApps ? " The apps you picked are blocked only on this device." : "")", systemImage: "icloud")

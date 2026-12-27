@@ -83,7 +83,7 @@ struct BlockedContentSections: View {
                 set: { value in onChange { $0.blocksAdultContent = value } }
             )) {
                 Text("Block adult websites")
-                Text("Covers about 77,000 known sites")
+                Text("Covers about 77,000 known websites")
             }
             .disabled(activeBlock?.blocksAdultContent == true)
         }

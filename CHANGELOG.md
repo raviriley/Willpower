@@ -7,7 +7,7 @@
 - Deleting a list takes a 20-second press and hold, and then a confirmation. From day 10, it also says how long you've had the list. Reset All Data takes the same hold
 - Allowlists are off by default. Turn them on in Settings, after a screen that explains what they block. Allowlists you already have keep working
 - Block Mac apps, such as games and launchers. Open apps get a minute to save before they close
-- Block pages by keyword, and block about 77,000 known adult sites with one switch
+- Block pages by keyword, and block about 77,000 known adult websites with one switch
 - Commitment makes you wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. Pick a wait from an hour to a week. You can block more right away
 - Emergency unlock: turn it on in Settings to end one locked block a week early, after a 30-minute wait. It is off by default, and with sync on it ends the block on all your devices
 - Strict Mode for allowlists replaces "Allow sites I add during a block right away". You can turn it on during a block, but turning it off waits until the block ends. Your lists keep the setting they have
@@ -15,12 +15,12 @@
 - A companion app for iPhone and iPad blocks apps and websites with Screen Time
 - Blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
 - Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once
-- Blocks cover more ways around them: common subdomains such as old.reddit.com, sister sites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
-- A running blocklist always wins over an allowlist, also when the allowlist names a subdomain of a blocked site
-- On iPhone, an allowed site stays closed while a running blocklist covers one of its subdomains. For example, blocking scholar.google.com also closes google.com, because iOS cannot open one without the other
-- While a locked allowlist runs, a new allowlist, or sites you add to another one, cannot open anything until the lock ends
+- Blocks cover more ways around them: common subdomains such as old.reddit.com, sister websites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
+- A running blocklist always wins over an allowlist, even when the allowlist names a subdomain of a blocked website
+- On iPhone, an allowed website stays closed while a running blocklist covers one of its subdomains. For example, blocking scholar.google.com also closes google.com, because iOS cannot open one without the other
+- While a locked allowlist runs, a new allowlist, or websites you add to another one, cannot open anything until the lock ends
 - Starting a list unlocked just before a visit limit no longer avoids the locked block
-- The first visit to a new trigger's site counts
+- The first visit to a new trigger's website counts
 - The helper puts its /etc/hosts entries and firewall rules back when something removes them during a block
 - In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
 
