@@ -128,15 +128,12 @@ public enum SiteCatalog {
         return (Array((listed + others).prefix(screenTimeLimit)), max(0, listed.count - screenTimeLimit))
     }
 
-    /// Domains the Screen Time web filter leaves open. Each one opens its subdomains too, so when a blocklist
-    /// covers one of those, only the `www.` form of the allowed site stays open.
+    /// Domains the Screen Time web filter leaves open. Each one opens its subdomains too, with or without `www.`, and iOS
+    /// ignores every list of blocked sites while only some sites are open. So an allowed site stays closed while a
+    /// blocklist covers one of its subdomains.
     public static func screenTimeDomains(allowing domains: Set<String>, blocking blocked: Set<String>) -> [String] {
-        let blocked = Set(blocked.flatMap(sites(blocking:)))
-        let open = domains.sorted().compactMap { domain -> String? in
-            guard blocked.contains(where: { matches($0, site: domain) }) else { return domain }
-            let www = "www." + domain
-            return blocked.contains { matches(www, site: $0) } ? nil : www
-        }
+        let blocked = blocked.subtracting(neverBlocked).flatMap(sites(blocking:))
+        let open = domains.sorted().filter { site in !blocked.contains { matches($0, site: site) } }
         return Array(open.prefix(screenTimeLimit))
     }
 

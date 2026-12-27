@@ -71,7 +71,7 @@ struct WakePlannerTests {
 
 struct ScreenTimeDomainTests {
     /// How iOS 26.4 matches a filter entry: it drops `www.`, covers subdomains, and compares paths from the start.
-    private func isBlocked(_ url: String, by entries: [String]) -> Bool {
+    private func isCovered(_ url: String, by entries: [String]) -> Bool {
         func parts(_ text: String) -> (host: String, path: String) {
             let text = text.hasPrefix("www.") ? String(text.dropFirst(4)) : text
             let slash = text.firstIndex(of: "/") ?? text.endIndex
@@ -85,13 +85,30 @@ struct ScreenTimeDomainTests {
     func googleSignInStaysReachable(blocked: Set<String>) {
         let entries = SiteCatalog.screenTimeDomains(blocking: blocked).domains
         for url in ["accounts.youtube.com/accounts/SetSID?ssdc=1", "accounts.youtube.com/", "accounts.google.com/", "docs.google.com/"] {
-            #expect(!isBlocked(url, by: entries), "\(url)")
+            #expect(!isCovered(url, by: entries), "\(url)")
         }
         for url in ["m.youtube.com/", "m.youtube.com/watch?v=1", "music.youtube.com/", "tv.youtube.com/", "studio.youtube.com/", "youtu.be/1",
                     "www.youtube.com/watch?v=1", "youtube.com/shorts/1", "www.youtube.com/results?search_query=a", "www.youtube.com/@name/videos",
                     "www.youtube.com/feed/subscriptions", "www.youtube.com/playlist?list=1", "www.youtube.com/channel/1", "www.youtube-nocookie.com/embed/1"] {
-            #expect(isBlocked(url, by: entries), "\(url)")
+            #expect(isCovered(url, by: entries), "\(url)")
         }
+    }
+
+    @Test func anAllowlistNeverOpensABlockedSite() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func openEntries(allowing allowed: [String], blocking blocked: [String]) -> [String] {
+            let lists = [BlocklistConfig(name: "Allow", domains: allowed, mode: .allow), BlocklistConfig(name: "Block", domains: blocked)]
+            let blocks = lists.map { ActiveBlock(list: $0, reason: .manualActivation, startedAt: now, expiresAt: now + 60, isLocked: false) }
+            let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now)
+            return SiteCatalog.screenTimeDomains(allowing: targets.allowedDomains, blocking: targets.blockedDomains)
+        }
+        let allowed = ["google.com", "www.reddit.com", "youtube.com", "x.com", "github.com"]
+        for blocked in ["scholar.google.com", "www.google.com", "old.reddit.com", "music.youtube.com", "youtu.be", "mobile.twitter.com", "x.com"] {
+            let entries = openEntries(allowing: allowed, blocking: [blocked])
+            #expect(!isCovered(blocked + "/", by: entries), "\(blocked)")
+            #expect(isCovered("github.com/", by: entries), "\(blocked)")
+        }
+        #expect(openEntries(allowing: allowed, blocking: ["scholar.google.com"]) == ["github.com", "reddit.com", "x.com", "youtube.com"])
     }
 
     @Test func listedSitesComeBeforeYouTubePagesAndSisterSites() {

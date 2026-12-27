@@ -99,9 +99,11 @@ struct BypassTests {
     }
 
     @Test func screenTimeDoesNotOpenABlockedSubdomain() {
-        #expect(SiteCatalog.screenTimeDomains(allowing: ["google.com", "github.com"], blocking: ["docs.google.com"]) == ["github.com", "www.google.com"])
+        #expect(SiteCatalog.screenTimeDomains(allowing: ["google.com", "github.com"], blocking: ["docs.google.com"]) == ["github.com"])
         #expect(SiteCatalog.screenTimeDomains(allowing: ["google.com"], blocking: ["www.google.com"]).isEmpty)
         #expect(SiteCatalog.screenTimeDomains(allowing: ["google.com"], blocking: ["youtube.com"]) == ["google.com"])
+        // Sign-in sites are never blocked, so listing one does not close the site around it.
+        #expect(SiteCatalog.screenTimeDomains(allowing: ["youtube.com"], blocking: ["accounts.youtube.com"]) == ["youtube.com"])
     }
 
     @Test func strictModeStaysOnUntilTheBlockEnds() {
