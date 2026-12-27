@@ -109,6 +109,6 @@ sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swi
 | `requestEmergencyUnlock` | `blockId` | You ask for an emergency unlock | Starts the 30-minute wait. Ignored if the block is not locked or the week's unlock is used. |
 | `confirmEmergencyUnlock` | `blockId` | You confirm it | Ends the block if the wait is over and the 10 minutes to confirm are not. |
 | `cancelEmergencyUnlock` | None | You choose **Keep Blocking** | Drops the request. |
-| `adoptUnlock` | `BlockRelease` | Sync brings an emergency unlock from another device | Counts it for the week. If emergency unlock is on here, ends the block and keeps its list's schedule quiet until `until`. The other device timed the wait, and the daemon trusts it. |
+| `adoptUnlock` | `BlockRelease` | Sync brings an emergency unlock from another device | Counts it for the week. If emergency unlock is on here and unused this week, ends the block and keeps its list's schedule quiet until `until`. The other device timed the wait, and the daemon trusts it. |
 | `setAppDeletionPrevented` | `isPrevented` | Never. The iPhone app applies it to its own state. | Turns the protection on at once. Turning it off waits for Commitment. |
 | `adoptBlock` | `ActiveBlock` | Sync brings a block from another device | Starts the block, or makes the running one longer or locked. Never makes it weaker. |

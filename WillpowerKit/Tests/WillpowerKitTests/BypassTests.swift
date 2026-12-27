@@ -226,6 +226,18 @@ struct BypassTests {
         #expect(phone.activeBlocks.isEmpty)
     }
 
+    @Test func aSecondUnlockInTheSameWeekEndsNothingOnOtherDevices() {
+        let list = BlocklistConfig(name: "Evenings", domains: ["reddit.com"])
+        let shared = block(list, for: 3 * day)
+        // The Mac used its unlock while it was offline, so the phone could use one too.
+        var mac = WillpowerState(blocklists: [list], activeBlocks: [shared])
+        mac.emergencyUnlockEnabled = true
+        mac.emergencyUnlocks = [now + 600]
+        hearOfUnlock(unlocked(shared, list: list), on: &mac, at: now + 3_600)
+        #expect(mac.activeBlocks == [shared])
+        #expect(EmergencyUnlock.availability(in: mac, now: now + 3_600) == .usedUntil(now + 1_800 + 604_800))
+    }
+
     @Test func anUnlockElsewhereDoesNotOpenADeviceThatHasTheExitOff() {
         let list = BlocklistConfig(name: "Games", domains: ["a.com"])
         let shared = block(list, for: day)

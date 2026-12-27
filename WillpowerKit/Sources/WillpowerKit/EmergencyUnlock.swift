@@ -59,14 +59,16 @@ public enum EmergencyUnlock {
     }
 
     /// Applies an unlock confirmed on another device. A device where the exit is off counts it but keeps its
-    /// blocks, or turning the exit on elsewhere would be a way around that.
+    /// blocks, or turning the exit on elsewhere would be a way around that. So does a device that already
+    /// counted one this week, or keeping one device offline would give the user a second unlock.
     static func adopt(_ release: BlockRelease, state: inout WillpowerState, now: Date) {
         guard isNews(release, to: state, now: now) else { return }
+        let isAvailable = availability(in: state, now: now) == .available
         state.emergencyUnlocks.removeAll { $0.addingTimeInterval(interval) <= now }
         state.emergencyUnlocks.append(release.releasedAt)
         state.emergencyRequest = nil
         state.lastUpdated = now
-        guard state.emergencyUnlockEnabled, release.isLocalOnly != true else { return }
+        guard isAvailable, release.isLocalOnly != true else { return }
 
         // A block limited to this device was a separate decision.
         state.activeBlocks.removeAll { $0.id == release.blockId || (!$0.isLocalOnly && release.covers($0)) }
