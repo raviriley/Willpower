@@ -108,7 +108,8 @@ public enum SiteCatalog {
 
     /// The Screen Time web filter covers subdomains and ignores `www.`, so both `youtube.com` and `www.youtube.com` would
     /// cover accounts.youtube.com and lock people out of Google. No exception can undo that. These entries leave it open.
-    /// iPhones get YouTube from `m.`. The paths are for its desktop pages. Only the desktop home page has no entry.
+    /// iPhones get YouTube from `m.`. The paths are for its desktop pages. The desktop home page has no entry,
+    /// and videos play from it. ARCHITECTURE.md explains why nothing closes it alone.
     private static let youTubeHosts = (subdomains["youtube.com"] ?? []).map { "\($0).youtube.com" }
     private static let youTubePages = ["watch", "shorts", "live", "results", "feed", "playlist", "@", "channel", "c", "user", "embed"]
         .map { "youtube.com/\($0)" }
