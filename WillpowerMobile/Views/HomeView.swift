@@ -1,12 +1,17 @@
 import SwiftUI
 import WillpowerKit
 
+/// The whole app: what is blocked now, and every list. Tapping a list starts it, and its pencil opens it for editing.
 struct HomeView: View {
+    enum Page: Hashable { case list(UUID), settings }
+
     let model: PhoneModel
+    @State var draft: NewList?
+    @State private var path: [Page] = []
     @State private var listToStart: BlocklistConfig?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 AccessWarning(model: model)
 
@@ -16,38 +21,17 @@ struct HomeView: View {
                 }
 
                 ForEach(model.runningBlocks) { block in
-                    Section { BlockCard(model: model, block: block) }
+                    Section { BlockCard(model: model, block: block) { edit(block.blocklistId) } }
                 }
 
-                if !startable.isEmpty {
-                    Section("Start a Block") {
-                        ForEach(startable) { list in
-                            Button { listToStart = list } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(list.name)
-                                            .foregroundStyle(Color.primary)
-                                        Text(phoneContent(of: list, selection: model.selection(for: list.id)))
-                                            .font(.caption)
-                                            .foregroundStyle(Color.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "play.circle.fill")
-                                        .font(.title2)
-                                        .foregroundStyle(.tint)
-                                }
-                            }
-                        }
-                    }
-                }
+                let blocklists = idleLists(.block), allowlists = idleLists(.allow)
+                let hasBoth = !blocklists.isEmpty && !allowlists.isEmpty
+                listSection(hasBoth ? "Blocklists" : nil, blocklists)
+                listSection(hasBoth ? "Allowlists" : nil, allowlists)
 
                 // A row and not an overlay, because warnings and waiting changes can show with it.
-                if model.runningBlocks.isEmpty && startable.isEmpty && model.isAuthorized {
-                    Section {
-                        ContentUnavailableView("Nothing to Block Yet", systemImage: "shield",
-                                               description: Text("Add apps and websites in Lists, then start a block here."))
-                            .listRowBackground(Color.clear)
-                    }
+                if model.runningBlocks.isEmpty && model.lists.isEmpty {
+                    Section { noLists.listRowBackground(Color.clear) }
                 }
 
                 if !model.state.pendingChanges.isEmpty || !model.listsLosingApps.isEmpty {
@@ -61,13 +45,135 @@ struct HomeView: View {
                     }
                 }
             }
+            .contentMargins(.top, 8, for: .scrollContent)
             .navigationTitle("Willpower")
-            .sheet(item: $listToStart) { StartBlockView(model: model, list: $0) }
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Settings", systemImage: "gearshape") { path = [.settings] }
+                }
+                // Keeps the two apart, because they have nothing to do with each other.
+                if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("New List", systemImage: "plus") { newListButtons }
+                }
+            }
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .list(let id): ListEditorView(model: model, listId: id)
+                case .settings: SettingsView(model: model)
+                }
+            }
+        }
+        .sheet(item: $listToStart) { StartBlockView(model: model, list: $0) }
+        .sheet(item: $draft) { NewListView(model: model, pickerHint: $0.pickerHint, list: $0.list) }
+    }
+
+    private func idleLists(_ mode: BlocklistMode) -> [BlocklistConfig] {
+        model.lists.filter { $0.mode == mode && model.block(for: $0.id) == nil }
+    }
+
+    private func edit(_ listId: UUID) { path = [.list(listId)] }
+
+    @ViewBuilder private func listSection(_ title: LocalizedStringKey?, _ lists: [BlocklistConfig]) -> some View {
+        if !lists.isEmpty {
+            Section {
+                ForEach(lists) { list in
+                    ListRow(name: list.name, content: phoneContent(of: list, selection: model.selection(for: list.id)),
+                            onStart: model.hasContent(list) ? { listToStart = list } : nil) { edit(list.id) }
+                }
+            } header: {
+                if let title { Text(title) }
+            }
         }
     }
 
-    private var startable: [BlocklistConfig] {
-        model.lists.filter { model.hasContent($0) && model.block(for: $0.id) == nil }
+    private var noLists: some View {
+        ContentUnavailableView {
+            Label("No Blocklists", systemImage: "shield")
+        } description: {
+            Text("A blocklist groups the apps and websites you want to block together.")
+        } actions: {
+            Menu("New List") { newListButtons }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    @ViewBuilder private var newListButtons: some View {
+        Button("New Blocklist", systemImage: "shield") { draft = .distractingApps }
+        if model.settings.allowlistsEnabled {
+            Button("New Allowlist", systemImage: "checkmark.shield") {
+                draft = NewList(list: BlocklistConfig(name: "New Allowlist", domains: [], mode: .allow))
+            }
+        }
+        Section("Templates") {
+            ForEach(ListMode.forMode(.block).presets) { preset in
+                Button(preset.name, systemImage: preset.icon) {
+                    draft = NewList(list: BlocklistConfig(name: preset.name, domains: preset.domains), pickerHint: preset.pickerHint)
+                }
+            }
+        }
+    }
+}
+
+/// Two buttons side by side. The wide one starts the list, and the pencil edits it.
+struct ListRow: View {
+    let name: String
+    let content: String
+    /// Missing for an empty list. Tapping it opens the editor, because there is nothing to start.
+    let onStart: (() -> Void)?
+    let onEdit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: onStart ?? onEdit) {
+                HStack(spacing: 14) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.title)
+                        .foregroundStyle(onStart == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                        Text(content)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
+                .contentShape(.rect)
+            }
+            .buttonStyle(DimWhenPressed())
+            .accessibilityHint(onStart == nil ? "Opens this list" : "Sets up a block")
+            EditButton(name: name, action: onEdit)
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 8))
+    }
+}
+
+/// Gray, so it does not compete with starting a block.
+struct EditButton: View {
+    let name: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "pencil")
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+                .background(.quaternary, in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(DimWhenPressed())
+        .accessibilityLabel("Edit \(name)")
+    }
+}
+
+/// Two buttons in one row need their own style, or a tap anywhere in the row presses both.
+struct DimWhenPressed: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.4 : 1)
     }
 }
 
@@ -118,6 +224,7 @@ struct AccessWarning: View {
 struct BlockCard: View {
     let model: PhoneModel
     let block: ActiveBlock
+    let onEdit: () -> Void
     @State private var isConfirmingEnd = false
 
     private var selection: AppSelection { model.data.apps.blocks[block.id] ?? AppSelection() }
@@ -132,6 +239,12 @@ struct BlockCard: View {
                     .font(.headline)
                 Spacer()
                 StatusBadge(text: block.isLocked ? "LOCKED" : "ACTIVE", color: block.isLocked ? .red : .orange)
+                if let list = model.list(block.blocklistId) {
+                    EditButton(name: list.name, action: onEdit)
+                        // Under the pencils of the other lists, without making the card taller.
+                        .padding(.vertical, -8)
+                        .padding(.trailing, -8)
+                }
             }
             if let end = block.expiresAt {
                 TimeRemainingView(expiresAt: end)
@@ -142,7 +255,7 @@ struct BlockCard: View {
                 .font(.subheadline)
                 .foregroundStyle(blocksNothingHere ? .orange : .secondary)
             if blocksNothingHere {
-                Text("Pick apps for this list to block them here too.")
+                Text("Edit this list and pick apps to block them here too.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

@@ -5,7 +5,6 @@ import WillpowerKit
 struct NewListView: View {
     let model: PhoneModel
     let pickerHint: String?
-    let onCreate: (UUID) -> Void
     @State var list: BlocklistConfig
 
     @Environment(\.dismiss) private var dismiss
@@ -59,7 +58,6 @@ struct NewListView: View {
                     list.name = name
                     model.create(list, selection: selection)
                     dismiss()
-                    onCreate(list.id)
                 }
             }
         }

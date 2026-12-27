@@ -34,17 +34,15 @@ struct DemoView: View {
         case "setup-access": SetupView(model: model, onFinish: {}, step: .access)
         case "setup-sync": SetupView(model: model, onFinish: {}, step: .sync)
         case "setup-commitment": SetupView(model: model, onFinish: {}, step: .commitment)
-        case "home", "home-empty", "home-waiting": HomeView(model: model)
-        case "lists": ListsView(model: model)
         case "editor": if let list = model.lists.first { NavigationStack { ListEditorView(model: model, listId: list.id) } }
         case "allowlist": if let list = model.lists.last { NavigationStack { ListEditorView(model: model, listId: list.id) } }
         case "delete": Color.clear.sheet(isPresented: .constant(true)) { DeleteConfirmation(list: BlocklistConfig(name: "Games", domains: [], createdAt: .now - 42 * 86_400), now: .now) {} }
         case "disclaimer": Color.clear.sheet(isPresented: .constant(true)) { AllowlistDisclaimer {} }
         case "schedule": ScheduleEditorView(draft: ScheduleDraft(), onSave: { _ in }, onDelete: {})
         case "start": if let list = model.lists.last { StartBlockView(model: model, list: list) }
-        case "settings": SettingsView(model: model)
+        case "settings": NavigationStack { SettingsView(model: model) }
         case "guide": NavigationStack { HardeningGuide(model: model) }
-        default: MainView(model: model)
+        default: HomeView(model: model)
         }
     }
 

@@ -12,82 +12,6 @@ struct NewList: Identifiable {
     static var distractingApps: Self { Self(list: BlocklistConfig(name: "Distracting Apps", domains: [])) }
 }
 
-struct ListsView: View {
-    let model: PhoneModel
-    @State var draft: NewList?
-    @State private var path: [UUID] = []
-
-    var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                ForEach([BlocklistMode.block, .allow], id: \.self) { mode in
-                    let lists = model.lists.filter { $0.mode == mode }
-                    if !lists.isEmpty {
-                        Section(mode == .block ? "Blocklists" : "Allowlists") {
-                            ForEach(lists) { row($0) }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Lists")
-            .navigationDestination(for: UUID.self) { ListEditorView(model: model, listId: $0) }
-            .toolbar {
-                Menu("New List", systemImage: "plus") { newListButtons }
-            }
-            .overlay {
-                if model.lists.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Lists", systemImage: "list.bullet.rectangle")
-                    } description: {
-                        Text("A list groups the apps and websites you want to block together.")
-                    } actions: {
-                        Menu("Create List") { newListButtons }
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
-            }
-        }
-        .sheet(item: $draft) { draft in
-            NewListView(model: model, pickerHint: draft.pickerHint, onCreate: { path = [$0] }, list: draft.list)
-        }
-    }
-
-    private func row(_ list: BlocklistConfig) -> some View {
-        NavigationLink(value: list.id) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(list.name)
-                    Text(phoneContent(of: list, selection: model.selection(for: list.id)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let block = model.block(for: list.id) {
-                    Image(systemName: block.isLocked ? "lock.fill" : "shield.fill")
-                        .foregroundStyle(block.isLocked ? .red : .orange)
-                        .accessibilityLabel(block.isLocked ? "Locked" : "Active")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var newListButtons: some View {
-        Button("New Blocklist", systemImage: "shield") { draft = .distractingApps }
-        if model.settings.allowlistsEnabled {
-            Button("New Allowlist", systemImage: "checkmark.shield") {
-                draft = NewList(list: BlocklistConfig(name: "New Allowlist", domains: [], mode: .allow))
-            }
-        }
-        Section("Templates") {
-            ForEach(ListMode.forMode(.block).presets) { preset in
-                Button(preset.name, systemImage: preset.icon) {
-                    draft = NewList(list: BlocklistConfig(name: preset.name, domains: preset.domains), pickerHint: preset.pickerHint)
-                }
-            }
-        }
-    }
-}
-
 /// A saved list. Every edit counts at once, or waits when Commitment says so.
 struct ListEditorView: View {
     let model: PhoneModel
@@ -96,7 +20,6 @@ struct ListEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var isConfirmingDelete = false
-    @State private var isStarting = false
 
     private var list: BlocklistConfig? { model.list(listId) }
     private var block: ActiveBlock? { model.block(for: listId) }
@@ -130,8 +53,6 @@ struct ListEditorView: View {
                           : "This list is running. Websites you remove are blocked right away.",
                           systemImage: block.isLocked ? "lock.fill" : "shield.fill")
                         .foregroundStyle(.secondary)
-                } else if model.hasContent(list) {
-                    Button("Start Block", systemImage: "play.fill") { isStarting = true }
                 }
             }
 
@@ -161,7 +82,6 @@ struct ListEditorView: View {
             }
         }
         .navigationTitle(list.name)
-        .sheet(isPresented: $isStarting) { StartBlockView(model: model, list: list) }
         .sheet(isPresented: $isConfirmingDelete) {
             DeleteConfirmation(list: list, now: model.now) {
                 model.deleteList(listId)

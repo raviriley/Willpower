@@ -69,25 +69,9 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         if model.hasFinishedSetup {
             // Lists another device shared are ready to use, so show them instead of starting a new one.
-            MainView(model: model, tab: hasJustFinishedSetup ? .lists : .home, startsNewList: hasJustFinishedSetup && model.lists.isEmpty)
+            HomeView(model: model, draft: hasJustFinishedSetup && model.lists.isEmpty ? .distractingApps : nil)
         } else {
             SetupView(model: model) { hasJustFinishedSetup = true }
-        }
-    }
-}
-
-struct MainView: View {
-    enum Page { case home, lists, settings }
-
-    let model: PhoneModel
-    @State var tab = Page.home
-    var startsNewList = false
-
-    var body: some View {
-        TabView(selection: $tab) {
-            Tab("Home", systemImage: "shield.fill", value: .home) { HomeView(model: model) }
-            Tab("Lists", systemImage: "list.bullet.rectangle", value: .lists) { ListsView(model: model, draft: startsNewList ? .distractingApps : nil) }
-            Tab("Settings", systemImage: "gearshape", value: .settings) { SettingsView(model: model) }
         }
     }
 }
