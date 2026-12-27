@@ -272,7 +272,7 @@ struct ListDetailView: View {
     }
 
     private func refreshBrowserAccess() {
-        deniedBrowsers = BrowserMonitor.Browser.deniedAndRunning.map(\.rawValue)
+        Task { deniedBrowsers = await BrowserMonitor.Browser.deniedAndRunning().map(\.rawValue) }
     }
 
     private func loadBlocklistData() {

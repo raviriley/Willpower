@@ -38,9 +38,11 @@ public actor BrowserMonitor {
         }
 
         /// Open browsers whose tabs the user keeps Willpower from reading.
-        public static var deniedAndRunning: [Browser] {
+        public static func deniedAndRunning() async -> [Browser] {
             let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-            return allCases.filter { running.contains($0.bundleIdentifier) && BrowserMonitor.access(for: $0) == .denied }
+            let open = allCases.filter { running.contains($0.bundleIdentifier) }
+            let access = await BrowserMonitor.access(for: open)
+            return open.filter { access[$0] == .denied }
         }
 
         private var currentTab: String {
@@ -78,7 +80,19 @@ public actor BrowserMonitor {
         }
     }
 
-    public nonisolated static func access(for browser: Browser) -> BrowserAccess {
+    private static let accessQueue = DispatchQueue(label: "Willpower.browser-access", qos: .userInitiated)
+
+    /// While macOS asks the user whether any app may control a browser, it answers nobody about that
+    /// browser. On the main thread, that would freeze the app until the user decides.
+    public nonisolated static func access(for browsers: [Browser]) async -> [Browser: BrowserAccess] {
+        await withCheckedContinuation { continuation in
+            accessQueue.async {
+                continuation.resume(returning: Dictionary(uniqueKeysWithValues: browsers.map { ($0, access(for: $0)) }))
+            }
+        }
+    }
+
+    private nonisolated static func access(for browser: Browser) -> BrowserAccess {
         let target = NSAppleEventDescriptor(bundleIdentifier: browser.bundleIdentifier)
         let status = AEDeterminePermissionToAutomateTarget(
             target.aeDesc, typeWildCard, typeWildCard, false

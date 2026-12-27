@@ -28,7 +28,7 @@ struct NewListSheet: View {
         }
         .frame(width: 520, height: 620)
         .interactiveDismissDisabled(list.hasContent)
-        .onAppear { deniedBrowsers = BrowserMonitor.Browser.deniedAndRunning.map(\.rawValue) }
+        .task { deniedBrowsers = await BrowserMonitor.Browser.deniedAndRunning().map(\.rawValue) }
         .task {
             guard list.mode == .block, scan == nil else { return }
             let scan = Task.detached { InstalledApps.all() }

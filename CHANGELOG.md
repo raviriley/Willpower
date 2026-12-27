@@ -27,6 +27,7 @@
 - The helper puts its /etc/hosts entries and firewall rules back when something removes them during a block
 - In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
 - A new trigger starts with a name instead of an error message
+- The window no longer freezes while macOS asks whether an app may control a browser
 - On macOS 26, the duration slider no longer has a black line under it
 
 ### 1.1.0

@@ -353,7 +353,7 @@ struct TriggerDetailView: View {
     }
 
     private func refreshBrowserAccess() {
-        deniedBrowsers = BrowserMonitor.Browser.deniedAndRunning
+        Task { deniedBrowsers = await BrowserMonitor.Browser.deniedAndRunning() }
     }
 
     private func loadTriggerData() {

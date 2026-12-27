@@ -107,9 +107,10 @@ struct SettingsView: View {
                     HStack {
                         Text(browser.rawValue)
                         Spacer()
-                        let access = browserAccess[browser] ?? .notAskedYet
-                        Text(access.label)
-                            .foregroundStyle(access.color)
+                        if let access = browserAccess[browser] {
+                            Text(access.label)
+                                .foregroundStyle(access.color)
+                        }
                     }
                 }
                 if browserAccess.values.contains(where: { $0 == .denied }) {
@@ -302,9 +303,7 @@ struct SettingsView: View {
     }
 
     private func refreshBrowserAccess() {
-        browserAccess = Dictionary(uniqueKeysWithValues: installedBrowsers.map {
-            ($0, BrowserMonitor.access(for: $0))
-        })
+        Task { browserAccess = await BrowserMonitor.access(for: installedBrowsers) }
     }
 
     private var notificationPreference: BlockNotificationPreference {
