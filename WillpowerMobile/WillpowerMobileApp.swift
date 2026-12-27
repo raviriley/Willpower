@@ -56,11 +56,18 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+        .environment(\.openURL, OpenURLAction { _ in
+            Haptic.tap.play()
+            return .systemAction
+        })
+        .onChange(of: model.errorMessage) { _, message in
+            if message != nil { Haptic.error.play() }
+        }
         .alert("Something Went Wrong", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
         )) {
-            Button("OK", role: .cancel) { }
+            Button("OK", role: .cancel) { Haptic.tap.play() }
         } message: {
             Text(model.errorMessage ?? "")
         }

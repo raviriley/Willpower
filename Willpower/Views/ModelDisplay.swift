@@ -150,6 +150,7 @@ struct CommitmentSentence: View {
         Picker("Wait", selection: $delay) { CommitmentChoices(includesOff: false) }
             .labelsHidden()
             .fixedSize()
+            .onChange(of: delay) { Haptic.selection.play() }
     }
 }
 

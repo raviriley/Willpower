@@ -3,7 +3,7 @@ import WillpowerKit
 
 /// The whole app: what is blocked now, and every list. Tapping a list starts it, and its pencil opens it for editing.
 struct HomeView: View {
-    enum Page: Hashable { case list(UUID), settings }
+    enum Page: Hashable { case list(UUID), settings, guide }
 
     let model: PhoneModel
     /// A list the user is still setting up. Nothing is saved until they confirm the review.
@@ -56,16 +56,19 @@ struct HomeView: View {
                 // Keeps the two apart, because they have nothing to do with each other.
                 if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 ToolbarItem(placement: .topBarTrailing) {
-                    newListButton("New List")
+                    newListButton
                 }
             }
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .list(let id): ListEditorView(model: model, listId: id)
                 case .settings: SettingsView(model: model)
+                case .guide: HardeningGuide(model: model)
                 }
             }
         }
+        // Opening a page and going back both count, also with the system's own back button.
+        .onChange(of: path) { Haptic.tap.play() }
         .sheet(item: $listToStart) { StartBlockView(model: model, list: $0) }
         .sheet(item: $draft) { NewListView(model: model, list: $0) }
     }
@@ -76,12 +79,17 @@ struct HomeView: View {
 
     private func edit(_ listId: UUID) { path = [.list(listId)] }
 
+    private func start(_ list: BlocklistConfig) {
+        Haptic.tap.play()
+        listToStart = list
+    }
+
     @ViewBuilder private func listSection(_ title: LocalizedStringKey?, _ lists: [BlocklistConfig]) -> some View {
         if !lists.isEmpty {
             Section {
                 ForEach(lists) { list in
                     ListRow(name: list.name, content: phoneContent(of: list, selection: model.selection(for: list.id)),
-                            onStart: model.hasContent(list) ? { listToStart = list } : nil) { edit(list.id) }
+                            onStart: model.hasContent(list) ? { start(list) } : nil) { edit(list.id) }
                 }
             } header: {
                 if let title { Text(title) }
@@ -95,27 +103,30 @@ struct HomeView: View {
         } description: {
             Text("A blocklist groups the apps and websites you want to block together.")
         } actions: {
-            newListButton("New Blocklist")
-                .labelStyle(.titleOnly)
+            Button("New Blocklist") { create(.block) }
                 .buttonStyle(.borderedProminent)
         }
     }
 
     /// A menu only when there is a choice.
-    @ViewBuilder private func newListButton(_ title: LocalizedStringKey) -> some View {
-        let style = ListMode.forMode(.block)
+    @ViewBuilder private var newListButton: some View {
         if model.settings.allowlistsEnabled {
-            Menu(title, systemImage: "plus") {
-                ForEach([style, ListMode.forMode(.allow)], id: \.mode) { style in
+            Menu("New List", systemImage: "plus") {
+                ForEach([ListMode.forMode(.block), .forMode(.allow)], id: \.mode) { style in
                     Button(style.newLabel, systemImage: style.newIcon) { create(style.mode) }
                 }
             }
+            .menuStyle(.button)
+            .buttonStyle(MenuPress())
         } else {
-            Button(title, systemImage: "plus") { create(.block) }
+            Button("New List", systemImage: "plus") { create(.block) }
         }
     }
 
-    private func create(_ mode: BlocklistMode) { draft = BlocklistConfig(name: "", domains: [], mode: mode) }
+    private func create(_ mode: BlocklistMode) {
+        Haptic.tap.play()
+        draft = BlocklistConfig(name: "", domains: [], mode: mode)
+    }
 }
 
 /// Two buttons side by side. The wide one starts the list, and the pencil edits it.
@@ -172,6 +183,18 @@ struct EditButton: View {
     }
 }
 
+/// SwiftUI does not say when a menu opens, so this plays the haptic for the press that opens it.
+struct MenuPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.tint)
+            .opacity(configuration.isPressed ? 0.4 : 1)
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                if isPressed { Haptic.tap.play() }
+            }
+    }
+}
+
 /// Two buttons in one row need their own style, or a tap anywhere in the row presses both.
 struct DimWhenPressed: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -211,7 +234,10 @@ struct AccessWarning: View {
                         .foregroundStyle(.red)
                     Text("Willpower needs Screen Time access to block apps and websites.")
                         .foregroundStyle(.secondary)
-                    Button("Turn On Access") { Task { await model.requestAuthorization() } }
+                    Button("Turn On Access") {
+                        Haptic.tap.play()
+                        Task { await model.requestAuthorization() }
+                    }
                         .buttonStyle(.borderedProminent)
                 }
                 .padding(.vertical, 4)
@@ -265,21 +291,37 @@ struct BlockCard: View {
         .padding(.vertical, 4)
 
         if block.expiresAt != nil {
-            Menu("Extend") {
+            Menu {
                 ForEach([900, 1_800, 3_600, 7_200], id: \.self) { seconds in
-                    Button("Add \(formatDuration(seconds))") { model.extend(block, seconds: seconds) }
+                    Button("Add \(formatDuration(seconds))") {
+                        Haptic.tap.play()
+                        model.extend(block, seconds: seconds)
+                    }
                 }
+            } label: {
+                // The whole row opens the menu, like the button below it.
+                Text("Extend")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
             }
+            .menuStyle(.button)
+            .buttonStyle(MenuPress())
         }
         if block.isLocked {
             EmergencyUnlockView(viewModel: model, block: block)
         } else {
-            Button("End Block", role: .destructive) { isConfirmingEnd = true }
-                .confirmationDialog("End this block?", isPresented: $isConfirmingEnd, titleVisibility: .visible) {
-                    Button("End Block", role: .destructive) { model.end(block) }
-                } message: {
-                    if model.isSyncOn && !block.isLocalOnly { Text("It ends on your other devices too.") }
+            Button("End Block", role: .destructive) {
+                Haptic.tap.play()
+                isConfirmingEnd = true
+            }
+            .confirmationDialog("End this block?", isPresented: $isConfirmingEnd, titleVisibility: .visible) {
+                Button("End Block", role: .destructive) {
+                    Haptic.tap.play()
+                    model.end(block)
                 }
+            } message: {
+                if model.isSyncOn && !block.isLocalOnly { Text("It ends on your other devices too.") }
+            }
         }
     }
 }
@@ -343,10 +385,16 @@ struct StartBlockView: View {
             .navigationTitle(list.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        Haptic.tap.play()
+                        dismiss()
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
+                    (isLocked ? Haptic.lock : .success).play()
                     model.start(list, seconds: seconds, isLocked: isLocked, isLocalOnly: model.isSyncOn && isLocalOnly)
                     dismiss()
                 } label: {

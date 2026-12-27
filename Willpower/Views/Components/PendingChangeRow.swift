@@ -28,7 +28,10 @@ struct PendingChangeRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Undo", action: onUndo)
+            Button("Undo") {
+                Haptic.tap.play()
+                onUndo()
+            }
         }
         .padding(.vertical, 2)
     }

@@ -35,12 +35,17 @@ struct ListFields: View {
     private var appSection: some View {
         Section("Apps on This Device") {
             AppRows(selection: selection)
-            Button(selection.hasApps ? "Change Apps" : "Choose Apps", systemImage: "square.grid.2x2", action: pickApps)
+            Button(selection.hasApps ? "Change Apps" : "Choose Apps", systemImage: "square.grid.2x2") {
+                Haptic.tap.play()
+                pickApps()
+            }
                 .familyActivityPicker(headerText: pickerHeader, isPresented: $isPickingApps, selection: $picked)
                 .onChange(of: isPickingApps) { _, isOpen in
                     if !isOpen { selectPickedApps() }
                 }
-                .alert("Add Websites by Name", isPresented: $hasLeftOutWebsites) {} message: {
+                .alert("Add Websites by Name", isPresented: $hasLeftOutWebsites) {
+                    Button("OK") { Haptic.tap.play() }
+                } message: {
                     Text("Willpower can't fully block the websites you just picked. Add them under Blocked Websites instead.")
                 }
                 .onChange(of: pickerHint) { _, hint in
@@ -131,12 +136,12 @@ struct ListFields: View {
     private var scheduleSection: some View {
         Section("Schedules") {
             ForEach(list.triggers.filter { $0.type == .scheduleBased }) { trigger in
-                Button { editedSchedule = ScheduleDraft(trigger) } label: {
+                Button { edit(ScheduleDraft(trigger)) } label: {
                     Label(trigger.summary, systemImage: "calendar.badge.clock")
                         .foregroundStyle(trigger.isEnabled ? .primary : .secondary)
                 }
             }
-            Button("Add Schedule", systemImage: "plus") { editedSchedule = ScheduleDraft() }
+            Button("Add Schedule", systemImage: "plus") { edit(ScheduleDraft()) }
                 .sheet(item: $editedSchedule) { draft in
                     ScheduleEditorView(draft: draft) { saveSchedule($0) } onDelete: {
                         change { $0.triggers.removeAll { $0.id == draft.id } }
@@ -149,7 +154,13 @@ struct ListFields: View {
         let result = DomainParser.paste(newDomain, existing: list.domains, exampleDomain: ListMode.forMode(list.mode).domainExample)
         newDomain = result.remainingInput
         domainError = result.error
+        (result.error == nil ? Haptic.tap : .error).play()
         if !result.newDomains.isEmpty { change { $0.domains += result.newDomains } }
+    }
+
+    private func edit(_ schedule: ScheduleDraft) {
+        Haptic.tap.play()
+        editedSchedule = schedule
     }
 
     private func saveSchedule(_ draft: ScheduleDraft) {

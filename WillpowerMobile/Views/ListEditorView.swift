@@ -162,6 +162,7 @@ struct ScheduleEditorView: View {
                 Section { Toggle("Schedule On", isOn: $draft.isEnabled) }
                 if !draft.isNew {
                     Button("Delete Schedule", role: .destructive) {
+                        Haptic.tap.play()
                         onDelete()
                         dismiss()
                     }
@@ -170,9 +171,15 @@ struct ScheduleEditorView: View {
             .navigationTitle(draft.isNew ? "New Schedule" : "Schedule")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        Haptic.tap.play()
+                        dismiss()
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        Haptic.tap.play()
                         onSave(draft)
                         dismiss()
                     }

@@ -46,6 +46,7 @@ struct AllowlistDisclaimer: View {
             .scrollBounceBehavior(.basedOnSize)
             VStack(spacing: 12) {
                 Button {
+                    Haptic.tap.play()
                     onAccept()
                     dismiss()
                 } label: {
@@ -54,7 +55,10 @@ struct AllowlistDisclaimer: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                Button("Cancel") { dismiss() }
+                Button("Cancel") {
+                    Haptic.tap.play()
+                    dismiss()
+                }
                     .buttonStyle(.plain)
                     .font(.footnote)
                     .foregroundStyle(.secondary)

@@ -8,13 +8,7 @@ struct WeekdayPicker: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 ForEach(WeekdayName.all) { day in
-                    Button {
-                        if selectedDays.contains(day.id) {
-                            selectedDays.remove(day.id)
-                        } else {
-                            selectedDays.insert(day.id)
-                        }
-                    } label: {
+                    Button { select(selectedDays.symmetricDifference([day.id])) } label: {
                         Text(day.veryShort)
                             .font(.system(.body, weight: .medium))
                             .frame(width: 36, height: 36)
@@ -28,20 +22,19 @@ struct WeekdayPicker: View {
             }
 
             HStack(spacing: 16) {
-                Button("Weekdays") {
-                    selectedDays = ScheduleBasedTrigger.ScheduleWindow.weekdaysOnly
-                }
-                Button("Weekends") {
-                    selectedDays = ScheduleBasedTrigger.ScheduleWindow.weekendsOnly
-                }
-                Button("Every Day") {
-                    selectedDays = ScheduleBasedTrigger.ScheduleWindow.everyday
-                }
+                Button("Weekdays") { select(ScheduleBasedTrigger.ScheduleWindow.weekdaysOnly) }
+                Button("Weekends") { select(ScheduleBasedTrigger.ScheduleWindow.weekendsOnly) }
+                Button("Every Day") { select(ScheduleBasedTrigger.ScheduleWindow.everyday) }
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.accentColor)
             .font(.caption)
         }
+    }
+
+    private func select(_ days: Set<Int>) {
+        Haptic.selection.play()
+        selectedDays = days
     }
 }
 

@@ -148,6 +148,7 @@ struct DeleteConfirmation: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 20) {
+                // No haptic of its own, because the list's page closes with one.
                 Button("I'm Sure") {
                     dismiss()
                     onDelete()
@@ -155,7 +156,10 @@ struct DeleteConfirmation: View {
                 .buttonStyle(.plain)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                Button { dismiss() } label: {
+                Button {
+                    Haptic.tap.play()
+                    dismiss()
+                } label: {
                     Text("Cancel")
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity)

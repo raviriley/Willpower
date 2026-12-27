@@ -13,7 +13,7 @@ struct SettingsView: View {
             AccessWarning(model: model)
 
             Section {
-                Picker(selection: Binding(get: { model.settings.commitmentDelay }, set: { model.setCommitmentDelay($0) })) {
+                Picker(selection: Binding(get: { model.settings.commitmentDelay }, set: { setCommitmentDelay($0) })) {
                     CommitmentChoices(current: model.settings.commitmentDelay)
                 } label: {
                     Label("Commitment", systemImage: "hourglass")
@@ -29,9 +29,7 @@ struct SettingsView: View {
                 ForEach(model.state.pendingChanges.filter(\.isSetting)) { change in
                     PendingChangeRow(title: change.title(in: model.state), change: change) { model.undo(change) }
                 }
-                NavigationLink {
-                    HardeningGuide(model: model)
-                } label: {
+                NavigationLink(value: HomeView.Page.guide) {
                     Label("Make It Harder to Turn Off", systemImage: "lock.shield")
                 }
             } header: {
@@ -66,6 +64,11 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func setCommitmentDelay(_ seconds: Int) {
+        Haptic.selection.play()
+        model.setCommitmentDelay(seconds)
     }
 }
 

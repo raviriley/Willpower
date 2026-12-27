@@ -106,6 +106,7 @@
 				Utilities/BundleVersion.swift,
 				Utilities/FormatUtilities.swift,
 				Views/Components/EmergencyUnlockView.swift,
+				Views/Components/Haptic.swift,
 				Views/Components/HoldToDelete.swift,
 				Views/Components/PendingChangeRow.swift,
 				Views/Components/StatusBadge.swift,

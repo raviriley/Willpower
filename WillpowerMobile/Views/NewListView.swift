@@ -33,17 +33,31 @@ struct NewListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { if hasContent { isConfirmingDiscard = true } else { dismiss() } }
+                    Button("Cancel") {
+                        Haptic.tap.play()
+                        if hasContent { isConfirmingDiscard = true } else { dismiss() }
+                    }
                         .confirmationDialog("Discard this list?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
-                            Button("Discard List", role: .destructive) { dismiss() }
+                            Button("Discard List", role: .destructive) {
+                                Haptic.tap.play()
+                                dismiss()
+                            }
                         }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Next") { if name.isEmpty { isNaming = true } else { isReviewing = true } }
+                    Button("Next") {
+                        if name.isEmpty {
+                            Haptic.error.play()
+                            isNaming = true
+                        } else {
+                            isReviewing = true
+                        }
+                    }
                         .disabled(!hasContent)
                 }
             }
             .navigationDestination(isPresented: $isReviewing) { review }
+            .onChange(of: isReviewing) { Haptic.tap.play() }
         }
         .interactiveDismissDisabled(hasContent)
     }
@@ -62,6 +76,7 @@ struct NewListView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Create List", systemImage: "checkmark") {
+                    Haptic.success.play()
                     list.name = name
                     model.create(list, selection: selection)
                     dismiss()
@@ -105,6 +120,7 @@ private struct TemplateSection: View {
     }
 
     private func toggle(_ template: ListPreset) {
+        Haptic.selection.play()
         if template.isIn(list) {
             let kept = Set(templates.filter { $0.id != template.id && $0.isIn(list) }.flatMap(\.domains))
             list.domains.removeAll { template.domains.contains($0) && !kept.contains($0) }

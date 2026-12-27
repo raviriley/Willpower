@@ -70,13 +70,19 @@ struct EmergencyUnlockView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .available:
-            Button("Emergency Unlock…") { isConfirmingRequest = true }
+            Button("Emergency Unlock…") {
+                Haptic.tap.play()
+                isConfirmingRequest = true
+            }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
                 .font(.callout)
                 .confirmationDialog("Ask for an emergency unlock?", isPresented: $isConfirmingRequest) {
-                    Button("Start the 30-Minute Wait") { viewModel.requestEmergencyUnlock(of: block) }
-                    Button("Keep Blocking", role: .cancel) { }
+                    Button("Start the 30-Minute Wait") {
+                        Haptic.tap.play()
+                        viewModel.requestEmergencyUnlock(of: block)
+                    }
+                    Button("Keep Blocking", role: .cancel) { Haptic.tap.play() }
                 } message: {
                     Text("The block stays on while you wait. After 30 minutes you have 10 minutes to end it\(isShared ? " on all your devices" : ""). You can end one block a week this way.")
                 }
@@ -97,7 +103,7 @@ struct EmergencyUnlockView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Keep Blocking") { viewModel.cancelEmergencyUnlock() }
+            Button("Keep Blocking", action: keepBlocking)
         }
     }
 
@@ -108,13 +114,21 @@ struct EmergencyUnlockView: View {
                 TimeRemainingView(expiresAt: date, showsEnd: false)
             }
             HStack {
-                Button("Keep Blocking") { viewModel.cancelEmergencyUnlock() }
+                Button("Keep Blocking", action: keepBlocking)
                     .buttonStyle(.borderedProminent)
-                Button("End Block", role: .destructive) { viewModel.confirmEmergencyUnlock(of: block) }
+                Button("End Block", role: .destructive) {
+                    Haptic.tap.play()
+                    viewModel.confirmEmergencyUnlock(of: block)
+                }
             }
             Text("Ending it uses your unlock for this week\(viewModel.isSyncOn ? " on every device" : "").")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func keepBlocking() {
+        Haptic.tap.play()
+        viewModel.cancelEmergencyUnlock()
     }
 }

@@ -43,10 +43,12 @@ struct SetupView: View {
 
     private func askForAccess() {
         guard !isAsking else { return }
+        Haptic.tap.play()
         isAsking = true
         Task {
             if !model.isAuthorized { await model.requestAuthorization() }
             isAsking = false
+            if model.isAuthorized { Haptic.success.play() }
             // Also after a refusal. The app keeps a warning on screen until access is on.
             step = .sync
         }
@@ -135,15 +137,15 @@ struct SetupView: View {
         VStack(spacing: 12) {
             switch step {
             case .welcome:
-                mainButton("Get Started") { step = .access }
+                mainButton("Get Started") { move(to: .access) }
             case .access:
                 EmptyView()
             case .sync:
                 mainButton("Turn On Sync") {
                     model.setSync(true)
-                    step = .commitment
+                    move(to: .commitment)
                 }
-                Button("Not Now") { step = .commitment }
+                Button("Not Now") { move(to: .commitment) }
             case .commitment:
                 mainButton("Turn On Commitment") {
                     model.setAppDeletionPrevented(preventsAppDeletion)
@@ -155,7 +157,13 @@ struct SetupView: View {
         }
     }
 
+    private func move(to next: Step) {
+        Haptic.tap.play()
+        step = next
+    }
+
     private func finish() {
+        Haptic.success.play()
         onFinish()
         model.hasFinishedSetup = true
     }
