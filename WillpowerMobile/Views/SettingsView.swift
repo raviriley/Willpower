@@ -42,6 +42,14 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                NavigationLink(value: HomeView.Page.siteApps) {
+                    Label("Apps for Websites", systemImage: "app.badge.checkmark")
+                }
+            } footer: {
+                Text("Blocks an app whenever its website is blocked.")
+            }
+
             AllowlistSettings(isEnabled: Binding(get: { model.settings.allowlistsEnabled }, set: { model.setAllowlistsEnabled($0) }))
 
             Section {

@@ -28,7 +28,7 @@ struct NewListView: View {
                         .focused($isNaming)
                 }
                 if list.mode == .block { TemplateSection(list: $list, added: { openTemplate = $0 }, removed: removeApps) }
-                ListFields(list: list, selection: selection, commitmentDelay: model.state.commitmentDelay,
+                ListFields(list: list, selection: selection, deviceApps: model.data.apps, commitmentDelay: model.state.commitmentDelay,
                            template: model.isAuthorized ? $openTemplate : .constant(nil),
                            change: { $0(&list) }, select: select)
             }
@@ -87,11 +87,12 @@ struct NewListView: View {
     }
 
     private var review: some View {
-        Form {
+        let blockedApps = selection.union(list.mode == .block ? model.data.apps.desiredApps(blockedWith: list.domains) : AppSelection())
+        return Form {
             AccessWarning(model: model)
-            ListReview(list: list, content: phoneContent(of: list, selection: selection), hasDeviceApps: selection.hasApps,
+            ListReview(list: list, content: phoneContent(of: list, selection: blockedApps), hasDeviceApps: blockedApps.hasApps,
                        commitmentDelay: model.state.commitmentDelay, isSyncOn: model.isSyncOn, now: model.now)
-            if selection.hasApps { Section("Apps") { AppRows(selection: selection) } }
+            if blockedApps.hasApps { Section("Apps") { AppRows(selection: blockedApps) } }
             if !list.domains.isEmpty { Section("Websites") { ForEach(list.domains, id: \.self) { Text($0) } } }
         }
         .navigationTitle("Review")

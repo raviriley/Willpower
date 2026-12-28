@@ -211,6 +211,121 @@ struct DeviceAppRulesTests {
         #expect(rules.lists.isEmpty)
     }
 
+    /// What a visit trigger on a Mac starts. It belongs to no list.
+    private func triggerBlock(_ domains: String..., mode: BlocklistMode = .block) -> ActiveBlock {
+        ActiveBlock(blocklistId: UUID(), domains: domains, mode: mode, startedAt: now, expiresAt: now + 100, reason: .visitCountTrigger)
+    }
+
+    @Test(arguments: [("x.com", true), ("twitter.com", true), ("www.x.com", true), ("mobile.twitter.com", false), ("example.com", false)])
+    func aBlockedWebsiteBringsItsApp(domain: String, isCovered: Bool) {
+        var rules = DeviceAppRules<Apps>()
+        rules.set(Apps("X"), forSite: SiteCatalog.app(for: "twitter.com").site, commitmentDelay: 0, now: now)
+        rules.update(for: WillpowerState(activeBlocks: [triggerBlock(domain)]), now: now)
+        #expect(rules.enforced == (isCovered ? Apps("X") : Apps()))
+        #expect(rules.desiredApps(blockedWith: [domain]) == (isCovered ? Apps("X") : Apps()))
+    }
+
+    @Test func aVisitTriggerOnAMacBlocksTheAppOnThePhone() throws {
+        let pattern = URLPattern(pattern: "x.com/", associatedDomain: "x.com")
+        let trigger = IndependentTrigger(name: "Limit X", urlPatterns: [pattern], maxVisits: 1, blockDurationSeconds: 900)
+        var mac = WillpowerState(independentTriggers: [trigger])
+        _ = DaemonCore.apply(.reportVisit(patternId: pattern.id, url: "https://x.com/a/status/1"), to: &mac, now: now)
+        DaemonCore.tick(&mac, now: now, calendar: TrustedClock.calendar(timeZone: "UTC"))
+
+        var phone = WillpowerState(independentTriggers: [trigger])
+        var rules = DeviceAppRules<Apps>()
+        rules.set(Apps("X"), forSite: "x.com", commitmentDelay: 0, now: now)
+        let shared = SyncSnapshot(lists: [], triggers: [trigger], blocks: SyncSnapshot.shareable(mac.activeBlocks), settings: nil, devices: [])
+        for command in shared.blockCommands(for: phone, ended: [], now: now) { _ = DaemonCore.apply(command, to: &phone, now: now) }
+        rules.update(for: phone, now: now)
+        #expect(rules.enforced == Apps("X"))
+        #expect(phone.name(of: try #require(phone.activeBlocks.first)) == "Limit X")
+        rules.update(for: phone, now: now + 900)
+        #expect(rules.enforced.isEmpty)
+    }
+
+    @Test func blockingAWebsiteCoversTheAppsOfItsSubdomains() {
+        var rules = DeviceAppRules<Apps>()
+        rules.set(Apps("Music"), forSite: "music.youtube.com", commitmentDelay: 0, now: now)
+        #expect(rules.desiredApps(blockedWith: ["youtu.be"]) == Apps("Music"))
+        #expect(rules.desiredApps(blockedWith: ["studio.youtube.com"]).isEmpty)
+    }
+
+    @Test func anAllowlistLeavesAppsOpen() {
+        var rules = DeviceAppRules<Apps>()
+        rules.set(Apps("X"), forSite: "x.com", commitmentDelay: 0, now: now)
+        rules.update(for: WillpowerState(activeBlocks: [triggerBlock("x.com", mode: .allow)]), now: now)
+        #expect(rules.enforced.isEmpty)
+    }
+
+    @Test func aRunningBlockGainsAnAppOfItsWebsiteAndKeepsIt() {
+        var rules = DeviceAppRules<Apps>()
+        let running = WillpowerState(activeBlocks: [triggerBlock("x.com")])
+        rules.update(for: running, now: now)
+        #expect(rules.enforced.isEmpty)
+        rules.set(Apps("X"), forSite: "x.com", commitmentDelay: 0, now: now + 1)
+        rules.update(for: running, now: now + 1)
+        #expect(rules.enforced == Apps("X"))
+        rules.set(Apps(), forSite: "x.com", commitmentDelay: 0, now: now + 2)
+        rules.update(for: running, now: now + 2)
+        #expect(rules.sites.isEmpty)
+        #expect(rules.enforced == Apps("X"))
+        rules.update(for: running, now: now + 100)
+        #expect(rules.enforced.isEmpty)
+    }
+
+    @Test func removingTheAppOfAWebsiteWaits() {
+        var rules = DeviceAppRules<Apps>()
+        rules.set(Apps("X"), forSite: "x.com", commitmentDelay: 60, now: now)
+        #expect(rules.waitingTimes.isEmpty, "adding one does not wait")
+        rules.set(Apps(), forSite: "x.com", commitmentDelay: 60, now: now)
+        #expect(rules.waitingTimes == [now + 60])
+        #expect(rules.desired(forSite: "x.com").isEmpty)
+        #expect(rules.desiredApps(blockedWith: ["x.com"]).isEmpty)
+        rules.apply(ClockCorrection(since: now - 1, until: now + 1, seconds: 30))
+        rules.update(for: WillpowerState(activeBlocks: [triggerBlock("x.com")]), now: now + 60)
+        #expect(rules.enforced == Apps("X"), "a clock correction keeps the full wait")
+        rules.undo(site: "x.com")
+        rules.update(for: WillpowerState(), now: now + 1_000)
+        #expect(rules.sites == ["x.com": Apps("X")])
+    }
+
+    @Test func filesFromBeforeSiteAppsStillOpen() throws {
+        var rules = DeviceAppRules<Apps>()
+        rules.set(Apps("Chess"), for: list.id, commitmentDelay: 0, now: now)
+        rules.update(for: state(blockEnds: now + 100), now: now)
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(rules)) as? [String: Any])
+        json["sites"] = nil
+        json["pendingSites"] = nil
+        let old = try JSONDecoder().decode(DeviceAppRules<Apps>.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old == rules)
+    }
+
+    /// iOS answers "not installed" for every scheme the app does not declare.
+    @Test func theAppDeclaresEveryScheme() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../..")
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: root.appending(path: "WillpowerMobile/Info.plist")), format: nil)
+        let declared = try #require((plist as? [String: Any])?["LSApplicationQueriesSchemes"] as? [String])
+        #expect(declared.sorted() == SiteCatalog.detectableApps.compactMap(\.scheme).sorted())
+        #expect(declared.count <= 25, "the limit for builds with the iOS 27 SDK")
+    }
+
+    @Test func siteAppsComeFromListsTriggersAndBlocks() {
+        let picked = BlocklistConfig(name: "Picked", domains: ["reddit.com"])
+        var state = WillpowerState(
+            blocklists: [BlocklistConfig(name: "Social", domains: ["zeta.example", "twitter.com", "x.com"]), picked,
+                         BlocklistConfig(name: "Allow", domains: ["netflix.com"], mode: .allow)],
+            independentTriggers: [
+                IndependentTrigger(name: "On", urlPatterns: [URLPattern(pattern: "youtube.com/shorts", associatedDomain: "youtube.com")], maxVisits: 1, blockDurationSeconds: 60),
+                IndependentTrigger(name: "Off", urlPatterns: [URLPattern(pattern: "hulu.com", associatedDomain: "hulu.com")], maxVisits: 1, blockDurationSeconds: 60, isEnabled: false)
+            ],
+            activeBlocks: [triggerBlock("tiktok.com")]
+        )
+        state.listsWithDeviceApps = [picked.id]
+        #expect(DaemonCore.siteApps(in: state).map(\.name) == ["Reddit", "TikTok", "X", "YouTube", "zeta.example"])
+        #expect(DaemonCore.siteApps(in: state, withoutOwnApps: true).map(\.name) == ["TikTok", "X", "YouTube", "zeta.example"])
+    }
+
     @Test func desiredListsShowWaitingChanges() {
         let other = BlocklistConfig(name: "Other", domains: ["a.com", "b.com"])
         var state = WillpowerState(blocklists: [other, list], commitmentDelay: 60)

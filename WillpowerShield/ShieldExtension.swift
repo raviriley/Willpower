@@ -47,7 +47,7 @@ final class ShieldExtension: ShieldConfigurationDataSource {
         guard let block = blocks.max(by: { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }) else {
             return "Open Willpower to see when it ends."
         }
-        let name = data.state.blocklists.first { $0.id == block.blocklistId }?.name ?? "A block"
+        let name = data.state.name(of: block) ?? "A block"
         guard let end = block.expiresAt else { return "\(name) is on." }
         let time = end.formatted(date: Calendar.current.isDateInToday(end) ? .omitted : .abbreviated, time: .shortened)
         return "\(name) runs until \(time)."

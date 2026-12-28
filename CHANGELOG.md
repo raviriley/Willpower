@@ -15,6 +15,7 @@
 - Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage
 - A companion app for iPhone and iPad blocks apps and websites with Screen Time
 - On iPhone and iPad, a template also asks for its apps. It opens Apple's app picker and names the ones to choose, such as Instagram and TikTok for Social Media, or the Games category for Gaming. Turning the template off takes them out again
+- On iPhone and iPad, a blocked website can block its app too. Choose the app once under Settings > Apps for Websites. For example, when a trigger on your Mac blocks x.com, the X app is blocked on your iPhone
 - On a Mac, blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
 - Blocking YouTube also blocks YouTube Kids, and the YouTube player on youtube.googleapis.com and youtubeeducation.com
 - Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once

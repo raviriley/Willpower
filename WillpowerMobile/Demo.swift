@@ -41,6 +41,7 @@ struct DemoView: View {
         case "schedule": ScheduleEditorView(draft: ScheduleDraft(), onSave: { _ in }, onDelete: {})
         case "start": if let list = model.lists.last { StartBlockView(model: model, list: list) }
         case "settings": NavigationStack { SettingsView(model: model) }
+        case "site-apps": NavigationStack { SiteAppsView(model: model) }
         case "guide": NavigationStack { HardeningGuide(model: model) }
         default: HomeView(model: model)
         }

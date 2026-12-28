@@ -17,6 +17,12 @@ final class PhoneModel: EmergencyUnlocking {
     var hasFinishedSetup = false {
         didSet { defaults.set(hasFinishedSetup, forKey: Self.setupKey) }
     }
+    /// Websites whose app is on this device, as far as iOS tells.
+    private(set) var installedSites: Set<String> = []
+    /// Websites whose apps the user was asked about, so Home asks once for each.
+    private(set) var offeredSites: Set<String> = [] {
+        didSet { if !Self.isDemo { defaults.set(offeredSites.sorted(), forKey: Self.offeredSitesKey) } }
+    }
     var errorMessage: String?
 
     let cloudSync: CloudSync
@@ -33,6 +39,7 @@ final class PhoneModel: EmergencyUnlocking {
 
     private static let setupKey = "hasFinishedSetup"
     private static let syncKey = "sync"
+    private static let offeredSitesKey = "offeredSites"
 
     #if DEBUG
     static let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
@@ -45,6 +52,7 @@ final class PhoneModel: EmergencyUnlocking {
         cloudSync = CloudSync(storageURL: .applicationSupportDirectory.appending(path: "sync.json"))
         hasFinishedSetup = defaults.bool(forKey: Self.setupKey)
         isSyncOn = defaults.bool(forKey: Self.syncKey)
+        if !Self.isDemo { offeredSites = Set(defaults.stringArray(forKey: Self.offeredSitesKey) ?? []) }
         isAuthorized = Self.isDemo
         update()
         guard !Self.isDemo else { return }
@@ -77,12 +85,14 @@ final class PhoneModel: EmergencyUnlocking {
     func list(_ id: UUID) -> BlocklistConfig? { lists.first { $0.id == id } }
     func block(for listId: UUID) -> ActiveBlock? { runningBlocks.first { $0.blocklistId == listId } }
     func selection(for listId: UUID) -> AppSelection { data.apps.desired(for: listId) }
+    /// The apps picked for a list and the ones its websites bring along.
+    func blockedApps(of list: BlocklistConfig) -> AppSelection {
+        selection(for: list.id).union(data.apps.desiredApps(blockedWith: list.domains))
+    }
     func hasContent(_ list: BlocklistConfig) -> Bool { list.hasContent || !selection(for: list.id).isEmpty }
 
     func name(of block: ActiveBlock) -> String {
-        lists.first { $0.id == block.blocklistId }?.name
-            ?? state.independentTriggers.first { $0.id == block.triggerId }?.name
-            ?? "A block from another device"
+        list(block.blocklistId)?.name ?? state.name(of: block) ?? "A block from another device"
     }
 
     func pendingChange(forList id: UUID) -> PendingChange? {
@@ -92,6 +102,23 @@ final class PhoneModel: EmergencyUnlocking {
     /// Lists with apps or picked websites that stay blocked until the wait is over.
     var listsLosingApps: [(list: BlocklistConfig, appliesAt: Date)] {
         lists.compactMap { list in data.apps.pending[list.id].map { (list, $0.appliesAt) } }
+    }
+
+    /// Every website that can be blocked here, and ones that already have an app.
+    var siteApps: [SiteApp] {
+        let sites = Set(data.apps.sites.keys).union(data.apps.pendingSites.keys)
+        return DaemonCore.sorted(Set(DaemonCore.siteApps(in: state)).union(sites.map(SiteCatalog.app(for:))))
+    }
+
+    /// Installed apps that stay open while their website is blocked, and that the user was not asked about yet.
+    var appsToOffer: [SiteApp] {
+        DaemonCore.siteApps(in: state, withoutOwnApps: true).filter {
+            installedSites.contains($0.site) && data.apps.desired(forSite: $0.site).isEmpty && !offeredSites.contains($0.site)
+        }
+    }
+
+    var sitesLosingApps: [(app: SiteApp, appliesAt: Date)] {
+        siteApps.compactMap { app in data.apps.pendingSites[app.site].map { (app, $0.appliesAt) } }
     }
 
     // MARK: Changing
@@ -116,6 +143,15 @@ final class PhoneModel: EmergencyUnlocking {
 
     private func send(_ command: DaemonCommand, ended: [UUID] = []) {
         update(ended: ended) { data, now in _ = DaemonCore.apply(command, to: &data.state, now: now) }
+    }
+
+    /// Apple deprecated `canOpenURL` in iOS 27, where it still works. If it stops, Home offers nothing, and the user can
+    /// still choose every app in Settings.
+    func findInstalledApps() {
+        let installed = Set(SiteCatalog.detectableApps.filter { app in
+            Self.isDemo || app.scheme.flatMap { URL(string: "\($0)://") }.map(UIApplication.shared.canOpenURL) == true
+        }.map(\.site))
+        if installed != installedSites { installedSites = installed }
     }
 
     /// Called while the app is open, and when iOS wakes it in the background.
@@ -153,6 +189,21 @@ final class PhoneModel: EmergencyUnlocking {
 
     func undoSelection(for listId: UUID) {
         update { data, _ in data.apps.undo(listId) }
+    }
+
+    func setSelection(_ selection: AppSelection, for app: SiteApp) {
+        update { data, now in
+            data.apps.set(selection, forSite: app.site, commitmentDelay: data.state.commitmentDelay, now: now)
+        }
+    }
+
+    func undoSelection(for app: SiteApp) {
+        update { data, _ in data.apps.undo(site: app.site) }
+    }
+
+    func stopOffering(_ apps: [SiteApp]) {
+        let sites = Set(apps.map(\.site))
+        if !sites.isSubset(of: offeredSites) { offeredSites.formUnion(sites) }
     }
 
     func start(_ list: BlocklistConfig, seconds: Int, isLocked: Bool, isLocalOnly: Bool) {

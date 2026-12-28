@@ -3,7 +3,7 @@ import WillpowerKit
 
 /// The whole app: what is blocked now, and every list. Tapping a list starts it, and its pencil opens it for editing.
 struct HomeView: View {
-    enum Page: Hashable { case list(UUID), settings, guide }
+    enum Page: Hashable { case list(UUID), siteApps, settings, guide }
 
     let model: PhoneModel
     /// A list the user is still setting up. Nothing is saved until they confirm the review.
@@ -25,6 +25,13 @@ struct HomeView: View {
                     Section { BlockCard(model: model, block: block) { edit(block.blocklistId) } }
                 }
 
+                let offered = model.isAuthorized ? model.appsToOffer : []
+                if !offered.isEmpty {
+                    Section {
+                        SiteAppOffer(apps: offered) { path = [.siteApps] } onDecline: { model.stopOffering(offered) }
+                    }
+                }
+
                 let blocklists = idleLists(.block), allowlists = idleLists(.allow)
                 let hasBoth = !blocklists.isEmpty && !allowlists.isEmpty
                 listSection(hasBoth ? "Blocklists" : nil, blocklists)
@@ -35,13 +42,16 @@ struct HomeView: View {
                     Section { noLists.listRowBackground(Color.clear) }
                 }
 
-                if !model.state.pendingChanges.isEmpty || !model.listsLosingApps.isEmpty {
+                if !model.state.pendingChanges.isEmpty || !model.listsLosingApps.isEmpty || !model.sitesLosingApps.isEmpty {
                     Section("Waiting Changes") {
                         ForEach(model.state.pendingChanges) { change in
                             PendingChangeRow(title: change.title(in: model.state), change: change) { model.undo(change) }
                         }
                         ForEach(model.listsLosingApps, id: \.list.id) { list, appliesAt in
                             PendingChangeRow(title: "Remove apps from \(list.name)", appliesAt: appliesAt) { model.undoSelection(for: list.id) }
+                        }
+                        ForEach(model.sitesLosingApps, id: \.app) { app, appliesAt in
+                            PendingChangeRow(title: "Remove the app for \(app.name)", appliesAt: appliesAt) { model.undoSelection(for: app) }
                         }
                     }
                 }
@@ -62,6 +72,7 @@ struct HomeView: View {
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .list(let id): ListEditorView(model: model, listId: id)
+                case .siteApps: SiteAppsView(model: model)
                 case .settings: SettingsView(model: model)
                 case .guide: HardeningGuide(model: model)
                 }
@@ -88,7 +99,7 @@ struct HomeView: View {
         if !lists.isEmpty {
             Section {
                 ForEach(lists) { list in
-                    ListRow(name: list.name, content: phoneContent(of: list, selection: model.selection(for: list.id)),
+                    ListRow(name: list.name, content: phoneContent(of: list, selection: model.blockedApps(of: list)),
                             onStart: model.hasContent(list) ? { start(list) } : nil) { edit(list.id) }
                 }
             } header: {

@@ -54,6 +54,7 @@ List the source files with `git ls-files '*.swift'`.
 - `WillpowerKit/Sources/WillpowerKit/TabRules.swift`: which browser tabs a block covers.
 - `WillpowerKit/Sources/WillpowerKit/SyncLedger.swift`: what to sync and how to merge it. `Sources/WillpowerSync/CloudSync.swift` moves it through CloudKit.
 - `WillpowerKit/Sources/WillpowerKit/WakePlanner.swift` and `DeviceAppRules.swift`: the iPhone's wake times and per-device apps.
+- `WillpowerKit/Sources/WillpowerKit/SiteApps.swift`: which app belongs to a website. Its URL schemes must match `LSApplicationQueriesSchemes` in `WillpowerMobile/Info.plist`.
 - `WillpowerKit/Sources/WillpowerKit/IPCManager.swift`: the IPC folder, `state.json`, `heartbeat`, and the command queue.
 - `WillpowerKit/Sources/WillpowerKit/HostsManager.swift`: the `/etc/hosts` section.
 - `WillpowerKit/Sources/WillpowerKit/PacketFilterManager.swift`: the `com.willpower` PF anchor.
@@ -69,6 +70,7 @@ List the source files with `git ls-files '*.swift'`.
 - `Willpower/AppEnforcer.swift`: warns before blocked apps close.
 - `WillpowerMobile/PhoneModel.swift`: the iPhone app's state and commands.
 - `WillpowerMobile/Views/HomeView.swift`: the iPhone's main screen, with running blocks, every list, and the way to Settings.
+- `WillpowerMobile/Views/SiteAppsView.swift`: where the user chooses the app for each website, and the offer on Home.
 - `Willpower/Views/Components/Haptic.swift`: what each button on the iPhone feels like. Every new button there needs one. Switches and wheel pickers play their own.
 - `WillpowerMobile/ReturnToWillpowerIntent.swift`: the Shortcuts action that leaves Settings during a locked block. `Views/HardeningGuide.swift` explains its setup.
 - `WillpowerMobileShared/PhoneStore.swift` and `PhoneEnforcer.swift`: the iPhone's saved state and Screen Time settings.

@@ -42,8 +42,9 @@ To build from source, see [DEVELOPMENT.md](DEVELOPMENT.md).
 - On an iPhone, anyone who can open Settings can turn off Willpower's Screen Time access, which ends its blocks. iOS gives apps no way to prevent this by themselves. When it happens, your other devices show a warning, and your Mac reminds you every day. **Settings** > **Make It Harder to Turn Off** in the iPhone app explains two ways to prevent it:
 	- On iOS 26.4 or later, have someone you trust set the Screen Time passcode and turn on Content & Privacy Restrictions.
 	- Add a Shortcuts automation that brings you back to Willpower when you open Settings during a locked block. Settings still shows for a moment, so this is weaker.
-- On an iPhone or iPad, you may not be able to sign in to a Google account while you block youtube.com, because iOS also blocks the YouTube address that Google sign-in uses. Blocking youtube.com does not block the YouTube app. Add the app to your list too.
-- An iPhone blocks at most 50 websites at a time. Keywords and visit-count triggers work only on a Mac, and you pick apps on each device.
+- On an iPhone or iPad, you may not be able to sign in to a Google account while you block youtube.com, because iOS also blocks the YouTube address that Google sign-in uses.
+- On an iPhone or iPad, blocking a website does not block its app until you choose the app once under **Settings** > **Apps for Websites**. After that, every block of the website covers the app too, including blocks that a trigger on your Mac starts. iOS does not let Willpower find the app by itself.
+- An iPhone blocks at most 50 websites at a time. Keywords and visit counting work only on a Mac, and you pick apps on each device.
 - An administrator can end any block by stopping the helper and removing Willpower's entries from `/etc/hosts` and its PF rules. [Uninstall Willpower](#uninstall-willpower) lists the commands.
 
 ## Uninstall Willpower

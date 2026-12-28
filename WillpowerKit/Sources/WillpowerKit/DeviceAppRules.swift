@@ -8,7 +8,7 @@ public protocol DeviceAppSelection: Codable, Equatable {
     func covers(_ other: Self) -> Bool
 }
 
-/// The device's own apps per blocklist, under the same rules as the rest of a list: additions apply at once,
+/// The device's own apps per blocklist and per website, under the same rules as the rest of a list: additions apply at once,
 /// removals wait for the commitment period, and a running block never loses an app.
 public struct DeviceAppRules<Selection: DeviceAppSelection>: Codable, Equatable {
     public struct Pending: Codable, Equatable {
@@ -19,39 +19,76 @@ public struct DeviceAppRules<Selection: DeviceAppSelection>: Codable, Equatable 
 
     public private(set) var lists: [UUID: Selection] = [:]
     public private(set) var pending: [UUID: Pending] = [:]
+    /// The apps of a website, by `SiteApp.site`. Every block that covers the website holds them too, also one that belongs to
+    /// no list here, such as a block that a visit trigger on a Mac started.
+    public private(set) var sites: [String: Selection] = [:]
+    public private(set) var pendingSites: [String: Pending] = [:]
     /// What each running block holds, by block.
     public private(set) var blocks: [UUID: Selection] = [:]
 
     public init() {}
+
+    /// Files from before `sites` lack those keys.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        lists = try container.decode([UUID: Selection].self, forKey: .lists)
+        pending = try container.decode([UUID: Pending].self, forKey: .pending)
+        sites = try container.decodeIfPresent([String: Selection].self, forKey: .sites) ?? [:]
+        pendingSites = try container.decodeIfPresent([String: Pending].self, forKey: .pendingSites) ?? [:]
+        blocks = try container.decode([UUID: Selection].self, forKey: .blocks)
+    }
 
     /// What the user picked last.
     public func desired(for listId: UUID) -> Selection {
         pending[listId]?.desired ?? lists[listId] ?? Selection()
     }
 
+    public func desired(forSite site: String) -> Selection {
+        pendingSites[site]?.desired ?? sites[site] ?? Selection()
+    }
+
+    /// The apps that come along when a block covers `domains`, as the user picked them last.
+    public func desiredApps(blockedWith domains: [String]) -> Selection {
+        Self.apps(in: sites.merging(pendingSites.mapValues(\.desired)) { $1 }, blockedWith: domains)
+    }
+
+    /// When the waiting removals apply.
+    public var waitingTimes: [Date] { pending.values.map(\.appliesAt) + pendingSites.values.map(\.appliesAt) }
+
     public mutating func set(_ desired: Selection, for listId: UUID, commitmentDelay: Int, now: Date) {
-        let current = lists[listId] ?? Selection()
-        guard commitmentDelay > 0, !desired.covers(current) else {
-            lists[listId] = desired
-            pending[listId] = nil
+        Self.set(desired, for: listId, in: &lists, pending: &pending, commitmentDelay: commitmentDelay, now: now)
+    }
+
+    public mutating func set(_ desired: Selection, forSite site: String, commitmentDelay: Int, now: Date) {
+        Self.set(desired, for: site, in: &sites, pending: &pendingSites, commitmentDelay: commitmentDelay, now: now)
+    }
+
+    private static func set<Key>(_ desired: Selection, for key: Key, in current: inout [Key: Selection], pending: inout [Key: Pending],
+                                 commitmentDelay: Int, now: Date) {
+        let inForce = current[key] ?? Selection()
+        guard commitmentDelay > 0, !desired.covers(inForce) else {
+            current[key] = desired
+            pending[key] = nil
             return
         }
-        lists[listId] = current.union(desired)
+        current[key] = inForce.union(desired)
         // Picking more while a removal waits must not restart the wait. Removing more must.
-        let keepsTime = pending[listId].map { desired.covers($0.desired) } ?? false
+        let keepsTime = pending[key].map { desired.covers($0.desired) } ?? false
         if keepsTime {
-            pending[listId]?.desired = desired
+            pending[key]?.desired = desired
         } else {
-            pending[listId] = Pending(desired: desired, requestedAt: now, appliesAt: now.addingTimeInterval(TimeInterval(commitmentDelay)))
+            pending[key] = Pending(desired: desired, requestedAt: now, appliesAt: now.addingTimeInterval(TimeInterval(commitmentDelay)))
         }
     }
 
     /// Call when `WillpowerState.advanceClock` corrects the time, so a removal that waits keeps its full wait.
     public mutating func apply(_ correction: ClockCorrection) {
-        pending = pending.mapValues {
-            Pending(desired: $0.desired, requestedAt: correction.shift($0.requestedAt, from: $0.requestedAt),
-                    appliesAt: correction.shift($0.appliesAt, from: $0.requestedAt))
+        func shift(_ change: Pending) -> Pending {
+            Pending(desired: change.desired, requestedAt: correction.shift(change.requestedAt, from: change.requestedAt),
+                    appliesAt: correction.shift(change.appliesAt, from: change.requestedAt))
         }
+        pending = pending.mapValues(shift)
+        pendingSites = pendingSites.mapValues(shift)
     }
 
     /// Drops the waiting removal and keeps what is in force.
@@ -59,22 +96,42 @@ public struct DeviceAppRules<Selection: DeviceAppSelection>: Codable, Equatable 
         pending[listId] = nil
     }
 
+    public mutating func undo(site: String) {
+        pendingSites[site] = nil
+    }
+
     /// Call after every change to `state`, before the next one, so a block that just started picks up its apps.
     public mutating func update(for state: WillpowerState, now: Date) {
-        for (listId, change) in pending where change.appliesAt <= now {
-            lists[listId] = change.desired
-            pending[listId] = nil
-        }
+        Self.applyDueChanges(to: &lists, pending: &pending, now: now)
+        Self.applyDueChanges(to: &sites, pending: &pendingSites, now: now)
         let known = Set(state.blocklists.map(\.id))
         lists = lists.filter { known.contains($0.key) && !$0.value.isEmpty }
         pending = pending.filter { known.contains($0.key) }
+        // These stay without a list, because the next block of the website may come from another device.
+        sites = sites.filter { !$0.value.isEmpty }
 
         var held: [UUID: Selection] = [:]
         for block in state.activeBlocks where block.isRunning(at: now) && block.mode == .block {
-            let selection = (blocks[block.id] ?? Selection()).union(lists[block.blocklistId] ?? Selection())
+            let selection = (blocks[block.id] ?? Selection())
+                .union(lists[block.blocklistId] ?? Selection())
+                .union(Self.apps(in: sites, blockedWith: block.domains))
             if !selection.isEmpty { held[block.id] = selection }
         }
         blocks = held
+    }
+
+    private static func applyDueChanges<Key>(to current: inout [Key: Selection], pending: inout [Key: Pending], now: Date) {
+        for (key, change) in pending where change.appliesAt <= now {
+            current[key] = change.desired
+            pending[key] = nil
+        }
+    }
+
+    private static func apps(in sites: [String: Selection], blockedWith domains: [String]) -> Selection {
+        guard !sites.isEmpty else { return Selection() }
+        let blocked = Set(domains.compactMap { DomainParser.hostName($0) }.flatMap(SiteCatalog.sites(blocking:)))
+        return sites.filter { site, _ in blocked.contains { SiteCatalog.matches(site, site: $0) } }
+            .values.reduce(Selection()) { $0.union($1) }
     }
 
     /// Everything the running blocks cover.

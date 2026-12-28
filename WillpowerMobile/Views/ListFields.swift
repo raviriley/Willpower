@@ -8,6 +8,8 @@ import WillpowerKit
 struct ListFields: View {
     let list: BlocklistConfig
     let selection: AppSelection
+    /// Has the apps that come along with the websites of the list.
+    let deviceApps: DeviceAppRules<AppSelection>
     var block: ActiveBlock?
     let commitmentDelay: Int
     /// Opens the app picker for this template when it is set, and clears it when the picker closes.
@@ -35,6 +37,7 @@ struct ListFields: View {
     private var appSection: some View {
         Section {
             AppRows(selection: selection)
+            AppRows(selection: deviceApps.desiredApps(blockedWith: list.domains).subtracting(selection), note: "Blocked with its website")
             Button(selection.hasApps ? "Change Apps" : "Choose Apps", systemImage: "square.grid.2x2") {
                 Haptic.tap.play()
                 pickApps()
@@ -57,7 +60,7 @@ struct ListFields: View {
             Text("Apps on This Device")
         } footer: {
             // iOS does not tell which apps were picked, so this cannot check whether YouTube is one of them.
-            if list.domains.contains(where: SiteCatalog.isYouTube) {
+            if list.domains.contains(where: SiteCatalog.isYouTube), deviceApps.desired(forSite: "youtube.com").isEmpty {
                 Text("This list blocks YouTube in browsers. To block the YouTube app, choose it here.")
             }
         }
@@ -196,11 +199,37 @@ private extension ListPreset {
 /// Only iOS knows the names behind the tokens, so it draws these labels.
 struct AppRows: View {
     let selection: AppSelection
+    var note: String?
 
     var body: some View {
         // The app loads the selection again every few seconds, so its own order would move the rows each time.
-        ForEach(selection.categories.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
-        ForEach(selection.apps.inStableOrder, id: \.self) { token in SteadyLabel { Label(token) } }
+        ForEach(selection.categories.inStableOrder, id: \.self) { token in row { Label(token) } }
+        ForEach(selection.apps.inStableOrder, id: \.self) { token in row { Label(token) } }
+    }
+
+    @ViewBuilder private func row(@ViewBuilder _ label: @escaping () -> some View) -> some View {
+        if let note {
+            SteadyLabel(label: label).labelStyle(NotedLabelStyle(note: note))
+        } else {
+            SteadyLabel(label: label)
+        }
+    }
+}
+
+/// Puts a note under the title of a label.
+private struct NotedLabelStyle: LabelStyle {
+    let note: String
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 16) {
+            configuration.icon
+            VStack(alignment: .leading, spacing: 2) {
+                configuration.title
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

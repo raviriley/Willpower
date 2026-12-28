@@ -50,6 +50,7 @@ struct RootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            model.findInstalledApps()
             if model.cloudSync.isOn { Task { await model.cloudSync.refresh() } }
             while !Task.isCancelled {
                 await model.refresh()

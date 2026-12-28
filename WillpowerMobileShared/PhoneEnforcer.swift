@@ -59,7 +59,7 @@ nonisolated enum PhoneEnforcer {
 
     private static func planWakes(_ data: PhoneData, now: Date) -> Bool {
         let center = DeviceActivityCenter()
-        let plan = WakePlanner.plan(for: data.state, otherTimes: data.apps.pending.values.map(\.appliesAt), now: now, calendar: .current)
+        let plan = WakePlanner.plan(for: data.state, otherTimes: data.apps.waitingTimes, now: now, calendar: .current)
         let watched = Set(center.activities.map(\.rawValue))
         let stale = watched.subtracting(plan.wakes.map(\.name))
         if !stale.isEmpty { center.stopMonitoring(stale.map { DeviceActivityName($0) }) }

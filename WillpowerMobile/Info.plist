@@ -8,6 +8,33 @@
     </array>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>aiv</string>
+        <string>barcelona</string>
+        <string>bluesky</string>
+        <string>discord</string>
+        <string>disneyplus</string>
+        <string>fb</string>
+        <string>fb-messenger</string>
+        <string>hbomax</string>
+        <string>hulu</string>
+        <string>instagram</string>
+        <string>linkedin</string>
+        <string>nflx</string>
+        <string>pinterest</string>
+        <string>reddit</string>
+        <string>roblox</string>
+        <string>snapchat</string>
+        <string>snssdk1233</string>
+        <string>spotify</string>
+        <string>tumblr</string>
+        <string>twitch</string>
+        <string>twitter</string>
+        <string>whatsapp</string>
+        <string>youtube</string>
+        <string>youtubemusic</string>
+    </array>
     <key>UIBackgroundModes</key>
     <array>
         <string>fetch</string>
