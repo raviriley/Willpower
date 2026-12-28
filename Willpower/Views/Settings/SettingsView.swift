@@ -16,7 +16,6 @@ struct SettingsView: View {
     @State private var isShowingResetConfirmation = false
     @State private var isShowingImportSheet = false
     @State private var launchAtLogin = false
-    @State private var browserAccess: [BrowserMonitor.Browser: BrowserAccess] = [:]
     @State private var dailyResetTime: Date = Calendar.current.date(bySettingHour: 5, minute: 0, second: 0, of: Date()) ?? Date()
 
     var body: some View {
@@ -102,28 +101,7 @@ struct SettingsView: View {
                 Text("Status")
             }
 
-            Section {
-                ForEach(installedBrowsers, id: \.self) { browser in
-                    HStack {
-                        Text(browser.rawValue)
-                        Spacer()
-                        if let access = browserAccess[browser] {
-                            Text(access.label)
-                                .foregroundStyle(access.color)
-                        }
-                    }
-                }
-                if browserAccess.values.contains(where: { $0 == .denied }) {
-                    Button("Open Automation Settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
-                    }
-                }
-            } header: {
-                Text("Browser Access")
-            } footer: {
-                Text("Visit-count triggers and keywords need access to browser tabs.")
-            }
-            .onAppear(perform: refreshBrowserAccess)
+            BrowserAccessSection()
 
             CommitmentSection(viewModel: viewModel)
 
@@ -261,9 +239,6 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshBrowserAccess()
-        }
         .onAppear {
             loadLaunchAtLoginState()
             Task { await viewModel.refreshNotificationPermission() }
@@ -294,16 +269,6 @@ struct SettingsView: View {
         ) { result in
             handleImport(result)
         }
-    }
-
-    private var installedBrowsers: [BrowserMonitor.Browser] {
-        BrowserMonitor.Browser.allCases.filter {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleIdentifier) != nil
-        }
-    }
-
-    private func refreshBrowserAccess() {
-        Task { browserAccess = await BrowserMonitor.access(for: installedBrowsers) }
     }
 
     private var notificationPreference: BlockNotificationPreference {
@@ -411,26 +376,6 @@ struct SettingsView: View {
 
         for trigger in viewModel.independentTriggers {
             viewModel.deleteIndependentTrigger(trigger)
-        }
-    }
-}
-
-private extension BrowserAccess {
-    var label: String {
-        switch self {
-        case .allowed: "Allowed"
-        case .denied: "Denied"
-        case .notAskedYet: "Not Asked Yet"
-        case .notRunning: "Not Running"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .allowed: .green
-        case .denied: .red
-        case .notAskedYet: .orange
-        case .notRunning: .secondary
         }
     }
 }

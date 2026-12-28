@@ -5,13 +5,6 @@ import ApplicationServices
 
 private let logger = WillpowerLogger.browser
 
-public enum BrowserAccess: Sendable {
-    case allowed
-    case denied
-    case notAskedYet
-    case notRunning
-}
-
 public actor BrowserMonitor {
 
     public enum Browser: String, CaseIterable, Sendable {
@@ -41,8 +34,8 @@ public actor BrowserMonitor {
         public static func deniedAndRunning() async -> [Browser] {
             let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
             let open = allCases.filter { running.contains($0.bundleIdentifier) }
-            let access = await BrowserMonitor.access(for: open)
-            return open.filter { access[$0] == .denied }
+            let statuses = await BrowserMonitor.statuses(of: open)
+            return open.filter { statuses[$0]?.access == .denied }
         }
 
         private var currentTab: String {
@@ -94,28 +87,39 @@ public actor BrowserMonitor {
 
     /// While macOS asks the user whether any app may control a browser, it answers nobody about that
     /// browser. On the main thread, that would freeze the app until the user decides.
-    public nonisolated static func access(for browsers: [Browser]) async -> [Browser: BrowserAccess] {
+    public nonisolated static func statuses(of browsers: [Browser]) async -> [Browser: BrowserStatus] {
         await withCheckedContinuation { continuation in
             accessQueue.async {
-                continuation.resume(returning: Dictionary(uniqueKeysWithValues: browsers.map { ($0, access(for: $0)) }))
+                continuation.resume(returning: Dictionary(uniqueKeysWithValues: browsers.map {
+                    ($0, status(of: $0, askUser: false))
+                }))
             }
         }
     }
 
-    private nonisolated static func access(for browser: Browser) -> BrowserAccess {
-        let target = NSAppleEventDescriptor(bundleIdentifier: browser.bundleIdentifier)
-        let status = AEDeterminePermissionToAutomateTarget(
-            target.aeDesc, typeWildCard, typeWildCard, false
-        )
-        switch status {
-        case noErr: return .allowed
-        case OSStatus(errAEEventNotPermitted): return .denied
-        case OSStatus(errAEEventWouldRequireUserConsent): return .notAskedYet
-        case OSStatus(procNotFound): return .notRunning
-        default:
-            logger.error("Unexpected Automation status for \(browser.rawValue): \(status)")
-            return .notAskedYet
+    /// Has macOS ask the user whether Willpower may control the browser. macOS asks only once, and only
+    /// about an open browser, so this opens a closed one behind the other windows. Returns after the user answers.
+    public nonisolated static func requestAccess(to browser: Browser) async -> BrowserStatus {
+        let isRunning = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == browser.bundleIdentifier }
+        if !isRunning, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleIdentifier) {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+            } catch {
+                logger.error("Could not open \(browser.rawValue) to check access: \(error.localizedDescription)")
+            }
         }
+        return await withCheckedContinuation { continuation in
+            accessQueue.async { continuation.resume(returning: status(of: browser, askUser: true)) }
+        }
+    }
+
+    /// Call it on `accessQueue`, which also keeps two answers from being saved at once.
+    private nonisolated static func status(of browser: Browser, askUser: Bool) -> BrowserStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: browser.bundleIdentifier)
+        let reply = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, askUser)
+        return BrowserAccessMemory(defaults: .standard).status(of: browser.bundleIdentifier, reply: reply)
     }
 
     public struct BrowserTab: Sendable {
@@ -144,8 +148,8 @@ public actor BrowserMonitor {
     private var redirected: [Browser: String] = [:]
 
     /// The last known answers. The poll never waits for new ones, because macOS can hold them back.
-    private var knownAccess: [Browser: BrowserAccess] = [:]
-    private var isCheckingAccess = false
+    private var knownStatuses: [Browser: BrowserStatus] = [:]
+    private var isCheckingStatuses = false
 
     private let deduplicationInterval: TimeInterval = 30.0
 
@@ -213,10 +217,11 @@ public actor BrowserMonitor {
         // triggers and keywords, which need tabs, may cause the question.
         let needsTabs = !patterns.isEmpty || tabRules?.hasKeywords == true
         let running = Browser.allCases.filter(isAppRunning)
-        if !needsTabs { refreshKnownAccess(for: running) }
+        // Also when tabs are read anyway, so Settings knows the answer once the browser is closed.
+        refreshKnownStatuses(of: running)
 
         for browser in running {
-            guard needsTabs || knownAccess[browser] == .allowed else { continue }
+            guard needsTabs || knownStatuses[browser]?.canReadTabs == true else { continue }
 
             if let tab = await getActiveTab(browser: browser) {
                 await checkPatternMatches(for: tab)
@@ -225,12 +230,12 @@ public actor BrowserMonitor {
         }
     }
 
-    private func refreshKnownAccess(for browsers: [Browser]) {
-        guard !isCheckingAccess else { return }
-        isCheckingAccess = true
+    private func refreshKnownStatuses(of browsers: [Browser]) {
+        guard !isCheckingStatuses else { return }
+        isCheckingStatuses = true
         Task {
-            knownAccess = await Self.access(for: browsers)
-            isCheckingAccess = false
+            knownStatuses = await Self.statuses(of: browsers)
+            isCheckingStatuses = false
         }
     }
 

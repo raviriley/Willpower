@@ -60,6 +60,7 @@ List the source files with `git ls-files '*.swift'`.
 - `WillpowerKit/Sources/WillpowerKit/PacketFilterManager.swift`: the `com.willpower` PF anchor.
 - `WillpowerKit/Sources/WillpowerKit/TriggerEvaluator.swift`: schedule windows.
 - `WillpowerKit/Sources/WillpowerKit/BrowserMonitor.swift`: active tab polling and redirects through AppleScript. The app runs it.
+- `WillpowerKit/Sources/WillpowerKit/BrowserStatus.swift`: whether each browser is open and allowed, and the last answer macOS gave for a closed one.
 - `WillpowerKit/Sources/WillpowerKit/DaemonHealth.swift`: turns the heartbeat and `SMAppService` status into the helper state the app shows.
 - `WillpowerKit/Sources/WillpowerKit/DomainParser.swift`: domain input parsing.
 - `WillpowerKit/Sources/WillpowerKit/Logger.swift`: `os_log` loggers.
