@@ -138,16 +138,106 @@ struct ScreenTimeDomainTests {
     }
 }
 
-struct DeviceAppRulesTests {
-    private struct Apps: DeviceAppSelection {
-        var names: Set<String> = []
-        init() {}
-        init(_ names: String...) { self.names = Set(names) }
-        var isEmpty: Bool { names.isEmpty }
-        func union(_ other: Apps) -> Apps { var copy = self; copy.names.formUnion(other.names); return copy }
-        func covers(_ other: Apps) -> Bool { names.isSuperset(of: other.names) }
+/// Stands in for Screen Time tokens.
+private struct Apps: DeviceAppSelection {
+    var names: Set<String> = []
+    init() {}
+    init(_ names: String...) { self.names = Set(names) }
+    var isEmpty: Bool { names.isEmpty }
+    func union(_ other: Apps) -> Apps { var copy = self; copy.names.formUnion(other.names); return copy }
+    func subtracting(_ other: Apps) -> Apps { var copy = self; copy.names.subtract(other.names); return copy }
+    func covers(_ other: Apps) -> Bool { names.isSuperset(of: other.names) }
+}
+
+struct AppGuideTests {
+    @Test func eachTickGoesToTheAppTheGuideAskedFor() {
+        var guide = AppGuide<Apps>(steps: ["x.com", "youtube.com", "instagram.com"])
+        #expect(guide.current == "x.com")
+        guide.pick(Apps("X"))
+        #expect(guide.current == "youtube.com")
+        guide.skip()
+        #expect(guide.current == "instagram.com")
+        guide.pick(Apps("X", "Instagram"))
+        #expect(guide.current == nil)
+        #expect(guide.changes == ["x.com": Apps("X"), "instagram.com": Apps("Instagram")])
     }
 
+    @Test func untickingGoesBackToThatApp() {
+        var guide = AppGuide<Apps>(steps: ["x.com", "youtube.com"])
+        guide.pick(Apps("Xcode"))
+        guide.pick(Apps())
+        #expect(guide.current == "x.com")
+        guide.pick(Apps("X"))
+        #expect(guide.current == "youtube.com")
+        #expect(guide.changes == ["x.com": Apps("X")])
+    }
+
+    @Test func aTickNobodyAskedForIsDropped() {
+        var guide = AppGuide<Apps>(steps: ["x.com"])
+        guide.pick(Apps("X"))
+        guide.pick(Apps("X", "Chess"))
+        #expect(guide.pickerNumber == 1)
+        guide.pick(Apps())
+        #expect(guide.changes == ["x.com": Apps("X")], "the new picker is empty, which unticks nothing")
+        #expect(guide.current == nil)
+    }
+
+    @Test func untickingWorksAfterTheLastStep() {
+        var guide = AppGuide<Apps>(steps: ["x.com"])
+        guide.pick(Apps("X"))
+        guide.pick(Apps())
+        #expect(guide.current == "x.com")
+        #expect(guide.changes.isEmpty)
+    }
+
+    /// The picker may hand back other tokens for apps it was opened with, so it opens empty.
+    @Test func earlierAppsAreNotTickedAndSurvive() {
+        var guide = AppGuide(steps: ["x.com", "youtube.com"], choices: ["x.com": Apps("X")])
+        guide.pick(Apps())
+        #expect(guide.current == "youtube.com")
+        guide.pick(Apps("YouTube"))
+        #expect(guide.choice(for: "x.com") == Apps("X"))
+        #expect(guide.changes == ["youtube.com": Apps("YouTube")])
+    }
+
+    @Test func anOpenedStepTakesMoreAppsOrLosesThem() {
+        var guide = AppGuide(steps: ["youtube.com"], choices: ["youtube.com": Apps("YouTube")])
+        guide.open("youtube.com")
+        guide.pick(Apps("Music"))
+        #expect(guide.changes == ["youtube.com": Apps("YouTube", "Music")])
+        #expect(guide.current == "youtube.com")
+        guide.clear()
+        #expect(guide.current == "youtube.com")
+        #expect(guide.changes == ["youtube.com": Apps()])
+    }
+
+    /// The picker keeps its ticks when the app sets another selection, so a removed app needs a new picker.
+    @Test func aRemovedAppIsNotCountedAgainWithTheNextOne() {
+        var guide = AppGuide<Apps>(steps: ["instagram.com", "youtube.com"])
+        guide.pick(Apps("Wrong"))
+        guide.pick(Apps("Wrong", "YouTube"))
+        guide.open("instagram.com")
+        guide.clear()
+        #expect(guide.pickerNumber == 1)
+        guide.pick(Apps())
+        guide.pick(Apps("Instagram"))
+        #expect(guide.changes == ["instagram.com": Apps("Instagram"), "youtube.com": Apps("YouTube")])
+        #expect(guide.current == nil)
+    }
+
+    @Test func aSkippedAppCanStillBePicked() {
+        var guide = AppGuide<Apps>(steps: ["x.com", "youtube.com"])
+        guide.skip()
+        guide.skip()
+        #expect(guide.current == nil)
+        guide.open("x.com")
+        guide.pick(Apps("X"))
+        #expect(guide.current == nil, "a skipped app is not asked for again")
+        #expect(guide.changes == ["x.com": Apps("X")])
+    }
+}
+
+struct DeviceAppRulesTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let list = BlocklistConfig(name: "Games", domains: [])
 

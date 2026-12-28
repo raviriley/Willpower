@@ -8,9 +8,13 @@ struct NewListView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var selection = AppSelection()
-    /// The template whose apps the user is choosing, and what they chose for each one.
-    @State private var openTemplate: ListPreset?
-    @State private var templateApps: [ListPreset.ID: AppSelection] = [:]
+    /// Apps chosen for the websites of a template, by `SiteApp.site`. Saved with the list.
+    @State private var siteApps: [String: AppSelection] = [:]
+    /// What the Gaming template added to `selection`.
+    @State private var games = AppSelection()
+    @State private var guide: AppGuideRequest?
+    /// Every step of the guides so far. Home does not ask again for an app the user skipped here.
+    @State private var askedSteps: [String] = []
     @State private var isReviewing = false
     @State private var isConfirmingDiscard = false
     @FocusState private var isNaming: Bool
@@ -27,10 +31,9 @@ struct NewListView: View {
                     TextField(style.namePlaceholder, text: $list.name)
                         .focused($isNaming)
                 }
-                if list.mode == .block { TemplateSection(list: $list, added: { openTemplate = $0 }, removed: removeApps) }
-                ListFields(list: list, selection: selection, deviceApps: model.data.apps, commitmentDelay: model.state.commitmentDelay,
-                           template: model.isAuthorized ? $openTemplate : .constant(nil),
-                           change: { $0(&list) }, select: select)
+                if list.mode == .block { TemplateSection(list: $list, added: chooseApps, removed: removeApps) }
+                ListFields(list: list, selection: selection, deviceApps: draftRules, commitmentDelay: model.state.commitmentDelay,
+                           change: { $0(&list) }, select: { selection = $0 })
             }
             .navigationTitle(style.newLabel)
             .navigationBarTitleDisplayMode(.inline)
@@ -59,35 +62,55 @@ struct NewListView: View {
                         .disabled(!hasContent)
                 }
             }
+            .sheet(item: $guide) { guide in
+                AppGuideView(steps: guide.steps) { changes in
+                    askedSteps += guide.steps.map(\.id)
+                    save(changes)
+                }
+            }
             .navigationDestination(isPresented: $isReviewing) { review }
             .onChange(of: isReviewing) { Haptic.tap.play() }
         }
         .interactiveDismissDisabled(hasContent)
     }
 
-    private func select(_ chosen: AppSelection) {
-        if let openTemplate { credit(chosen.subtracting(selection), to: openTemplate) }
-        selection = chosen
+    /// The rules with the apps picked in this draft.
+    private var draftRules: DeviceAppRules<AppSelection> {
+        var rules = model.data.apps
+        for (site, apps) in siteApps { rules.set(apps, forSite: site, commitmentDelay: 0, now: model.now) }
+        return rules
     }
 
-    /// iOS hides which app is which. So when a template that is still on asks for one of the same apps, such as Reddit,
-    /// it takes them all over.
-    private func removeApps(of template: ListPreset) {
-        if openTemplate?.id == template.id { openTemplate = nil }
-        guard let apps = templateApps.removeValue(forKey: template.id) else { return }
-        if let other = style.presets.first(where: { $0.id != template.id && $0.isIn(list) && $0.sharesApps(with: template) }) {
-            credit(apps, to: other)
-        } else {
-            selection = selection.subtracting(apps)
+    /// Asks for the apps of a template that no list or template has asked for yet.
+    private func chooseApps(of template: ListPreset) {
+        guard model.isAuthorized else { return }
+        let steps = switch template.apps {
+        case .named: model.appsToChoose(for: template.domains, in: draftRules).map(AppGuideStep.init)
+        case .everyGame: [AppGuideStep.games]
+        }
+        if !steps.isEmpty { guide = AppGuideRequest(steps: steps) }
+    }
+
+    private func save(_ changes: [String: AppSelection]) {
+        for (step, apps) in changes {
+            if step == AppGuideStep.games.id {
+                games = apps
+                selection = selection.union(apps)
+            } else {
+                siteApps[step] = apps
+            }
         }
     }
 
-    private func credit(_ apps: AppSelection, to template: ListPreset) {
-        templateApps[template.id] = templateApps[template.id]?.union(apps) ?? apps
+    /// The apps of its websites leave with the websites.
+    private func removeApps(of template: ListPreset) {
+        guard case .everyGame = template.apps else { return }
+        selection = selection.subtracting(games)
+        games = AppSelection()
     }
 
     private var review: some View {
-        let blockedApps = selection.union(list.mode == .block ? model.data.apps.desiredApps(blockedWith: list.domains) : AppSelection())
+        let blockedApps = selection.union(list.mode == .block ? draftRules.desiredApps(blockedWith: list.domains) : AppSelection())
         return Form {
             AccessWarning(model: model)
             ListReview(list: list, content: phoneContent(of: list, selection: blockedApps), hasDeviceApps: blockedApps.hasApps,
@@ -101,7 +124,10 @@ struct NewListView: View {
                 Button("Create List", systemImage: "checkmark") {
                     Haptic.success.play()
                     list.name = name
-                    model.create(list, selection: selection)
+                    // A website the user took off the draft again keeps no app.
+                    let sites = Set(list.domains.map { SiteCatalog.app(for: $0).site })
+                    model.create(list, selection: selection, siteApps: siteApps.filter { sites.contains($0.key) })
+                    model.stopOffering(askedSteps.filter(sites.contains))
                     dismiss()
                 }
             }
@@ -164,9 +190,4 @@ private struct TemplateSection: View {
 
 private extension ListPreset {
     func isIn(_ list: BlocklistConfig) -> Bool { Set(domains).isSubset(of: list.domains) }
-
-    func sharesApps(with other: ListPreset) -> Bool {
-        guard case .named(let names) = apps, case .named(let others) = other.apps else { return false }
-        return !Set(names).isDisjoint(with: others)
-    }
 }

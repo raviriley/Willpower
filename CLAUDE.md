@@ -71,7 +71,7 @@ List the source files with `git ls-files '*.swift'`.
 - `Willpower/AppEnforcer.swift`: warns before blocked apps close.
 - `WillpowerMobile/PhoneModel.swift`: the iPhone app's state and commands.
 - `WillpowerMobile/Views/HomeView.swift`: the iPhone's main screen, with running blocks, every list, and the way to Settings.
-- `WillpowerMobile/Views/SiteAppsView.swift`: where the user chooses the app for each website, and the offer on Home.
+- `WillpowerMobile/Views/SiteAppsView.swift`: the app of each website, and the offer on Home. `AppGuideView.swift` asks for the apps one at a time, with the rules in `WillpowerKit/Sources/WillpowerKit/AppGuide.swift`.
 - `Willpower/Views/Components/Haptic.swift`: what each button on the iPhone feels like. Every new button there needs one. Switches and wheel pickers play their own.
 - `WillpowerMobile/ReturnToWillpowerIntent.swift`: the Shortcuts action that leaves Settings during a locked block. `Views/HardeningGuide.swift` explains its setup.
 - `WillpowerMobileShared/PhoneStore.swift` and `PhoneEnforcer.swift`: the iPhone's saved state and Screen Time settings.

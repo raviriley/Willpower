@@ -10,6 +10,7 @@ struct HomeView: View {
     @State var draft: BlocklistConfig?
     @State private var path: [Page] = []
     @State private var listToStart: BlocklistConfig?
+    @State private var guide: AppGuideRequest?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -28,7 +29,12 @@ struct HomeView: View {
                 let offered = model.isAuthorized ? model.appsToOffer : []
                 if !offered.isEmpty {
                     Section {
-                        SiteAppOffer(apps: offered) { path = [.siteApps] } onDecline: { model.stopOffering(offered) }
+                        SiteAppOffer(apps: offered) {
+                            Haptic.tap.play()
+                            guide = AppGuideRequest(steps: offered.map(AppGuideStep.init))
+                        } onDecline: {
+                            model.stopOffering(offered.map(\.site))
+                        }
                     }
                 }
 
@@ -80,6 +86,13 @@ struct HomeView: View {
         }
         // Opening a page and going back both count, also with the system's own back button.
         .onChange(of: path) { Haptic.tap.play() }
+        .sheet(item: $guide) { guide in
+            AppGuideView(steps: guide.steps, choices: model.siteChoices(for: guide.steps)) { changes in
+                model.saveSiteApps(changes)
+                // Skipping an app is an answer too.
+                model.stopOffering(guide.steps.map(\.id))
+            }
+        }
         .sheet(item: $listToStart) { StartBlockView(model: model, list: $0) }
         .sheet(item: $draft) { NewListView(model: model, list: $0) }
     }

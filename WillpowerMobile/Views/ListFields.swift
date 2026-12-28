@@ -12,8 +12,6 @@ struct ListFields: View {
     let deviceApps: DeviceAppRules<AppSelection>
     var block: ActiveBlock?
     let commitmentDelay: Int
-    /// Opens the app picker for this template when it is set, and clears it when the picker closes.
-    @Binding var template: ListPreset?
     let change: ((inout BlocklistConfig) -> Void) -> Void
     let select: (AppSelection) -> Void
 
@@ -44,17 +42,12 @@ struct ListFields: View {
             }
                 .familyActivityPicker(headerText: pickerHeader, isPresented: $isPickingApps, selection: $picked)
                 .onChange(of: isPickingApps) { _, isOpen in
-                    guard !isOpen else { return }
-                    selectPickedApps()
-                    template = nil
+                    if !isOpen { selectPickedApps() }
                 }
                 .alert("Add Websites by Name", isPresented: $hasLeftOutWebsites) {
                     Button("OK") { Haptic.tap.play() }
                 } message: {
                     Text("iOS hides the names of websites you pick here, so Willpower can't sync them. Add them under Blocked Websites instead.")
-                }
-                .onChange(of: template?.id) { _, id in
-                    if id != nil { pickApps() }
                 }
         } header: {
             Text("Apps on This Device")
@@ -68,9 +61,7 @@ struct ListFields: View {
 
     /// Apple's picker also offers websites, and nothing hides them. Added by name, a website is blocked on the user's other
     /// devices too. The names of picked ones stay hidden.
-    private var pickerHeader: String {
-        "\(template?.pickerHint ?? "Choose only apps here, not websites.") To block a website, add it under Blocked Websites."
-    }
+    private let pickerHeader = "Choose only apps here, not websites. To block a website, add it under Blocked Websites."
 
     private func pickApps() {
         picked = selection.picked
@@ -182,16 +173,6 @@ struct ListFields: View {
             } else {
                 list.triggers.append(draft.trigger)
             }
-        }
-    }
-}
-
-private extension ListPreset {
-    var pickerHint: String? {
-        switch apps {
-        case .named([]): nil
-        case .named(let names): "Choose the apps you have: \(names.formatted(.list(type: .and)))."
-        case .everyGame: "Choose Games to block every game on this device."
         }
     }
 }

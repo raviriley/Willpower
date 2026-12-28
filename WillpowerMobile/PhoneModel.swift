@@ -55,7 +55,10 @@ final class PhoneModel: EmergencyUnlocking {
         if !Self.isDemo { offeredSites = Set(defaults.stringArray(forKey: Self.offeredSitesKey) ?? []) }
         isAuthorized = Self.isDemo
         update()
-        guard !Self.isDemo else { return }
+        guard !Self.isDemo else {
+            findInstalledApps()
+            return
+        }
 
         // The status is unknown for a moment after launch and changes when the user turns access off in Settings.
         authorizationUpdates = AuthorizationCenter.shared.$authorizationStatus.receive(on: DispatchQueue.main).sink { [weak self] status in
@@ -117,6 +120,22 @@ final class PhoneModel: EmergencyUnlocking {
         }
     }
 
+    /// Known apps without a choice, except those iOS says are not installed.
+    var appsToChoose: [SiteApp] { siteApps.filter { mayNeedApp($0, in: data.apps) } }
+
+    /// The apps of a template that are not chosen yet.
+    func appsToChoose(for domains: [String], in rules: DeviceAppRules<AppSelection>) -> [SiteApp] {
+        DaemonCore.sorted(Set(domains.map(SiteCatalog.app(for:)))).filter { mayNeedApp($0, in: rules) }
+    }
+
+    private func mayNeedApp(_ app: SiteApp, in rules: DeviceAppRules<AppSelection>) -> Bool {
+        app.appName != nil && rules.desired(forSite: app.site).isEmpty && (app.scheme == nil || installedSites.contains(app.site))
+    }
+
+    func siteChoices(for steps: [AppGuideStep]) -> [String: AppSelection] {
+        Dictionary(uniqueKeysWithValues: steps.map { ($0.id, data.apps.desired(forSite: $0.id)) })
+    }
+
     var sitesLosingApps: [(app: SiteApp, appliesAt: Date)] {
         siteApps.compactMap { app in data.apps.pendingSites[app.site].map { (app, $0.appliesAt) } }
     }
@@ -160,11 +179,12 @@ final class PhoneModel: EmergencyUnlocking {
         update(network: await networkClock.takeTime())
     }
 
-    /// Saves a list the user has reviewed, with the apps picked for this device.
-    func create(_ list: BlocklistConfig, selection: AppSelection) {
+    /// Saves a list the user has reviewed, with the apps picked for this device and for its websites.
+    func create(_ list: BlocklistConfig, selection: AppSelection, siteApps: [String: AppSelection] = [:]) {
         update { data, now in
             _ = DaemonCore.apply(.updateBlocklists(DaemonCore.desiredLists(in: data.state) + [list]), to: &data.state, now: now)
             data.apps.set(selection, for: list.id, commitmentDelay: data.state.commitmentDelay, now: now)
+            Self.save(siteApps, to: &data, now: now)
         }
     }
 
@@ -191,9 +211,14 @@ final class PhoneModel: EmergencyUnlocking {
         update { data, _ in data.apps.undo(listId) }
     }
 
-    func setSelection(_ selection: AppSelection, for app: SiteApp) {
-        update { data, now in
-            data.apps.set(selection, forSite: app.site, commitmentDelay: data.state.commitmentDelay, now: now)
+    func saveSiteApps(_ siteApps: [String: AppSelection]) {
+        guard !siteApps.isEmpty else { return }
+        update { data, now in Self.save(siteApps, to: &data, now: now) }
+    }
+
+    private static func save(_ siteApps: [String: AppSelection], to data: inout PhoneData, now: Date) {
+        for (site, selection) in siteApps {
+            data.apps.set(selection, forSite: site, commitmentDelay: data.state.commitmentDelay, now: now)
         }
     }
 
@@ -201,9 +226,8 @@ final class PhoneModel: EmergencyUnlocking {
         update { data, _ in data.apps.undo(site: app.site) }
     }
 
-    func stopOffering(_ apps: [SiteApp]) {
-        let sites = Set(apps.map(\.site))
-        if !sites.isSubset(of: offeredSites) { offeredSites.formUnion(sites) }
+    func stopOffering(_ sites: [String]) {
+        if !offeredSites.isSuperset(of: sites) { offeredSites.formUnion(sites) }
     }
 
     func start(_ list: BlocklistConfig, seconds: Int, isLocked: Bool, isLocalOnly: Bool) {

@@ -1,4 +1,3 @@
-import FamilyControls
 import SwiftUI
 import WillpowerKit
 
@@ -7,15 +6,11 @@ import WillpowerKit
 struct SiteAppsView: View {
     let model: PhoneModel
 
-    /// The website whose app the user is choosing.
-    @State private var openSite: SiteApp?
-    @State private var isPicking = false
-    @State private var picked = FamilyActivitySelection()
-    @State private var hasPickedOnlyWebsites = false
+    @State private var guide: AppGuideRequest?
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let sites = model.siteApps
+        let sites = model.siteApps, missing = model.appsToChoose
         Form {
             AccessWarning(model: model)
             if sites.isEmpty {
@@ -23,6 +18,10 @@ struct SiteAppsView: View {
                                        description: Text("Add a website to a blocklist, and then choose its app here."))
                     .listRowBackground(Color.clear)
             } else {
+                if missing.count > 1 {
+                    Button("Choose \(missing.count) Apps", systemImage: "square.grid.2x2") { open(missing) }
+                        .disabled(!model.isAuthorized)
+                }
                 Section {
                     rows(sites.filter { $0.appName != nil })
                 } footer: {
@@ -34,29 +33,18 @@ struct SiteAppsView: View {
         }
         .navigationTitle("Apps for Websites")
         .navigationBarTitleDisplayMode(.inline)
-        .familyActivityPicker(headerText: pickerHeader, isPresented: $isPicking, selection: $picked)
-        .onChange(of: isPicking) { _, isOpen in
-            if !isOpen { savePicked() }
-        }
-        .alert("Choose an App", isPresented: $hasPickedOnlyWebsites) {
-            Button("OK") { Haptic.tap.play() }
-        } message: {
-            Text("You chose a website. Choose the app instead.")
+        .sheet(item: $guide) { guide in
+            AppGuideView(steps: guide.steps, choices: model.siteChoices(for: guide.steps), onDone: model.saveSiteApps)
         }
         // Seeing the page counts as having been asked.
-        .onAppear { model.stopOffering(model.appsToOffer) }
-    }
-
-    private var pickerHeader: String {
-        guard let openSite else { return "" }
-        return openSite.appName.map { "Search for \($0), and choose only that app." } ?? "Search for the app of \(openSite.site), and choose only that app."
+        .onAppear { model.stopOffering(model.appsToOffer.map(\.site)) }
     }
 
     private func rows(_ sites: [SiteApp]) -> some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
         return ForEach(sites) { app in
             let selection = model.data.apps.desired(forSite: app.site)
-            Button { pick(app, current: selection) } label: {
+            Button { open([app]) } label: {
                 VStack(alignment: .leading, spacing: 8) {
                     layout {
                         VStack(alignment: .leading, spacing: 2) {
@@ -83,22 +71,9 @@ struct SiteAppsView: View {
         }
     }
 
-    private func pick(_ app: SiteApp, current: AppSelection) {
+    private func open(_ apps: [SiteApp]) {
         Haptic.tap.play()
-        openSite = app
-        picked = current.picked
-        isPicking = true
-    }
-
-    private func savePicked() {
-        guard let app = openSite else { return }
-        openSite = nil
-        var chosen = AppSelection(picked)
-        hasPickedOnlyWebsites = !chosen.hasApps && !chosen.websites.isEmpty
-        guard !hasPickedOnlyWebsites else { return }
-        chosen.websites = []
-        guard chosen != model.data.apps.desired(forSite: app.site) else { return }
-        model.setSelection(chosen, for: app)
+        guide = AppGuideRequest(steps: apps.map(AppGuideStep.init))
     }
 }
 

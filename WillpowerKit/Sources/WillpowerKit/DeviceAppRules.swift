@@ -5,6 +5,7 @@ public protocol DeviceAppSelection: Codable, Equatable {
     init()
     var isEmpty: Bool { get }
     func union(_ other: Self) -> Self
+    func subtracting(_ other: Self) -> Self
     func covers(_ other: Self) -> Bool
 }
 
