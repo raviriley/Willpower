@@ -8,6 +8,7 @@ struct ListsView: View {
     private var lists: [BlocklistConfig] {
         mode == .block ? viewModel.regularBlocklists : viewModel.allowLists
     }
+    private var deletions: [PendingChange] { viewModel.pendingDeletions(of: mode) }
     private var canCreate: Bool { mode == .block || viewModel.allowlistsEnabled }
     private var selection: Binding<UUID?> {
         Binding(
@@ -17,21 +18,27 @@ struct ListsView: View {
     }
 
     var body: some View {
-        List(lists, selection: selection) { list in
-            ListRowView(list: list, isActive: viewModel.isBlocklistActive(list), isLocked: viewModel.isBlocklistLocked(list))
-                .tag(list.id)
-                .contextMenu {
-                    Button("Activate...") {
-                        selection.wrappedValue = list.id
-                        viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
+        List(selection: selection) {
+            ForEach(lists) { list in
+                ListRowView(list: list, isActive: viewModel.isBlocklistActive(list), isLocked: viewModel.isBlocklistLocked(list))
+                    .tag(list.id)
+                    .contextMenu {
+                        Button("Activate...") {
+                            selection.wrappedValue = list.id
+                            viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
+                        }
+                        .disabled(viewModel.isBlocklistActive(list) || !list.hasContent)
+                        Button("Extend...") {
+                            selection.wrappedValue = list.id
+                            viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
+                        }
+                        .disabled(viewModel.activeBlock(for: list)?.expiresAt == nil)
                     }
-                    .disabled(viewModel.isBlocklistActive(list) || !list.hasContent)
-                    Button("Extend...") {
-                        selection.wrappedValue = list.id
-                        viewModel.activationTarget = ActivationTarget(listId: list.id, mode: mode)
-                    }
-                    .disabled(viewModel.activeBlock(for: list)?.expiresAt == nil)
-                }
+            }
+            ForEach(deletions) { change in
+                PendingChangeRow(title: change.title(in: viewModel.daemonState), change: change) { viewModel.undo(change) }
+                    .selectionDisabled()
+            }
         }
         .listStyle(.inset)
         .navigationTitle(style.listsTitle)
@@ -45,7 +52,7 @@ struct ListsView: View {
             }
         }
         .overlay {
-            if lists.isEmpty {
+            if lists.isEmpty && deletions.isEmpty {
                 ContentUnavailableView {
                     Label(style.emptyTitle, systemImage: mode == .block ? "list.bullet.rectangle" : "checkmark.shield")
                 } description: {

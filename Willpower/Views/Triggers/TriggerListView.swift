@@ -28,6 +28,10 @@ struct TriggerListView: View {
                         }
                     }
             }
+            ForEach(viewModel.pendingTriggerDeletions) { change in
+                PendingChangeRow(title: change.title(in: viewModel.daemonState), change: change) { viewModel.undo(change) }
+                    .selectionDisabled()
+            }
         }
         .listStyle(.inset)
         .navigationTitle("Triggers")
@@ -49,10 +53,10 @@ struct TriggerListView: View {
                 triggerToDelete = nil
             }
         } message: { trigger in
-            Text("Are you sure you want to delete \"\(trigger.name)\"? This will also delete all visit history. This cannot be undone.")
+            Text("Are you sure you want to delete \"\(trigger.name)\"? This will also delete all visit history. \(deletionNote(commitmentDelay: viewModel.commitmentDelay))")
         }
         .overlay {
-            if viewModel.independentTriggers.isEmpty {
+            if viewModel.independentTriggers.isEmpty && viewModel.pendingTriggerDeletions.isEmpty {
                 ContentUnavailableView {
                     Label("No Triggers", systemImage: "eye.trianglebadge.exclamationmark")
                 } description: {

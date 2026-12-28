@@ -165,7 +165,7 @@ struct ScheduleDetailView: View {
                         deleteSchedule()
                     }
                 } message: {
-                    Text("Are you sure you want to delete this schedule? This cannot be undone.")
+                    Text("Are you sure you want to delete this schedule? \(deletionNote(commitmentDelay: viewModel.commitmentDelay))")
                 }
             } else {
                 ContentUnavailableView(

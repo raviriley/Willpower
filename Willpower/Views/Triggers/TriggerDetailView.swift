@@ -322,7 +322,7 @@ struct TriggerDetailView: View {
                         deleteTrigger()
                     }
                 } message: {
-                    Text("Are you sure you want to delete this trigger? This will also delete all visit history. This cannot be undone.")
+                    Text("Are you sure you want to delete this trigger? This will also delete all visit history. \(deletionNote(commitmentDelay: viewModel.commitmentDelay))")
                 }
             } else {
                 ContentUnavailableView(

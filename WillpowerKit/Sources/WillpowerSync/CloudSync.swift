@@ -38,6 +38,10 @@ public final class CloudSync: CKSyncEngineDelegate {
     /// Called with the merged values after another device changed something.
     @ObservationIgnored public var onRemoteChange: ((SyncSnapshot, _ endedBlocks: Set<UUID>) -> Void)?
 
+    /// Called before changes from iCloud are merged. Push here whatever changed on this device but is not
+    /// recorded yet, or the merged values would undo it.
+    @ObservationIgnored public var onWillMerge: (() -> Void)?
+
     @ObservationIgnored private let storageURL: URL
     @ObservationIgnored private var storage: Storage
     @ObservationIgnored private var engine: CKSyncEngine?
@@ -162,6 +166,7 @@ public final class CloudSync: CKSyncEngineDelegate {
 
     private func receive(_ records: [CKRecord]) {
         guard let engine, !records.isEmpty else { return }
+        onWillMerge?()
         records.forEach(merge)
         engine.state.add(pendingRecordZoneChanges: storage.ledger.unsent.map { .saveRecord(recordID($0)) })
         announce()
@@ -283,6 +288,7 @@ public final class CloudSync: CKSyncEngineDelegate {
             }
             var retry: [CKSyncEngine.PendingRecordZoneChange] = []
             var didMerge = false
+            if event.failedRecordSaves.contains(where: { $0.error.code == .serverRecordChanged }) { onWillMerge?() }
             for failure in event.failedRecordSaves {
                 let id = failure.record.recordID
                 switch failure.error.code {

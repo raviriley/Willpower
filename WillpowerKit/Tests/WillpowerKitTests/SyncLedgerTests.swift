@@ -127,6 +127,21 @@ struct SyncLedgerTests {
         #expect(pair.mac.items == pair.phone.items)
     }
 
+    @Test func undoingADeletionBeatsTheCopyInICloud() {
+        var ledger = SyncLedger()
+        var work = list("Work", ["a.com"])
+        ledger.record(SyncSnapshot(lists: [work]), now: now)
+        ledger.record(SyncSnapshot(), now: now + 5)
+        let deletion = ledger.items[SyncItem.id(.list, work.id)]!
+        ledger.markSent(deletion)
+        // iCloud sends the deletion back just after the user undid it.
+        work.updatedAt = now + 6
+        ledger.record(SyncSnapshot(lists: [work]), now: now + 6)
+        ledger.merge(deletion)
+        #expect(ledger.snapshot().lists == [work])
+        #expect(ledger.unsent == [deletion.id])
+    }
+
     @Test func recordingTheSameValuesSendsNothing() {
         var ledger = SyncLedger()
         let window = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 17, endMinute: 0, weekdays: [1, 2, 3, 4, 5, 6, 7])

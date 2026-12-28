@@ -11,6 +11,18 @@ extension WillpowerViewModel: EmergencyUnlocking {
         pendingChanges.first { if case .trigger(id, _) = $0.target { true } else { false } }
     }
 
+    /// Deleted lists that keep blocking until the wait is over.
+    func pendingDeletions(of mode: BlocklistMode) -> [PendingChange] {
+        pendingChanges.filter { change in
+            guard case .list(let id, nil) = change.target else { return false }
+            return daemonState.blocklists.contains { $0.id == id && $0.mode == mode }
+        }
+    }
+
+    var pendingTriggerDeletions: [PendingChange] {
+        pendingChanges.filter { if case .trigger(_, nil) = $0.target { true } else { false } }
+    }
+
     /// Goes back to the rules still in force. Undoing only tightens, so it takes effect at once.
     func undo(_ change: PendingChange) {
         switch change.target {

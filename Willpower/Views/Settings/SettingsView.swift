@@ -285,7 +285,7 @@ struct SettingsView: View {
                 resetAllData()
             }
         } message: {
-            Text("This will delete all lists, triggers, and visit history\(viewModel.isSyncOn ? " on all your devices" : ""). This action cannot be undone.")
+            Text("This will delete all lists, triggers, and visit history\(viewModel.isSyncOn ? " on all your devices" : ""). \(deletionNote(commitmentDelay: viewModel.commitmentDelay))")
         }
         .fileImporter(
             isPresented: $isShowingImportSheet,

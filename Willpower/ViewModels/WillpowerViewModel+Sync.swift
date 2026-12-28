@@ -45,6 +45,7 @@ extension WillpowerViewModel {
         // An unreadable list must not look like a deleted one to the other devices.
         guard savedConfigurationDecoded else { return }
         cloudSync.onRemoteChange = { [weak self] snapshot, ended in self?.apply(snapshot, ended: ended) }
+        cloudSync.onWillMerge = { [weak self] in self?.pushLocalChanges() }
         let snapshot = localSnapshot()
         lastPushed = snapshot
         lastSyncRefresh = Date()
@@ -62,15 +63,18 @@ extension WillpowerViewModel {
             cloudSync.replay()
         }
         warnAboutUnprotectedDevices()
-        let snapshot = localSnapshot()
-        if snapshot != lastPushed {
-            lastPushed = snapshot
-            cloudSync.push(snapshot, now: now)
-        }
+        pushLocalChanges()
         if -lastSyncRefresh.timeIntervalSinceNow > Self.refreshInterval {
             lastSyncRefresh = Date()
             Task { await cloudSync.refresh() }
         }
+    }
+
+    private func pushLocalChanges() {
+        let snapshot = localSnapshot()
+        guard snapshot != lastPushed else { return }
+        lastPushed = snapshot
+        cloudSync.push(snapshot, now: now)
     }
 
     private func warnAboutUnprotectedDevices() {

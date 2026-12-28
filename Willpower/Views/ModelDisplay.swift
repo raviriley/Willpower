@@ -97,6 +97,13 @@ extension PendingChange {
     }
 }
 
+/// Ends every question about deleting something.
+func deletionNote(commitmentDelay: Int) -> String {
+    commitmentDelay == 0
+        ? "This cannot be undone."
+        : "Commitment is on, so this takes effect in \(waitDescription(commitmentDelay)). Until then, you can undo it."
+}
+
 /// Allowlists only. A site added to a blocklist always counts at once.
 struct StrictModeSection: View {
     @Binding var isStrict: Bool
