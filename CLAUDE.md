@@ -52,6 +52,7 @@ List the source files with `git ls-files '*.swift'`.
 - `WillpowerKit/Sources/WillpowerKit/AppBlocking.swift`: finds and closes blocked Mac apps.
 - `WillpowerKit/Sources/WillpowerKit/AppKeeper.swift`: reopens the app when a block needs it.
 - `WillpowerKit/Sources/WillpowerKit/TabRules.swift`: which browser tabs a block covers.
+- `WillpowerKit/Sources/WillpowerKit/BlockPage.swift`: the address of the page a blocked tab shows, with the reason and the website to go back to. `Willpower/Resources/blocked.html` reads it.
 - `WillpowerKit/Sources/WillpowerKit/SyncLedger.swift`: what to sync and how to merge it. `Sources/WillpowerSync/CloudSync.swift` moves it through CloudKit.
 - `WillpowerKit/Sources/WillpowerKit/WakePlanner.swift` and `DeviceAppRules.swift`: the iPhone's wake times and per-device apps.
 - `WillpowerKit/Sources/WillpowerKit/SiteApps.swift`: which app belongs to a website. Its URL schemes must match `LSApplicationQueriesSchemes` in `WillpowerMobile/Info.plist`.

@@ -25,14 +25,35 @@
   <p id="detail">Willpower shows when the block ends.</p>
 </main>
 <script>
-  // The app passes the reason after the "#", which never leaves this Mac.
-  const [kind, ...rest] = location.hash.slice(1).split("=");
-  let value = rest.join("=");
-  try { value = decodeURIComponent(value); } catch {}
+  // The app passes the reason and the blocked address after the "#", which never leaves this Mac.
+  const read = () => new URLSearchParams(location.hash.slice(1));
+  const values = read();
   const title = document.getElementById("title");
-  if (kind === "site" && value) title.textContent = value + " is blocked";
-  if (kind === "keyword" && value) title.textContent = "Pages about \u201C" + value + "\u201D are blocked";
-  if (kind === "adult") title.textContent = "Adult sites are blocked";
+  if (values.get("site")) title.textContent = values.get("site") + " is blocked";
+  if (values.get("keyword")) title.textContent = "Pages about \u201C" + values.get("keyword") + "\u201D are blocked";
+  if (values.has("adult")) title.textContent = "Adult sites are blocked";
+
+  // The website takes this page's place in the history, so the back button does not lead here again.
+  function goBack() {
+    const from = read().get("from") || "";
+    if (/^https?:\/\//i.test(from)) location.replace(from);
+  }
+
+  // When the block ends, the app adds "ended" to the address, which adds a history entry. Step back over it first.
+  function update() {
+    if (read().has("ended")) history.back(); else goBack();
+  }
+  addEventListener("hashchange", update);
+
+  // Someone who comes back to this page, or restores it with the browser's windows, may do so after the block.
+  // So a second visit tries the website, and the app blocks it again if it has to. The mark lasts for one try:
+  // if the app stops it before the website opens, this page stays.
+  addEventListener("pageshow", () => {
+    if (read().has("ended")) return update();
+    const wasShown = history.state === "shown";
+    history.replaceState(wasShown ? null : "shown", "");
+    if (wasShown) goBack();
+  });
 </script>
 </body>
 </html>

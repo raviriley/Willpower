@@ -27,6 +27,7 @@
 - The first visit to a new trigger's website counts
 - The helper puts its /etc/hosts entries and firewall rules back when something removes them during a block
 - In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
+- When a block ends, tabs on the "blocked" page go back to the website by themselves, a few seconds later
 - Browser Access in Settings says "Not Allowed" only when a browser needs your permission, with a button to allow it. An allowed browser shows whether it is running
 - A new trigger starts with a name instead of an error message
 - The window no longer freezes while macOS asks whether an app may control a browser

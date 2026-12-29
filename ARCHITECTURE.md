@@ -81,6 +81,10 @@ On an allowlist that permits a Google site, the PF rules cannot tell YouTube apa
 
 A block with an end time ends when the daemon's loop passes that time. The daemon removes the block, rewrites `/etc/hosts` without its domains, and rewrites the PF rules. When nothing is left to enforce, the anchor file is emptied.
 
+Tabs on `blocked.html` then go back to their websites. `BlockPage` puts the reason and the blocked address after the "#" in the page's address, so nothing has to remember them. The app waits until the daemon's state no longer lists the block, because the daemon saves it after it rewrites `/etc/hosts`. Three seconds later, `BrowserMonitor.returnTabs` looks at every tab in the browsers Willpower may control. If no running block covers the website, it adds `&ended` to the address of the page. The page then opens the website in its own place in the history, so the back button does not lead to the block page. This also happens once when the app starts.
+
+A browser may be closed when the block ends, or a tab may already show another page. So the block page also tries its website when someone returns to it or reloads it. If the website is still blocked, the tab layer sends it to the block page again.
+
 You can stop an unlocked block from the app at any time. The daemon rejects a stop request for a locked block that has not ended, and the app refuses to send one.
 
 ### Emergency unlock

@@ -151,6 +151,7 @@ final class WillpowerViewModel {
     /// Undone changes stay hidden until the daemon drops them.
     private var undoneChanges: [PendingChange] = []
     private var tabTargets: EnforcementTargets?
+    private var returnTargets: EnforcementTargets?
     private var hasTabRules = false
     private var adultDomains: Set<String>?
     private var previousDaemonBlocks: [ActiveBlock]?
@@ -333,12 +334,13 @@ final class WillpowerViewModel {
             self?.name(of: block) ?? "A block"
         }
 
+        let page = Bundle.main.url(forResource: "blocked", withExtension: "html")
+        returnTabs(from: page, running: blocks)
+
         let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now)
         guard targets != tabTargets else { return }
         tabTargets = targets
-        if targets.blocksAdultContent && adultDomains == nil { adultDomains = Set(AdultDomains.load()) }
-        let rules = TabRules(targets: targets, adultDomains: adultDomains ?? [])
-        let page = Bundle.main.url(forResource: "blocked", withExtension: "html")
+        let rules = tabRules(for: targets)
         Task { await browserMonitor.setTabRules(rules.isEmpty ? nil : rules, blockedPage: page) }
         hasTabRules = !rules.isEmpty
         if hasTabRules && !isBrowserMonitoringActive {
@@ -346,6 +348,26 @@ final class WillpowerViewModel {
         } else if !hasTabRules && isBrowserMonitoringActive && !hasVisitCountTriggers {
             stopBrowserMonitoring()
         }
+    }
+
+    /// Sends tabs on the block page back once nothing blocks their website anymore.
+    /// The daemon saves its state after it opens the websites. So a block it still lists counts here, even past its end.
+    private func returnTabs(from page: URL?, running blocks: [ActiveBlock]) {
+        let unfinished = daemonState.activeBlocks.map { block in
+            var block = block
+            block.expiresAt = nil
+            return block
+        }
+        let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: blocks + unfinished), now: now)
+        guard let page, targets != returnTargets else { return }
+        returnTargets = targets
+        let rules = tabRules(for: targets)
+        Task { await browserMonitor.returnTabs(notCoveredBy: rules, blockedPage: page) }
+    }
+
+    private func tabRules(for targets: EnforcementTargets) -> TabRules {
+        if targets.blocksAdultContent && adultDomains == nil { adultDomains = Set(AdultDomains.load()) }
+        return TabRules(targets: targets, adultDomains: adultDomains ?? [])
     }
 
     func name(of block: ActiveBlock) -> String {
