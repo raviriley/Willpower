@@ -49,6 +49,7 @@ struct ListEditorView: View {
             pendingRows
 
             ListFields(list: list, selection: model.selection(for: listId), deviceApps: model.data.apps, block: block,
+                       lockEnd: { model.state.lockEnd(saving: $0, in: list, now: model.now) },
                        webFilter: model.data.webFilter ?? [], commitmentDelay: model.state.commitmentDelay,
                        change: { model.change(listId, $0) }, select: { model.setSelection($0, for: listId) })
 
@@ -101,107 +102,5 @@ struct ListEditorView: View {
     private func saveName() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { name = list?.name ?? "" } else { model.change(listId) { $0.name = trimmed } }
-    }
-}
-
-/// A schedule being edited, saved only when the user is done.
-struct ScheduleDraft: Identifiable {
-    let id: UUID
-    let isNew: Bool
-    var isEnabled = true
-    var window = ScheduleBasedTrigger.ScheduleWindow(startHour: 9, startMinute: 0, endHour: 17, endMinute: 0,
-                                                     weekdays: ScheduleBasedTrigger.ScheduleWindow.weekdaysOnly)
-    /// Lists made on a Mac can hold more than one window. The editor changes the first.
-    private var otherWindows: [ScheduleBasedTrigger.ScheduleWindow] = []
-
-    init() {
-        id = UUID()
-        isNew = true
-    }
-
-    init(_ trigger: TriggerConfig) {
-        id = trigger.id
-        isNew = false
-        isEnabled = trigger.isEnabled
-        let windows = trigger.scheduleBased?.windows ?? []
-        if let first = windows.first { window = first }
-        otherWindows = Array(windows.dropFirst())
-    }
-
-    var trigger: TriggerConfig {
-        TriggerConfig(id: id, type: .scheduleBased, scheduleBased: ScheduleBasedTrigger(windows: [window] + otherWindows), isEnabled: isEnabled)
-    }
-
-    var isValid: Bool {
-        !window.weekdays.isEmpty && (window.startHour, window.startMinute) != (window.endHour, window.endMinute)
-    }
-}
-
-struct ScheduleEditorView: View {
-    @State var draft: ScheduleDraft
-    let onSave: (ScheduleDraft) -> Void
-    let onDelete: () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    private var isOvernight: Bool {
-        (draft.window.startHour, draft.window.startMinute) > (draft.window.endHour, draft.window.endMinute)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    DatePicker("Starts", selection: time(\.startHour, \.startMinute), displayedComponents: .hourAndMinute)
-                    DatePicker("Ends", selection: time(\.endHour, \.endMinute), displayedComponents: .hourAndMinute)
-                } footer: {
-                    if isOvernight { Text("Ends the next day.") }
-                }
-                Section("Days") {
-                    WeekdayPicker(selectedDays: $draft.window.weekdays)
-                        .frame(maxWidth: .infinity)
-                }
-                Section { Toggle("Schedule On", isOn: $draft.isEnabled) }
-                if !draft.isNew {
-                    Button("Delete Schedule", role: .destructive) {
-                        Haptic.tap.play()
-                        onDelete()
-                        dismiss()
-                    }
-                }
-            }
-            .navigationTitle(draft.isNew ? "New Schedule" : "Schedule")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        Haptic.tap.play()
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        Haptic.tap.play()
-                        onSave(draft)
-                        dismiss()
-                    }
-                    .disabled(!draft.isValid)
-                }
-            }
-        }
-    }
-
-    private func time(_ hour: WritableKeyPath<ScheduleBasedTrigger.ScheduleWindow, Int>,
-                      _ minute: WritableKeyPath<ScheduleBasedTrigger.ScheduleWindow, Int>) -> Binding<Date> {
-        // A fixed day, so a daylight saving change today cannot shift the hour.
-        Binding(
-            get: {
-                Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: draft.window[keyPath: hour], minute: draft.window[keyPath: minute])) ?? .now
-            },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                draft.window[keyPath: hour] = parts.hour ?? 0
-                draft.window[keyPath: minute] = parts.minute ?? 0
-            }
-        )
     }
 }

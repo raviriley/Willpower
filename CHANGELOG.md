@@ -29,6 +29,7 @@
 - In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
 - When a block ends, tabs on the "blocked" page go back to the website by themselves, a few seconds later
 - Browser Access in Settings says "Not Allowed" only when a browser needs your permission, with a button to allow it. An allowed browser shows whether it is running
+- On a Mac, a new or edited schedule counts only when you click Save. Before, picking a list from the + menu could start a locked block until 5 PM at once. The editor says so when a schedule's hours include now, and you can pick any minute or turn a schedule off
 - A new trigger starts with a name instead of an error message
 - The window no longer freezes while macOS asks whether an app may control a browser
 - A browser that stops responding no longer holds up keyword blocks and visit counts in your other browsers

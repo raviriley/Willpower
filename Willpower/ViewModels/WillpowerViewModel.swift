@@ -729,16 +729,15 @@ final class WillpowerViewModel {
         }
     }
 
-    @discardableResult
-    func addSchedule(to blocklist: BlocklistConfig, schedule: ScheduleBasedTrigger) -> UUID {
-        let trigger = TriggerConfig.scheduleBased(schedule)
-        guard canChangeConfiguration() else { return trigger.id }
+    func lockEnd(saving schedule: ScheduleDraft, in listId: UUID) -> Date? {
+        blocklists.first { $0.id == listId }.flatMap { daemonState.lockEnd(saving: schedule, in: $0, now: now) }
+    }
 
-        guard var updated = blocklists.first(where: { $0.id == blocklist.id }) else { return trigger.id }
-
-        updated.triggers.append(trigger)
+    func saveSchedule(_ schedule: ScheduleDraft, in listId: UUID) {
+        guard canChangeConfiguration() else { return }
+        guard var updated = blocklists.first(where: { $0.id == listId }) else { return }
+        updated.save(schedule)
         updateBlocklist(updated)
-        return trigger.id
     }
 
     func removeSchedule(triggerId: UUID, from blocklist: BlocklistConfig) {
@@ -746,23 +745,6 @@ final class WillpowerViewModel {
         guard var updated = blocklists.first(where: { $0.id == blocklist.id }) else { return }
         updated.triggers.removeAll { $0.id == triggerId }
         updateBlocklist(updated)
-    }
-
-    func updateSchedule(triggerId: UUID, in blocklist: BlocklistConfig, newSchedule: ScheduleBasedTrigger) {
-        guard canChangeConfiguration() else { return }
-        guard var updated = blocklists.first(where: { $0.id == blocklist.id }) else { return }
-
-        if let idx = updated.triggers.firstIndex(where: { $0.id == triggerId }) {
-            let wasEnabled = updated.triggers[idx].isEnabled
-            let newTrigger = TriggerConfig(
-                id: triggerId,
-                type: .scheduleBased,
-                scheduleBased: newSchedule,
-                isEnabled: wasEnabled
-            )
-            updated.triggers[idx] = newTrigger
-            updateBlocklist(updated)
-        }
     }
 
     func createIndependentTrigger(_ trigger: IndependentTrigger) {

@@ -11,6 +11,8 @@ struct ListFields: View {
     /// Has the apps that come along with the websites of the list.
     let deviceApps: DeviceAppRules<AppSelection>
     var block: ActiveBlock?
+    /// When the lock would end if the user saved the schedule now. A new list has no warning, because its review covers it.
+    var lockEnd: (ScheduleDraft) -> Date? = { _ in nil }
     /// The websites the web filter holds now. They stay in it when the running list gets more than fit.
     var webFilter: [String] = []
     let commitmentDelay: Int
@@ -148,7 +150,7 @@ struct ListFields: View {
             }
             Button("Add Schedule", systemImage: "plus") { edit(ScheduleDraft()) }
                 .sheet(item: $editedSchedule) { draft in
-                    ScheduleEditorView(draft: draft) { saveSchedule($0) } onDelete: {
+                    ScheduleEditorView(draft: draft, lockEnd: lockEnd) { schedule in change { $0.save(schedule) } } onDelete: {
                         change { $0.triggers.removeAll { $0.id == draft.id } }
                     }
                 }
@@ -166,16 +168,6 @@ struct ListFields: View {
     private func edit(_ schedule: ScheduleDraft) {
         Haptic.tap.play()
         editedSchedule = schedule
-    }
-
-    private func saveSchedule(_ draft: ScheduleDraft) {
-        change { list in
-            if let index = list.triggers.firstIndex(where: { $0.id == draft.id }) {
-                list.triggers[index] = draft.trigger
-            } else {
-                list.triggers.append(draft.trigger)
-            }
-        }
     }
 }
 

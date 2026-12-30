@@ -34,7 +34,7 @@ struct ListReview: View {
                     Label("It starts by itself \(window.sentence). You can't end a scheduled block early.", systemImage: "calendar.badge.clock")
                 }
             }
-            if schedules.contains(where: { TriggerEvaluator().evaluateTrigger($0, visitRecords: [], now: now).isActive }) {
+            if schedules.contains(where: { $0.isOn(at: now) }) {
                 Label("That includes now, so blocking starts when you \(confirm).", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             } else {
