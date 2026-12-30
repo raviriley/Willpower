@@ -175,6 +175,40 @@ struct SyncLedgerTests {
         #expect(pair.mac.unsent.isEmpty && pair.phone.unsent.isEmpty)
     }
 
+    @Test(arguments: [false, true]) func anExtensionCountsOnADeviceWhereTheBlockAlreadyRanOut(isLocked: Bool) {
+        var pair = Pair()
+        let work = list("Work", ["a.com"])
+        var shared = block(work, duration: 600, isLocked: isLocked)
+        pair.mac.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now)
+        pair.exchange()
+
+        shared.expiresAt = now + 3_600
+        pair.phone.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now + 500)
+        pair.mac.record(SyncSnapshot(lists: [work]), now: now + 601)
+        pair.exchange()
+
+        for ledger in [pair.mac, pair.phone] {
+            #expect(ledger.snapshot().blocks == [shared])
+            #expect(ledger.endedBlocks.isEmpty)
+        }
+        var mac = WillpowerState(blocklists: [work])
+        for command in pair.mac.snapshot().blockCommands(for: mac, ended: pair.mac.endedBlocks, now: now + 602) {
+            _ = DaemonCore.apply(command, to: &mac, now: now + 602)
+        }
+        #expect(mac.activeBlocks == [shared])
+    }
+
+    @Test func aBlockThatRanOutIsForgottenAfterAMonth() {
+        var ledger = SyncLedger()
+        let work = list("Work", ["a.com"])
+        let old = block(work, duration: 600)
+        ledger.record(SyncSnapshot(lists: [work], blocks: [old]), now: now)
+        ledger.record(SyncSnapshot(lists: [work]), now: now + 600 + 29 * 86_400)
+        #expect(ledger.snapshot().blocks == [old])
+        ledger.record(SyncSnapshot(lists: [work]), now: now + 600 + 30 * 86_400)
+        #expect(ledger.snapshot().blocks.isEmpty)
+    }
+
     @Test func aStoppedBlockEndsOnTheOtherDeviceUnlessItIsLockedThere() {
         var pair = Pair()
         let work = list("Work", ["a.com"])

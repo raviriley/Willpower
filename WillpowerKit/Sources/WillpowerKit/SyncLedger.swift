@@ -116,7 +116,7 @@ public struct SyncSnapshot: Sendable, Equatable {
 /// Merges changes from several devices without a server that understands them.
 ///
 /// The newest edit of a list, trigger, or setting wins. Blocks merge toward the stricter version: the later
-/// end and the lock win, and a block that ended is never revived.
+/// end and the lock win, and a block that was stopped or unlocked is never revived.
 public struct SyncLedger: Codable, Sendable, Equatable {
     public private(set) var items: [String: SyncItem] = [:]
     /// Items other devices have not seen yet.
@@ -222,8 +222,10 @@ public struct SyncLedger: Codable, Sendable, Equatable {
             let stricter = Self.stricter(shared, block)
             if stricter != shared { put(SyncItem(id: id, kind: .block, modifiedAt: now, payload: Self.encode(stricter))) }
         }
+        // A block that ran out keeps its end, or its marker would beat a later end from a device that was offline.
+        let longAgo = now.addingTimeInterval(-[SyncedDevice].longestSilence)
         for item in items.values where item.kind == .block {
-            if let block: ActiveBlock = Self.decode(item), block.isExpired(at: now) {
+            if let block: ActiveBlock = Self.decode(item), block.isExpired(at: longAgo) {
                 put(SyncItem(id: item.id, kind: .block, modifiedAt: now, payload: nil))
             }
         }
