@@ -112,6 +112,17 @@ extension WillpowerViewModel {
 
     private func apply(_ remote: SyncSnapshot, ended: Set<UUID>) {
         guard canChangeConfiguration() else { return }
+        // The same order as `SyncSnapshot.commands`.
+        if let settings = remote.settings {
+            if (settings.dailyResetHour, settings.dailyResetMinute) != (dailyResetHour, dailyResetMinute) {
+                updateDailyResetTime(hour: settings.dailyResetHour, minute: settings.dailyResetMinute)
+            }
+            if isDaemonRunning {
+                if settings.commitmentDelay != requestedCommitmentDelay { setCommitmentDelay(settings.commitmentDelay) }
+                if settings.emergencyUnlockEnabled != requestedEmergencyUnlock { setEmergencyUnlockEnabled(settings.emergencyUnlockEnabled) }
+                if settings.allowlistsEnabled != allowlistsEnabled { setAllowlistsEnabled(settings.allowlistsEnabled) }
+            }
+        }
         let lists = remote.lists(replacing: blocklists)
         if lists != blocklists {
             blocklists = lists
@@ -123,16 +134,6 @@ extension WillpowerViewModel {
             independentTriggers = triggers
             saveLocalState()
             syncTriggersToIPC()
-        }
-        if let settings = remote.settings {
-            if (settings.dailyResetHour, settings.dailyResetMinute) != (dailyResetHour, dailyResetMinute) {
-                updateDailyResetTime(hour: settings.dailyResetHour, minute: settings.dailyResetMinute)
-            }
-            if isDaemonRunning {
-                if settings.commitmentDelay != requestedCommitmentDelay { setCommitmentDelay(settings.commitmentDelay) }
-                if settings.emergencyUnlockEnabled != requestedEmergencyUnlock { setEmergencyUnlockEnabled(settings.emergencyUnlockEnabled) }
-                if settings.allowlistsEnabled != allowlistsEnabled { setAllowlistsEnabled(settings.allowlistsEnabled) }
-            }
         }
         guard isDaemonRunning else { return }
         for command in remote.blockCommands(for: daemonState, ended: ended, now: now) { _ = sendCommand(command) }

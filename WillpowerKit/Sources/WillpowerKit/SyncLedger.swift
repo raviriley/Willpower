@@ -350,6 +350,32 @@ public struct SyncLedger: Codable, Sendable, Equatable {
 }
 
 extension SyncSnapshot {
+    /// Commands that bring this device in line with the other devices.
+    /// Settings come first, so that a new Commitment already covers a deletion that arrives with it.
+    public func commands(for state: WillpowerState, ended: Set<UUID>, now: Date) -> [DaemonCommand] {
+        var commands = settingCommands(for: state)
+        let lists = DaemonCore.desiredLists(in: state), newLists = self.lists(replacing: lists)
+        let triggers = DaemonCore.desiredTriggers(in: state), newTriggers = self.triggers(replacing: triggers)
+        if newLists != lists { commands.append(.updateBlocklists(newLists)) }
+        if newTriggers != triggers { commands.append(.updateIndependentTriggers(newTriggers)) }
+        return commands + blockCommands(for: state, ended: ended, now: now)
+    }
+
+    private func settingCommands(for state: WillpowerState) -> [DaemonCommand] {
+        guard let new = settings else { return [] }
+        let current = Commitment.requestedSettings(in: state)
+        var commands: [DaemonCommand] = []
+        if (new.dailyResetHour, new.dailyResetMinute) != (current.dailyResetHour, current.dailyResetMinute) {
+            commands.append(.updateDailyResetTime(hour: new.dailyResetHour, minute: new.dailyResetMinute))
+        }
+        if new.commitmentDelay != current.commitmentDelay { commands.append(.updateCommitmentDelay(seconds: new.commitmentDelay)) }
+        if new.emergencyUnlockEnabled != current.emergencyUnlockEnabled {
+            commands.append(.setEmergencyUnlockEnabled(isEnabled: new.emergencyUnlockEnabled))
+        }
+        if new.allowlistsEnabled != current.allowlistsEnabled { commands.append(.setAllowlistsEnabled(isEnabled: new.allowlistsEnabled)) }
+        return commands
+    }
+
     /// Commands that bring this device's running blocks in line with the other devices.
     public func blockCommands(for state: WillpowerState, ended: Set<UUID>, now: Date) -> [DaemonCommand] {
         // First, so that a block it covers is not started again below.

@@ -213,9 +213,9 @@ struct SyncLedgerTests {
         let remote = pair.phone.snapshot()
         var phone = WillpowerState(blocklists: [work], commitmentDelay: commitmentDelay)
         func sync(at time: Date) {
-            let commands = [.updateBlocklists(remote.lists(replacing: []))]
-                + remote.blockCommands(for: phone, ended: pair.phone.endedBlocks, now: time)
-            for command in commands { _ = DaemonCore.apply(command, to: &phone, now: time) }
+            for command in remote.commands(for: phone, ended: pair.phone.endedBlocks, now: time) {
+                _ = DaemonCore.apply(command, to: &phone, now: time)
+            }
         }
         sync(at: now + 20)
         #expect(phone.activeBlocks == (isLocked || commitmentDelay > 0 ? [shared] : []))
@@ -225,6 +225,17 @@ struct SyncLedgerTests {
         sync(at: afterWait + 1)
         #expect(phone.blocklists.isEmpty)
         #expect(phone.activeBlocks == (isLocked ? [shared] : []))
+    }
+
+    @Test func aDeletionWaitsWhenCommitmentArrivesWithIt() {
+        let work = list("Work", ["a.com"])
+        let limit = IndependentTrigger(name: "Limit", urlPatterns: [URLPattern(pattern: "x.com/", associatedDomain: "x.com")],
+                                       maxVisits: 1, blockDurationSeconds: 900)
+        var phone = WillpowerState(blocklists: [work], independentTriggers: [limit])
+        let remote = SyncSnapshot(settings: SyncedSettings(commitmentDelay: 86_400))
+        for command in remote.commands(for: phone, ended: [], now: now) { _ = DaemonCore.apply(command, to: &phone, now: now) }
+        #expect(phone.blocklists == [work] && phone.independentTriggers == [limit])
+        #expect(phone.pendingChanges.map(\.appliesAt) == [now + 86_400, now + 86_400])
     }
 
     @Test func aBlockThatRanOutIsForgottenAfterAMonth() {

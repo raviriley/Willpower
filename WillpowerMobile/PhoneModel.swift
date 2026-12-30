@@ -356,25 +356,7 @@ final class PhoneModel: EmergencyUnlocking {
 
     private func apply(_ remote: SyncSnapshot, ended: Set<UUID>) {
         update { data, now in
-            var commands: [DaemonCommand] = []
-            let lists = DaemonCore.desiredLists(in: data.state)
-            let triggers = DaemonCore.desiredTriggers(in: data.state)
-            let settings = Commitment.requestedSettings(in: data.state)
-            let newLists = remote.lists(replacing: lists)
-            let newTriggers = remote.triggers(replacing: triggers)
-            if newLists != lists { commands.append(.updateBlocklists(newLists)) }
-            if newTriggers != triggers { commands.append(.updateIndependentTriggers(newTriggers)) }
-            if let new = remote.settings {
-                if (new.dailyResetHour, new.dailyResetMinute) != (settings.dailyResetHour, settings.dailyResetMinute) {
-                    commands.append(.updateDailyResetTime(hour: new.dailyResetHour, minute: new.dailyResetMinute))
-                }
-                if new.commitmentDelay != settings.commitmentDelay { commands.append(.updateCommitmentDelay(seconds: new.commitmentDelay)) }
-                if new.emergencyUnlockEnabled != settings.emergencyUnlockEnabled {
-                    commands.append(.setEmergencyUnlockEnabled(isEnabled: new.emergencyUnlockEnabled))
-                }
-                if new.allowlistsEnabled != settings.allowlistsEnabled { commands.append(.setAllowlistsEnabled(isEnabled: new.allowlistsEnabled)) }
-            }
-            for command in commands + remote.blockCommands(for: data.state, ended: ended, now: now) {
+            for command in remote.commands(for: data.state, ended: ended, now: now) {
                 _ = DaemonCore.apply(command, to: &data.state, now: now)
             }
         }
