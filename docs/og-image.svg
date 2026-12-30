@@ -51,8 +51,8 @@
     <!-- Title -->
     <text font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-weight="600" fill="#1d1d1f">
       <tspan x="0" y="120" font-size="42">Willpower</tspan>
-      <tspan x="0" y="168" font-size="32" fill="#6e6e73">macOS Website Blocker</tspan>
-      <tspan x="0" y="208" font-size="32" fill="#6e6e73">for Focus &amp; Productivity</tspan>
+      <tspan x="0" y="168" font-size="32" fill="#6e6e73">Website &amp; App Blocker</tspan>
+      <tspan x="0" y="208" font-size="32" fill="#6e6e73">for Mac and iPhone</tspan>
     </text>
 
     <!-- CTA Button -->

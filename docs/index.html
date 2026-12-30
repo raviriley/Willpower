@@ -13,10 +13,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <!-- Primary Meta Tags -->
-    <title>Willpower - macOS Website & App Blocker for Focus & Productivity</title>
-    <meta name="title" content="Willpower - macOS Website & App Blocker for Focus & Productivity">
-    <meta name="description" content="Willpower is a free, open-source macOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.">
-    <meta name="keywords" content="website blocker, macOS app, focus app, productivity, distraction blocker, SelfControl alternative, block websites, digital wellbeing">
+    <title>Willpower - Website & App Blocker for Mac and iPhone</title>
+    <meta name="title" content="Willpower - Website & App Blocker for Mac and iPhone">
+    <meta name="description" content="Willpower is a free, open-source macOS and iOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.">
+    <meta name="keywords" content="website blocker, app blocker, macOS app, iOS app, iPhone, focus app, productivity, distraction blocker, SelfControl alternative, block websites, digital wellbeing">
     <meta name="author" content="Ravi Riley">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://willpowerapp.com/">
@@ -26,8 +26,8 @@
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://willpowerapp.com/">
-    <meta property="og:title" content="Willpower - macOS Website & App Blocker for Focus & Productivity">
-    <meta property="og:description" content="Willpower is a free, open-source macOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.">
+    <meta property="og:title" content="Willpower - Website & App Blocker for Mac and iPhone">
+    <meta property="og:description" content="Willpower is a free, open-source macOS and iOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.">
     <meta property="og:image" content="https://willpowerapp.com/og-image.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -36,8 +36,8 @@
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:url" content="https://willpowerapp.com/">
-    <meta name="twitter:title" content="Willpower - macOS Website & App Blocker for Focus & Productivity">
-    <meta name="twitter:description" content="Willpower is a free, open-source macOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.">
+    <meta name="twitter:title" content="Willpower - Website & App Blocker for Mac and iPhone">
+    <meta name="twitter:description" content="Willpower is a free, open-source macOS and iOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.">
     <meta name="twitter:image" content="https://willpowerapp.com/og-image.png">
     <meta name="twitter:creator" content="@ravi_riley">
 
@@ -52,9 +52,9 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Willpower",
-        "description": "A macOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.",
+        "description": "A macOS and iOS app that blocks distracting websites and apps so you can focus on what matters. Features blocklists, allowlists, unbreakable blocks, schedules, and visit limits.",
         "applicationCategory": "ProductivityApplication",
-        "operatingSystem": "macOS 14.0+",
+        "operatingSystem": "macOS 14.0+, iOS 18.0+",
         "offers": {
             "@type": "Offer",
             "price": "0",
@@ -138,6 +138,7 @@
 
         .download-btn {
             display: inline-block;
+            margin: 4px;
             background: var(--accent);
             color: #fff;
             padding: 12px 28px;
@@ -150,6 +151,15 @@
 
         .download-btn:hover {
             background: var(--accent-hover);
+        }
+
+        .download-btn.secondary {
+            background: var(--card-bg);
+            color: var(--text);
+        }
+
+        .download-btn.secondary:hover {
+            background: var(--border);
         }
 
         .requirements {
@@ -290,9 +300,10 @@
         <section class="hero">
             <div class="container">
                 <h1>Take Control of Your Attention</h1>
-                <p class="tagline">Willpower is a macOS app that gives you the willpower to resist distractions and focus on what matters.</p>
+                <p class="tagline">Willpower is a macOS and iOS app that gives you the willpower to resist distractions and focus on what matters.</p>
                 <a href="https://github.com/raviriley/Willpower/releases/download/v2.0.0/Willpower-2.0.0.dmg" class="download-btn" onclick="gtag('event', 'download_click', {'event_category': 'engagement', 'event_label': 'macOS Download'});">Download for macOS</a>
-                <p class="requirements">Requires macOS 14.0 or later</p>
+                <a href="https://testflight.apple.com/join/V8akWhZ3" class="download-btn secondary" onclick="gtag('event', 'download_click', {'event_category': 'engagement', 'event_label': 'iOS TestFlight'});">Get the iPhone beta</a>
+                <p class="requirements">Requires macOS 14.0 or later, or iOS 18.0 or later. The iPhone and iPad beta uses Apple's TestFlight app.</p>
             </div>
         </section>
 
@@ -340,7 +351,7 @@
                             </svg>
                         </div>
                         <h3>Visit Limits</h3>
-                        <p>Block sites after too many visits. Supports all modern browsers.</p>
+                        <p>Block sites after too many visits in your Mac's browsers.</p>
                     </div>
                     <div class="feature-card">
                         <div class="feature-icon">
@@ -350,7 +361,7 @@
                             </svg>
                         </div>
                         <h3>Locked Blocks</h3>
-                        <p>Can't be bypassed until time's up, even if you restart your computer or delete the app.</p>
+                        <p>On your Mac, they can't be bypassed until time's up, even if you restart it or delete the app.</p>
                     </div>
                     <div class="feature-card">
                         <div class="feature-icon">
@@ -362,7 +373,7 @@
                             </svg>
                         </div>
                         <h3>App Blocking</h3>
-                        <p>Block Mac apps, such as games and launchers. Open apps get a minute to save before they close.</p>
+                        <p>Block apps on your Mac and iPhone, such as games and social media.</p>
                     </div>
                     <div class="feature-card">
                         <div class="feature-icon">
@@ -372,7 +383,7 @@
                             </svg>
                         </div>
                         <h3>Keywords & Adult Sites</h3>
-                        <p>Block pages by keyword, and block about 77,000 known adult websites with one switch.</p>
+                        <p>Block adult websites with one switch. On your Mac, you can also block pages by keyword.</p>
                     </div>
                     <div class="feature-card">
                         <div class="feature-icon">
@@ -390,7 +401,7 @@
                             </svg>
                         </div>
                         <h3>iCloud Sync</h3>
-                        <p>Share lists, schedules, and running blocks with your other devices through your private iCloud storage.</p>
+                        <p>Share lists, schedules, and running blocks between your Mac and iPhone through your private iCloud storage.</p>
                     </div>
                 </div>
             </div>
