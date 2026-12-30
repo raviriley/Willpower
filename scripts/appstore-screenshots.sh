@@ -45,6 +45,8 @@ capture() {
         # Same as Settings > Multitasking & Gestures > Full Screen Apps. Otherwise iPad apps show a resize handle.
         xcrun simctl spawn "$id" defaults write com.apple.springboard SBMedusaMultitaskingEnabled -bool false
         xcrun simctl spawn "$id" defaults write com.apple.springboard SBChamoisWindowingEnabled -bool false
+        # This service shows "Ready for Apple Intelligence" over the app, soon after the first start.
+        xcrun simctl spawn "$id" launchctl disable user/foreground/com.apple.followupd
         xcrun simctl shutdown "$id"
     fi
     xcrun simctl bootstatus "$id" -b > /dev/null
@@ -65,7 +67,7 @@ capture iphone iPhone com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max
 capture ipad iPad com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB
 
 log_step "Drawing the pages..."
-xcrun swiftc -O "$PROJECT_DIR/scripts/appstore-screenshots.swift" -o "$OUTPUT_DIR/draw"
+xcrun swiftc -swift-version 6 -O "$PROJECT_DIR/scripts/appstore-screenshots.swift" -o "$OUTPUT_DIR/draw"
 "$OUTPUT_DIR/draw" "$OUTPUT_DIR/captures" "$OUTPUT_DIR/screenshots"
 
 log_info "Done. Look at the images in $OUTPUT_DIR/screenshots before you upload them."
