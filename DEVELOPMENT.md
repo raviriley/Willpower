@@ -51,7 +51,7 @@ Do not open the built app on a Mac that has Willpower installed. The development
 	xcrun simctl launch booted raviriley.Willpower.mobile -demo
 	```
 
-	The simulator has no Screen Time, so nothing is blocked there. Add `-screen <name>` to open one screen; `WillpowerMobile/Demo.swift` lists the names.
+	The simulator has no Screen Time, so nothing is blocked there. Add `-screen <name>` to open one screen; `WillpowerMobile/Demo.swift` lists the names. The names that start with `store-` show the lists for the [App Store screenshots](#make-the-app-store-screenshots).
 
 	To try the **Return to Willpower** action in Shortcuts, build for a booted simulator with `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=` instead of `CODE_SIGNING_ALLOWED=NO`. Shortcuts cannot use actions from an unsigned build. The simulator saves an automation for an opened app but never runs it, so test that on an iPhone.
 
@@ -90,3 +90,67 @@ Steps 1 to 3 are done for the maintainer's team. The app is called "Willpower: A
 2. Request the [Family Controls (Distribution)](https://developer.apple.com/contact/request/family-controls-distribution) entitlement for each of the three App IDs. TestFlight and the App Store need it. Only the Account Holder can ask, and Apple reviews each request.
 3. Create the app in App Store Connect with the bundle ID `raviriley.Willpower.mobile`.
 4. Sign in under **Xcode** > **Settings** > **Accounts**, then run `scripts/testflight.sh <version>`. It archives the app and uploads it to TestFlight.
+
+### Set up asc
+
+The scripts and commands below use [asc](https://github.com/rorkai/App-Store-Connect-CLI), a command-line tool for App Store Connect.
+
+1. Run `brew install asc`.
+2. In App Store Connect, open **Users and Access** > **Integrations** and create a team key with the App Manager role. Download it. Apple lets you download it only once.
+3. Save it as the profile `willpower`. If you use asc for other teams, run `asc auth switch --name <profile>` afterwards, because asc makes the new profile the default.
+
+	```sh
+	asc auth login --name willpower --key-id <key ID> --issuer-id <issuer ID> --private-key <path to the .p8 file>
+	```
+
+### Change the App Store text
+
+The name, subtitle, description, keywords, promotional text, web addresses, and review notes are in `appstore/metadata`, with one file for each text. The folders and file names are the ones fastlane uses.
+
+1. Edit a file.
+2. Run the sync script.
+
+	```sh
+	scripts/appstore-sync.sh
+	```
+
+3. Commit the changes in `appstore`, including `last-synced.txt`.
+
+The script reads App Store Connect before it sends anything, so it never overwrites an edit made on the website:
+
+| The text changed | What the script does |
+|---|---|
+| Only in the file | Sends it to App Store Connect. |
+| Only on the website | Copies it into the file. |
+| In both places, on different lines | Merges both changes into the file and sends the result. |
+| In both places, on the same lines | Writes both texts into the file between conflict markers, sends nothing, and exits with 1. Fix the file and run the script again. |
+
+To see the differences without changing anything, run `scripts/appstore-sync.sh --check`. It exits with 1 if there are any.
+
+Apple locks every text except the promotional text while a version is in review or on sale. Until you create the next version in App Store Connect, the script says that your edit waits.
+
+`last-synced.txt` holds a git hash of each text as App Store Connect had it after the last run. The script uses it to tell which side changed.
+
+These stay out of the repository, so change them on App Store Connect:
+
+- The name, phone number, and email address of the review contact, because the repository is public.
+- What's New, because you write it for each version.
+- The category, age rating, price, countries, and privacy answers.
+
+### Make the App Store screenshots
+
+1. Run the script. It opens the demo screens in two simulators and puts each one on a page with a caption. It needs the iPhone 17 Pro Max and 13-inch iPad Pro (M5) simulators.
+
+	```sh
+	scripts/appstore-screenshots.sh
+	```
+
+2. Look at the images in `build/appstore/screenshots`. Git ignores them, because the script can make them again and App Store Connect keeps the ones in use.
+3. Upload them. `--replace` deletes the screenshots the version has now. Add `--dry-run` to see what would change.
+
+	```sh
+	asc --profile willpower screenshots upload --app 6852046860 --version <version> --path build/appstore/screenshots/iphone --device-type IPHONE_69 --replace
+	asc --profile willpower screenshots upload --app 6852046860 --version <version> --path build/appstore/screenshots/ipad --device-type IPAD_PRO_3GEN_129 --replace
+	```
+
+The captions and their order are in `scripts/appstore-screenshots.swift`. The lists on the screens are in `WillpowerMobile/Demo.swift`.

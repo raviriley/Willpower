@@ -1,0 +1,28 @@
+Willpower blocks distracting apps and websites on your iPhone and iPad, so you can focus on what matters. It is free and open source. It has no account, no ads, and no in-app purchases.
+
+Block apps and websites
+Make a blocklist of apps and websites, such as social media, news, or games. Start from a template or an empty list. Then pick how long the block runs.
+
+Lock a block
+You can't end a locked block early. Until it ends, you can't delete apps or change the date and time on your device.
+
+Start blocks on a schedule
+Set the hours and the days of the week. The list starts and ends by itself.
+
+Commitment
+Choose a wait from an hour to a week. You then have to wait that long before you can remove something from a blocklist or turn off a schedule. You can block more right away.
+
+Adult websites
+Block adult websites with one switch.
+
+Allowlists
+Allow only the websites you need and block every other website. Turn on allowlists in Settings.
+
+Emergency Unlock
+This is off by default. If you turn it on before you start a locked block, you can end one locked block a week early, after a 30-minute wait.
+
+Sync with your Mac
+Share lists, schedules, and running blocks with your other devices through your private iCloud storage. Willpower for Mac is a free download at willpowerapp.com.
+
+What to know before you start
+Willpower blocks with Apple's Screen Time and asks for access to it when you set it up. If you turn off that access in the Settings app, your blocks end. In Willpower, Settings > Make It Harder to Turn Off explains two ways to prevent this. Willpower blocks up to 50 websites at a time, because iOS sets that limit.
