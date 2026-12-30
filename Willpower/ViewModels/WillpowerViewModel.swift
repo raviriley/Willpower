@@ -341,12 +341,7 @@ final class WillpowerViewModel {
     }
 
     func name(of block: ActiveBlock) -> String {
-        if block.reason == .visitCountTrigger, let triggerId = block.triggerId,
-           let trigger = independentTriggers.first(where: { $0.id == triggerId }),
-           !blocklists.contains(where: { $0.id == block.blocklistId }) {
-            return trigger.name
-        }
-        return blocklists.first(where: { $0.id == block.blocklistId })?.name
+        blocklists.first { $0.id == block.blocklistId }?.name ?? daemonState.name(of: block)
             ?? (block.mode == .allow ? "An allowlist" : "A block")
     }
 

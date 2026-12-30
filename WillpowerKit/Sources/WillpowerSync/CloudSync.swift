@@ -277,6 +277,7 @@ public final class CloudSync: CKSyncEngineDelegate {
 
         case .fetchedRecordZoneChanges(let event):
             receive(event.modifications.map(\.record))
+            reportUpToDate()
 
         case .sentDatabaseChanges(let event):
             if let failure = event.failedZoneSaves.first { reportSaveError(failure.error) }
@@ -309,15 +310,18 @@ public final class CloudSync: CKSyncEngineDelegate {
                 }
             }
             syncEngine.state.add(pendingRecordZoneChanges: retry)
-            if storage.ledger.unsent.isEmpty {
-                saveError = nil
-                status = .upToDate(Date())
-            }
+            reportUpToDate()
             if didMerge { announce() } else { save() }
 
         default:
             break
         }
+    }
+
+    private func reportUpToDate() {
+        guard storage.ledger.unsent.isEmpty else { return }
+        saveError = nil
+        status = .upToDate(Date())
     }
 
     private func reportSaveError(_ error: CKError) {

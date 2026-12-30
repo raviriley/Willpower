@@ -164,12 +164,17 @@ struct CommitmentSentence: View {
 struct SyncedDeviceRow: View {
     let device: SyncedDevice
 
+    /// Devices report only the hour, rounded down, so that they don't sync all the time.
+    private var lastSeen: String {
+        device.lastSeen > .now - 7_200 ? "recently" : device.lastSeen.formatted(.relative(presentation: .named))
+    }
+
     var body: some View {
         HStack {
             Label(device.name, systemImage: device.kind.icon)
             Spacer()
             if device.isProtected {
-                Text("Seen \(device.lastSeen.formatted(.relative(presentation: .named)))")
+                Text("Seen \(lastSeen)")
                     .foregroundStyle(.secondary)
             } else {
                 Text("Blocking is off")
