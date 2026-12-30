@@ -85,14 +85,27 @@ icloud_profile_problem() {
     fi
 }
 
-# Print the bullet lines under "### <version>" in CHANGELOG.md. They become
-# the release notes in Sparkle's update window and on the GitHub release.
+# Print the bullets under "### <version>" in CHANGELOG.md, with the "#### "
+# headings that group them. They become the release notes in Sparkle's update
+# window and on the GitHub release.
 changelog_notes() {
     awk -v heading="### $1" '
         $0 == heading { found = 1; next }
-        found && /^#/ { exit }
-        found && /^- / { print }
+        found && /^##?#? / { exit }
+        found && /^#### / { if (printed) print ""; print; printed = 1 }
+        found && /^- / { print; printed = 1 }
     ' "$PROJECT_DIR/CHANGELOG.md"
+}
+
+# Turn the output of changelog_notes into HTML for Sparkle's update window.
+changelog_html() {
+    sed -E -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' \
+        -e 's|\[([^]]+)\]\((https://[^)]+)\)|<a href="\2">\1</a>|g' |
+        awk '
+            /^#### / { if (list) print "</ul>"; list = 0; print "<h3>" substr($0, 6) "</h3>" }
+            /^- / { if (!list) print "<ul>"; list = 1; print "<li>" substr($0, 3) "</li>" }
+            END { if (list) print "</ul>" }
+        '
 }
 
 # Read-only release preflight. Fetch updates refs but never changes the worktree.
@@ -102,7 +115,7 @@ release_preflight() {
         echo "Working tree is dirty; commit or discard changes before releasing." >&2
         return 1
     fi
-    if [ -z "$(changelog_notes "$version")" ]; then
+    if ! grep -q "^- " <<<"$(changelog_notes "$version")"; then
         echo "CHANGELOG.md has no notes under '### $version'; rename the Unreleased section before releasing." >&2
         return 1
     fi

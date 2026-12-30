@@ -12,8 +12,9 @@ Willpower still has bugs on newer macOS versions. Send them through the [bug rep
 
 1. Download the DMG from the [latest release](https://github.com/raviriley/Willpower/releases/latest).
 2. Open the DMG and drag Willpower to your Applications folder.
+3. For the iPhone and iPad app, [join the beta on TestFlight](https://testflight.apple.com/join/V8akWhZ3). It is not on the App Store yet.
 
-Willpower runs on macOS 14 and later. The iPhone and iPad app needs iOS 18 or later. It is not on the App Store yet; [DEVELOPMENT.md](DEVELOPMENT.md#build-the-iphone-app) explains how to build it.
+Willpower runs on macOS 14 and later. The iPhone and iPad app needs iOS 18 or later.
 
 <img width="1112" height="827" alt="Screenshot 2026-01-06 at 6 52 58 PM" src="https://github.com/user-attachments/assets/de445452-e6f1-4f42-80c2-e030717eb235" />
 

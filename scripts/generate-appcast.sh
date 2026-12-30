@@ -83,10 +83,7 @@ if [ -z "$NOTES" ]; then
 fi
 {
     echo "<h2>What's New in $VERSION</h2>"
-    echo "<ul>"
-    printf '%s\n' "$NOTES" | sed -e 's/^- //' -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' \
-        -e 's|^|<li>|' -e 's|$|</li>|'
-    echo "</ul>"
+    printf '%s\n' "$NOTES" | changelog_html
 } > "$STAGING_DIR/Willpower-$VERSION.html"
 
 # Generate appcast
