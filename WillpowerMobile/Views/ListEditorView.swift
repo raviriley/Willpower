@@ -48,7 +48,8 @@ struct ListEditorView: View {
 
             pendingRows
 
-            ListFields(list: list, selection: model.selection(for: listId), deviceApps: model.data.apps, block: block, commitmentDelay: model.state.commitmentDelay,
+            ListFields(list: list, selection: model.selection(for: listId), deviceApps: model.data.apps, block: block,
+                       webFilter: model.data.webFilter ?? [], commitmentDelay: model.state.commitmentDelay,
                        change: { model.change(listId, $0) }, select: { model.setSelection($0, for: listId) })
 
             if !list.apps.isEmpty || !list.keywords.isEmpty {

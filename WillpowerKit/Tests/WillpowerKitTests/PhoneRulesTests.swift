@@ -136,6 +136,18 @@ struct ScreenTimeDomainTests {
         #expect(result.domains.count == SiteCatalog.screenTimeLimit)
         #expect(result.skipped == 10)
     }
+
+    @Test func addingWebsitesNeverPushesOutOnesTheFilterHolds() {
+        let added = Set((0..<50).map { "a\($0).com" })
+        let held = SiteCatalog.screenTimeDomains(blocking: ["twitter.com", "z.com"]).domains
+        #expect(Set(held) == ["twitter.com", "x.com", "z.com"])
+
+        let result = SiteCatalog.screenTimeDomains(blocking: added.union(["twitter.com", "z.com"]), keeping: held)
+        #expect(result.domains.count == SiteCatalog.screenTimeLimit)
+        #expect(result.domains.starts(with: held))
+        #expect(result.skipped == 3)
+        #expect(SiteCatalog.screenTimeDomains(blocking: added, keeping: result.domains).domains.count == added.count)
+    }
 }
 
 /// Stands in for Screen Time tokens.

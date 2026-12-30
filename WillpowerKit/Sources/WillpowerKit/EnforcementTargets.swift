@@ -107,15 +107,19 @@ public enum SiteCatalog {
     /// Screen Time silently stops filtering when a list is longer than this.
     public static let screenTimeLimit = 50
 
-    /// Entries for the Screen Time web filter, which covers subdomains by itself. Sites the user listed come first, then the
-    /// `picked` websites the caller adds as Screen Time tokens, then sister sites.
+    /// Entries for the Screen Time web filter, which covers subdomains by itself. The ones it already holds come first, or adding
+    /// sites to a locked block could push out the ones it blocks. Then come sites the user listed, the `picked` websites the
+    /// caller adds as Screen Time tokens, and sister sites.
     /// `youtube.com` also covers accounts.youtube.com, which Google sign-in uses. No narrower entry closes YouTube's desktop
     /// home page, and videos play from it.
-    public static func screenTimeDomains(blocking domains: Set<String>, leavingRoomFor picked: Int = 0) -> (domains: [String], skipped: Int) {
-        let listed = domains.subtracting(neverBlocked).sorted()
-        let sisters = Set(listed.flatMap(sites(blocking:))).subtracting(listed).sorted()
-        let room = max(0, screenTimeLimit - listed.count - picked)
-        return (Array(listed.prefix(screenTimeLimit) + sisters.prefix(room)), max(0, listed.count - screenTimeLimit))
+    public static func screenTimeDomains(blocking domains: Set<String>, keeping held: [String] = [],
+                                         leavingRoomFor picked: Int = 0) -> (domains: [String], skipped: Int) {
+        let listed = domains.subtracting(neverBlocked)
+        let sisters = Set(listed.flatMap(sites(blocking:))).subtracting(listed)
+        let kept = held.filter { listed.contains($0) || sisters.contains($0) }
+        let entries = (kept + listed.subtracting(kept).sorted()).prefix(screenTimeLimit)
+        let room = max(0, screenTimeLimit - entries.count - picked)
+        return (Array(entries + sisters.subtracting(kept).sorted().prefix(room)), listed.subtracting(entries).count)
     }
 
     /// Domains the Screen Time web filter leaves open. Each one opens its subdomains too, with or without `www.`, and iOS

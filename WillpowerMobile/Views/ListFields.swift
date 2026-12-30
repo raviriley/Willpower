@@ -11,6 +11,8 @@ struct ListFields: View {
     /// Has the apps that come along with the websites of the list.
     let deviceApps: DeviceAppRules<AppSelection>
     var block: ActiveBlock?
+    /// The websites the web filter holds now. They stay in it when the running list gets more than fit.
+    var webFilter: [String] = []
     let commitmentDelay: Int
     let change: ((inout BlocklistConfig) -> Void) -> Void
     let select: (AppSelection) -> Void
@@ -80,7 +82,7 @@ struct ListFields: View {
     private var websiteSection: some View {
         let pickedWebsites = selection.websites.inStableOrder
         let skipped = list.mode == .block
-            ? SiteCatalog.screenTimeDomains(blocking: Set(list.domains)).skipped
+            ? SiteCatalog.screenTimeDomains(blocking: Set(list.domains), keeping: block == nil ? [] : webFilter).skipped
             : max(0, list.domains.count - SiteCatalog.screenTimeLimit)
         return Section {
             ForEach(list.domains, id: \.self) { domain in

@@ -5,6 +5,16 @@ import WillpowerKit
 nonisolated struct PhoneData: Codable {
     var state = WillpowerState()
     var apps = DeviceAppRules<AppSelection>()
+    /// The entries of the web filter, which keep their place while a block holds them. Files from before this key lack it.
+    private(set) var webFilter: [String]?
+
+    func webFilter(blocking domains: Set<String>) -> [String] {
+        SiteCatalog.screenTimeDomains(blocking: domains, keeping: webFilter ?? [], leavingRoomFor: apps.enforced.websites.count).domains
+    }
+
+    mutating func updateWebFilter(now: Date) {
+        webFilter = webFilter(blocking: DaemonCore.enforcementTargets(for: state, now: now).blockedDomains)
+    }
 }
 
 /// Does on an iPhone what the daemon does on a Mac. No process runs all the time here, so the app and the
@@ -49,6 +59,7 @@ nonisolated enum PhoneStore {
                         alternates: data.state.clock.map { TrustedClock.alternateContexts($0, reading: reading) } ?? [])
         data.apps.update(for: data.state, now: now)
         markListsWithApps(&data)
+        data.updateWebFilter(now: now)
 
         try JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         return data

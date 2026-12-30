@@ -29,7 +29,7 @@ nonisolated enum PhoneEnforcer {
         store.shield.webDomainCategories = picked.categories.isEmpty ? nil : .specific(picked.categories)
         var targets = DaemonCore.enforcementTargets(for: data.state, now: now)
         targets.closeAdultSites(listedIn: adultDomains)
-        store.webContent.blockedByFilter = webFilter(targets, picked: picked.websites)
+        store.webContent.blockedByFilter = webFilter(targets, picked: picked.websites, data: data)
 
         store.application.denyAppRemoval = data.state.mustKeepApps(at: now) ? true : nil
         store.dateAndTime.requireAutomaticDateAndTime = data.state.mustKeepTimeAutomatic(at: now) ? true : nil
@@ -44,12 +44,12 @@ nonisolated enum PhoneEnforcer {
     }()
 
     /// `picked` websites are shielded too, which covers them beside an allowlist and when the filter is full.
-    private static func webFilter(_ targets: EnforcementTargets, picked: Set<WebDomainToken>) -> WebContentSettings.FilterPolicy? {
+    private static func webFilter(_ targets: EnforcementTargets, picked: Set<WebDomainToken>, data: PhoneData) -> WebContentSettings.FilterPolicy? {
         if targets.isAllowListActive {
             let sites = SiteCatalog.screenTimeDomains(allowing: targets.allowedDomains, blocking: targets.blockedDomains)
             return .all(except: Set(sites.map { WebDomain(domain: $0) }))
         }
-        let named = SiteCatalog.screenTimeDomains(blocking: targets.blockedDomains, leavingRoomFor: picked.count).domains
+        let named = data.webFilter(blocking: targets.blockedDomains)
         // iOS turns a token back into its domain, so the filter treats it like a website added by name.
         let sites = Set(named.map { WebDomain(domain: $0) }
             + picked.inStableOrder.prefix(SiteCatalog.screenTimeLimit - named.count).map { WebDomain(token: $0) })
