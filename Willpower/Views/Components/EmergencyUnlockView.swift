@@ -74,9 +74,11 @@ struct EmergencyUnlockView: View {
                 Haptic.tap.play()
                 isConfirmingRequest = true
             }
+                #if os(macOS)
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
                 .font(.callout)
+                #endif
                 .confirmationDialog("Ask for an emergency unlock?", isPresented: $isConfirmingRequest) {
                     Button("Start the 30-Minute Wait") {
                         Haptic.tap.play()
@@ -104,6 +106,7 @@ struct EmergencyUnlockView: View {
             }
             Spacer()
             Button("Keep Blocking", action: keepBlocking)
+                .ignoresTapsOnRow()
         }
     }
 
@@ -120,6 +123,7 @@ struct EmergencyUnlockView: View {
                     Haptic.tap.play()
                     viewModel.confirmEmergencyUnlock(of: block)
                 }
+                .ignoresTapsOnRow()
             }
             Text("Ending it uses your unlock for this week\(viewModel.isSyncOn ? " on every device" : "").")
                 .font(.caption)

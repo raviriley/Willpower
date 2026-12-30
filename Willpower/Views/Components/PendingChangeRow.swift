@@ -32,7 +32,19 @@ struct PendingChangeRow: View {
                 Haptic.tap.play()
                 onUndo()
             }
+            .ignoresTapsOnRow()
         }
         .padding(.vertical, 2)
+    }
+}
+
+extension View {
+    /// On the iPhone, a tap anywhere in a list row presses a button in it that has no style of its own.
+    @ViewBuilder func ignoresTapsOnRow() -> some View {
+        #if os(iOS)
+        buttonStyle(.borderless)
+        #else
+        self
+        #endif
     }
 }
