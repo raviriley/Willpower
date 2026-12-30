@@ -34,8 +34,8 @@ let firewallWorker = FirewallWorker(apply: { [packetFilterManager] targets in
 })
 let ipcManager = IPCManager(role: .daemon)
 let adultDomainsCopy = URL(fileURLWithPath: ipcManager.privateDirectory + "/" + AdultDomains.fileName)
-let hostsManager = HostsManager(adultDomains: { [copy = adultDomainsCopy] in
-    AdultDomains.load(copy: copy)
+let hostsManager = HostsManager(adultDomains: { [copy = adultDomainsCopy, daemonVersion] in
+    AdultDomains.load(copy: copy, version: daemonVersion)
 })
 
 // NOTE: BrowserMonitor runs in the app, not the daemon.

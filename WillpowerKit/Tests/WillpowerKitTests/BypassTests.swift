@@ -363,7 +363,7 @@ struct BypassTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let hosts = folder.appending(path: "hosts"), shipped = folder.appending(path: "shipped.txt"), copy = folder.appending(path: "copy.txt")
         try "127.0.0.1\tlocalhost\n".write(to: hosts, atomically: true, encoding: .utf8)
-        let manager = HostsManager(path: hosts.path, adultDomains: { AdultDomains.load(from: shipped, copy: copy) })
+        let manager = HostsManager(path: hosts.path, adultDomains: { AdultDomains.load(from: shipped, copy: copy, version: "2.0") })
 
         #expect(throws: HostsManager.HostsError.self) { try manager.apply(names: ["a.com"], blocksAdultContent: true) }
         #expect(try String(contentsOf: hosts, encoding: .utf8).contains("0.0.0.0 a.com\n"))
@@ -372,7 +372,43 @@ struct BypassTests {
         #expect(try String(contentsOf: hosts, encoding: .utf8).contains("0.0.0.0 adult.example\n"))
 
         try FileManager.default.removeItem(at: shipped)
-        #expect(AdultDomains.load(from: shipped, copy: copy) == ["adult.example"])
+        #expect(AdultDomains.load(from: shipped, copy: copy, version: "2.0") == ["adult.example"])
+        #expect(AdultDomains.load(from: shipped, copy: copy, version: "2.1") == ["adult.example"])
+    }
+
+    @Test func editingTheAdultListInTheAppChangesNothingUntilAnUpdate() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let shipped = folder.appending(path: "shipped.txt"), copy = folder.appending(path: "copy.txt")
+        try "a.example\nb.example\n".write(to: shipped, atomically: true, encoding: .utf8)
+        #expect(AdultDomains.load(from: shipped, copy: copy, version: "2.0") == ["a.example", "b.example"])
+
+        try "c.example\n".write(to: shipped, atomically: true, encoding: .utf8)
+        #expect(AdultDomains.load(from: shipped, copy: copy, version: "2.0") == ["a.example", "b.example"])
+        #expect(AdultDomains.matches(for: ["a.example"], in: copy) == ["a.example"])
+        #expect(AdultDomains.load(from: shipped, copy: copy, version: "2.1") == ["c.example"])
+    }
+
+    @Test func onlyHostNamesReachTheHostsFile() {
+        let section = HostsManager.section(names: [], adultDomains: ["root:*:0:0:System Administrator", "adult.example"])
+        #expect(section == "## WILLPOWER-START\n0.0.0.0 adult.example\n:: adult.example\n## WILLPOWER-END\n")
+    }
+
+    @Test func theBackupDoesNotFollowALinkInPlaceOfTheState() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let base = folder.appending(path: "ipc").path
+        let manager = IPCManager(role: .daemon, baseDirectory: base)
+        try manager.saveState(WillpowerState(commitmentDelay: 3_600))
+        let secret = folder.appending(path: "secret")
+        try "secret".write(to: secret, atomically: true, encoding: .utf8)
+        try FileManager.default.removeItem(atPath: base + "/state.json")
+        try FileManager.default.createSymbolicLink(atPath: base + "/state.json", withDestinationPath: secret.path)
+
+        try manager.saveState(WillpowerState(), backupFirst: true)
+        let backup = try String(contentsOfFile: base + "/state.json.backup", encoding: .utf8)
+        #expect(backup.contains("3600") && !backup.contains("secret"))
     }
 
     @Test func aLinkInPlaceOfTheCommandsFolderIsRemoved() throws {

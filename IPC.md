@@ -18,9 +18,9 @@ Whichever process runs first creates the folders. At every start the daemon sets
 | File | Writer | Reader | Mode | Contents |
 | --- | --- | --- | --- | --- |
 | `state.json` | Daemon | App | `0640` | `WillpowerState`, written at the end of every loop |
-| `../private/adult-domains.txt` | Daemon | Daemon | `0644` | The daemon's own copy of the adult site list |
+| `../private/adult-domains.txt` | Daemon | Daemon | `0644` | The daemon's own copy of the adult site list, replaced when the version of Willpower changes |
 | `../private/state.json` | Daemon | Daemon | `0600` | The daemon's own copy of `state.json` |
-| `state.json.backup` | Daemon | Daemon | `0640` | The previous `state.json`, copied before a configuration change |
+| `state.json.backup` | Daemon | Daemon | `0640` | The previous state, copied from `../private/state.json` before a configuration change |
 | `heartbeat` | Daemon | App | `0640` | Seconds since 1970 as text, written at the start of every loop |
 | `commands/<milliseconds>-<UUID>.json` | App | Daemon | `0660` | One `CommandWrapper` |
 
@@ -50,7 +50,7 @@ Version 2.0 added these keys, and a file without them still loads:
 
 A locked allowlist in `activeBlocks` also has `allowlistLock`: the allowlist blocks that ran when it was locked, and the sites each allowlist had then.
 
-An administrator account can replace files in the `ipc` folder without a password. So the daemon loads its own copy from `private` at startup, and reads `ipc/state.json` only when that copy is missing. This happens once, after an update from 1.x.
+An administrator account can replace files in the `ipc` folder without a password. So the daemon loads its own copy from `private` at startup, and reads `ipc/state.json` only when that copy is missing or does not decode. It is missing once, after an update from 1.x.
 
 If `ipc/state.json` does not decode, `IPCManager.loadState` reads `state.json.backup`. In the daemon, it also copies the backup over `state.json`.
 

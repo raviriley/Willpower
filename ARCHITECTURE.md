@@ -27,7 +27,7 @@ Every 5 seconds the daemon runs these steps:
 7. Remove expired blocks.
 8. Apply the blocks to `/etc/hosts`, PF, and running apps.
 9. Open the app if a running block needs it.
-10. Write `state.json`. After a configuration change, copy the old file to `state.json.backup` first.
+10. Write `state.json`. After a configuration change, copy the old state to `state.json.backup` first.
 
 Steps 4 to 7 are `DaemonCore.tick`, which the iPhone runs too.
 
@@ -59,7 +59,7 @@ A block that starts from a list copies the list's domains, apps, keywords, adult
 
 When several allowlists run, a site on any of them is allowed. But making or editing an allowlist must not open a site that a locked one keeps closed. So when an allowlist is locked, the block records what every allowlist holds at that moment, in `allowlistLock`. An allowlist that starts later opens only the sites it had then. One that already ran follows its own Strict Mode. The app says before the start how many sites stay closed.
 
-The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each name points at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. `/etc/hosts` has no wildcards, so `SiteCatalog` adds the `www.` form, known subdomains such as `old.reddit.com`, and sister sites such as `x.com` for `twitter.com`. A list that blocks adult sites adds the names in `Willpower/Resources/adult-domains.txt`. The daemon keeps its own copy of that file, because the user can delete the one in the app. The daemon checks the file in every loop and writes it again if someone edited its section. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
+The hosts layer stops name lookups. `HostsManager` rewrites the section between `## WILLPOWER-START` and `## WILLPOWER-END` in `/etc/hosts`. Each name points at `127.0.0.1`, `0.0.0.0`, `::1`, and `::`. Then it clears the DNS cache. `/etc/hosts` has no wildcards, so `SiteCatalog` adds the `www.` form, known subdomains such as `old.reddit.com`, and sister sites such as `x.com` for `twitter.com`. A list that blocks adult sites adds the names in `Willpower/Resources/adult-domains.txt`. The daemon keeps its own copy of that file, because the user can edit or delete the one in the app. It takes a new copy only when the version of Willpower changes. The daemon checks `/etc/hosts` in every loop and writes it again if someone edited its section. It removes the old section line by line and keeps every other line. A START marker with no END after it loses only its own line.
 
 The PF layer stops connections to addresses a browser already has cached. `PacketFilterManager` looks up each domain and its `www.` form with `dig @8.8.8.8`, which skips `/etc/hosts`. It writes rules to `/etc/pf.anchors/com.willpower`. If `/etc/pf.conf` lacks the anchor, it adds three lines at the end. Before that first change, it saves the old file as `/etc/pf.conf.willpower.backup` unless a backup already exists. Then it runs `pfctl -E -f /etc/pf.conf -F states`. The rules always pass DNS, DHCP, loopback, and private network traffic. They block the addresses of blocked domains and of the iCloud Private Relay servers. While an allowlist runs, they pass the allowed domains and a fixed list of Apple service domains, and they block all other traffic to ports 80 and 443.
 

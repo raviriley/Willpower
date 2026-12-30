@@ -4,16 +4,25 @@ public enum AdultDomains {
     public static let fileName = "adult-domains.txt"
 
     /// Reads the list that ships in the app bundle. The daemon sits beside the app in `Contents/MacOS`.
-    /// The user can delete that file, so the daemon keeps a copy where only root can reach it.
-    public static func load(from url: URL? = defaultURL, copy: URL? = nil) -> [String] {
-        if let url, let contents = try? String(contentsOf: url, encoding: .utf8) {
-            let domains = domains(in: contents)
-            if !domains.isEmpty {
-                if let copy { try? contents.write(to: copy, atomically: true, encoding: .utf8) }
-                return domains
-            }
+    public static func load(from url: URL? = defaultURL) -> [String] {
+        contents(of: url).map(domains(in:)) ?? []
+    }
+
+    /// The user can edit or delete the file in the app, so the daemon keeps a copy where only root can reach it.
+    /// It takes a new copy only when `version` changes.
+    public static func load(from url: URL? = defaultURL, copy: URL, version: String) -> [String] {
+        let header = "# Copied by Willpower \(version)\n"
+        let kept = contents(of: copy)
+        if let kept, kept.hasPrefix(header) { return domains(in: kept) }
+        guard let shipped = contents(of: url), case let shippedDomains = domains(in: shipped), !shippedDomains.isEmpty else {
+            return kept.map(domains(in:)) ?? []
         }
-        return copy.flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map(domains(in:)) ?? []
+        try? (header + shipped).write(to: copy, atomically: true, encoding: .utf8)
+        return shippedDomains
+    }
+
+    private static func contents(of url: URL?) -> String? {
+        url.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
 
     /// The hosts that are on the list, or below a site on it. Searches the file in place, because iOS stops

@@ -180,7 +180,8 @@ public final class HostsManager: Sendable {
 
     static func section(names: Set<String>, adultDomains: [String]) -> String {
         let hosts = Set(names.compactMap { DomainParser.hostName($0, normalize: false) })
-        guard !hosts.isEmpty || !adultDomains.isEmpty else { return "" }
+        let adultHosts = adultDomains.compactMap { DomainParser.hostName($0, normalize: false) }
+        guard !hosts.isEmpty || !adultHosts.isEmpty else { return "" }
         var entries = [markerStart]
         // ::1 and :: matter because browsers prefer IPv6.
         for host in hosts.sorted() {
@@ -190,7 +191,7 @@ public final class HostsManager: Sendable {
             entries.append(":: \(host)")
         }
         // One line per address family keeps a list this long readable for the resolver.
-        for host in adultDomains where !hosts.contains(host) && !SiteCatalog.neverBlocked.contains(host) {
+        for host in adultHosts where !hosts.contains(host) && !SiteCatalog.neverBlocked.contains(host) {
             entries.append("0.0.0.0 \(host)")
             entries.append(":: \(host)")
         }

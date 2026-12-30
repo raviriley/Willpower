@@ -170,10 +170,12 @@ public final class IPCManager: @unchecked Sendable {
     }
 
     private func backupCurrentState() {
-        guard fileManager.fileExists(atPath: stateFile) else { return }
+        // Administrators can replace `state.json` with a link to a file that only root may read.
+        let source = role == .daemon ? privateStateFile : stateFile
+        guard fileManager.fileExists(atPath: source) else { return }
 
         do {
-            let data = try Data(contentsOf: URL(fileURLWithPath: stateFile))
+            let data = try Data(contentsOf: URL(fileURLWithPath: source))
             try writeAtomically(data, to: stateBackupFile, permissions: 0o640)
         } catch {
             logger.warning("Failed to backup state: \(error.localizedDescription)")
