@@ -198,7 +198,9 @@ struct SyncLedgerTests {
         #expect(mac.activeBlocks == [shared])
     }
 
-    @Test(arguments: [false, true]) func onlyALockedBlockOutlivesItsDeletedList(isLocked: Bool) {
+    /// With Commitment on, a deleted list stays in force until the wait ends, so its block still counts until then.
+    @Test(arguments: [false, true], [0, 1_800])
+    func onlyALockedBlockOutlivesItsDeletedList(isLocked: Bool, commitmentDelay: Int) {
         var pair = Pair()
         let work = list("Work", ["a.com"])
         let shared = block(work, duration: 3_600, isLocked: isLocked)
@@ -206,10 +208,23 @@ struct SyncLedgerTests {
         pair.exchange()
         pair.mac.record(SyncSnapshot(), now: now + 10)
         pair.exchange()
-        for ledger in [pair.mac, pair.phone] {
-            let commands = ledger.snapshot().blockCommands(for: WillpowerState(), ended: ledger.endedBlocks, now: now + 20)
-            #expect(commands.count == (isLocked ? 1 : 0))
+
+        // This device missed the start of the block, and hears of it together with the deletion.
+        let remote = pair.phone.snapshot()
+        var phone = WillpowerState(blocklists: [work], commitmentDelay: commitmentDelay)
+        func sync(at time: Date) {
+            let commands = [.updateBlocklists(remote.lists(replacing: []))]
+                + remote.blockCommands(for: phone, ended: pair.phone.endedBlocks, now: time)
+            for command in commands { _ = DaemonCore.apply(command, to: &phone, now: time) }
         }
+        sync(at: now + 20)
+        #expect(phone.activeBlocks == (isLocked || commitmentDelay > 0 ? [shared] : []))
+
+        let afterWait = now + 20 + TimeInterval(commitmentDelay)
+        DaemonCore.tick(&phone, now: afterWait, calendar: TrustedClock.calendar(timeZone: "UTC"))
+        sync(at: afterWait + 1)
+        #expect(phone.blocklists.isEmpty)
+        #expect(phone.activeBlocks == (isLocked ? [shared] : []))
     }
 
     @Test func aBlockThatRanOutIsForgottenAfterAMonth() {

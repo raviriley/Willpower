@@ -355,10 +355,8 @@ extension SyncSnapshot {
         // First, so that a block it covers is not started again below.
         let unlock: [DaemonCommand] = unlocks.filter { EmergencyUnlock.isNews($0, to: state, now: now) }.map { .adoptUnlock($0) }
         let running = state.activeBlocks.filter { $0.isRunning(at: now) }
-        let listIDs = unreadable.union(lists.map(\.id))
         let adopt: [DaemonCommand] = blocks.compactMap { block in
-            guard let end = block.expiresAt, end > now, !state.releases.contains(where: { $0.covers(block) }),
-                  listIDs.contains(block.blocklistId) || !block.endsWithoutList(at: now) else { return nil }
+            guard let end = block.expiresAt, end > now, !state.releases.contains(where: { $0.covers(block) }) else { return nil }
             if let mine = running.first(where: { $0.blocklistId == block.blocklistId }) {
                 let isCovered = (mine.expiresAt.map { $0 >= end } ?? true) && (mine.isLocked || !block.isLocked)
                 if isCovered || mine.mode != block.mode { return nil }

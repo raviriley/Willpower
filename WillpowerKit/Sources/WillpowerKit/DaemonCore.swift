@@ -204,6 +204,7 @@ public enum DaemonCore {
             state.activeBlocks[index].isLocked = state.activeBlocks[index].isLocked || block.isLocked
             state.activeBlocks[index].allowsAdditions = state.activeBlocks[index].allowsAdditions && block.allowsAdditions
         } else {
+            guard !block.endsWithoutList(at: now) || state.blocklists.contains(where: { $0.id == block.blocklistId }) else { return }
             state.activeBlocks.removeAll { $0.blocklistId == block.blocklistId }
             state.activeBlocks.append(block)
             if let index = state.blocklists.firstIndex(where: { $0.id == block.blocklistId }) {
