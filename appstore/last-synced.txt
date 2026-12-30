@@ -1,0 +1,10 @@
+5393d553-2f53-40e1-9bff-8c949b0171c4 version
+2b23c763b7f92caf2c615999b2776ba912ba33f3 en-US/name.txt
+39a1924b9e5047473abe84d07ecfb3ed1cbd2ec1 en-US/subtitle.txt
+8c1ed122f6f09da1d3ae41d0d178e015a79b0695 en-US/privacy_url.txt
+1f7ee66c26523035f422c03dc1ce89dce5f65892 en-US/description.txt
+e28d839a857945a99e8941b2f11e8d15912097cc en-US/keywords.txt
+2d2a8dfcb82065fa9b4eedf9268f23e943a9e2e9 en-US/promotional_text.txt
+4024a15dbd233758f2137f9905ba2f3f5f0b0049 en-US/support_url.txt
+9c70cc4d80d17cfc0dd8e9ac9db46ad59df7a1e0 en-US/marketing_url.txt
+9064b9ffd031714e436ac633ec1d7864c342d205 review_information/notes.txt

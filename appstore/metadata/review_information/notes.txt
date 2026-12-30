@@ -1,0 +1,15 @@
+Willpower uses Family Controls with individual authorization. People use it to block apps and websites on their own device. It has no account or sign-in, so no demo account is needed.
+
+How to test on a device with iOS 18 or later:
+1. Open Willpower, tap Get Started, and allow Screen Time access.
+2. Tap Not Now on the iCloud page and on the Commitment page.
+3. The New Blocklist form opens. Enter a name, tap Choose Apps to pick an app, and add a website such as example.com. Tap Next, then the checkmark.
+4. On the main screen, tap the list. Pick 5 minutes, turn off Lock Block, and tap Start Block.
+5. Open the blocked app, or open the website in Safari. iOS shows that it is blocked.
+6. Return to Willpower and end the block, or wait until the time is up.
+
+A block started with Lock Block on cannot be ended early. While it runs, iOS does not let the user delete apps or change the date and time. The app says this before the block starts. Please pick a short time if you test it. To stop everything at any point, turn off Willpower's Screen Time access in the Settings app.
+
+Prevent App Uninstall is a switch the user can turn on with Commitment. It uses the Screen Time setting that stops app removal.
+
+iCloud sync is optional and off until the user turns it on. It uses the private CloudKit database. The app collects no data. The source code is at https://github.com/raviriley/Willpower.
