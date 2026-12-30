@@ -9,10 +9,10 @@
 #   - Text that changed only in the file is sent to App Store Connect.
 #   - Text that changed in both places is merged, as git merges branches. If both changed the same
 #     lines, the file gets conflict markers and nothing is sent. Fix them and run this again.
-# --check shows the differences, changes nothing, and exits with 1 if there are any.
+# --check shows the differences, changes nothing, and exits with 1 if this script would fix any.
 #
 # Apple locks most of the text while a version is in review or on sale. An edit then waits in its
-# file until the app has a version that can be edited.
+# file until the app has a version that can be edited, and --check does not exit with 1 for it.
 #
 # Needs asc (brew install asc) with a profile named "willpower". See DEVELOPMENT.md.
 #
@@ -25,7 +25,8 @@ source "$PROJECT_DIR/scripts/config.sh"
 APP_ID=6852046860
 LOCALE=en-US
 METADATA="$PROJECT_DIR/appstore/metadata"
-# The git hash of each text that App Store Connect had after the last run. It shows which side changed.
+# The version and the git hash of each text that App Store Connect had after the last run. They show
+# which side changed.
 LAST_SYNCED="$PROJECT_DIR/appstore/last-synced.txt"
 EDITABLE_STATES="PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY"
 
@@ -91,9 +92,10 @@ is_editable() {
 # -w keeps the text in git, so that the next merge can start from it.
 save_last_synced() {
     local part file rest
+    echo "$VERSION_ID version" > "$LAST_SYNCED"
     while read -r part file rest; do
         echo "$(git -C "$PROJECT_DIR" hash-object -w --no-filters "$THEIRS/$file") $file"
-    done <<< "$FIELDS" > "$LAST_SYNCED"
+    done <<< "$FIELDS" >> "$LAST_SYNCED"
 }
 
 if unresolved=$(grep -rlE '^(<<<<<<<|>>>>>>>) ' "$METADATA" 2>/dev/null); then
@@ -103,7 +105,8 @@ fi
 log_step "Reading App Store Connect..."
 fetch
 touch "$WORK/send"
-differs="" waiting="" conflicts=""
+differs="" waiting="" conflicts="" new_version=""
+if ! grep -qxF "$VERSION_ID version" "$LAST_SYNCED" 2>/dev/null; then new_version=1; fi
 
 while read -r part file field flag limit; do
     ours="$WORK/ours" theirs="$THEIRS/$file"
@@ -111,8 +114,8 @@ while read -r part file field flag limit; do
     if cmp -s "$ours" "$theirs"; then continue; fi
 
     base_hash=$(awk -v file="$file" '$2 == file { print $1 }' "$LAST_SYNCED" 2>/dev/null || true)
-    # A new version can start without some of the texts, so an empty one never replaces a file.
-    if [ ! -s "$theirs" ] || [ "$(git hash-object --no-filters "$theirs")" = "$base_hash" ]; then
+    # A new version can start without some of the texts, so an empty one there is not an edit.
+    if [ "$(git hash-object --no-filters "$theirs")" = "$base_hash" ] || { [ -n "$new_version" ] && [ ! -s "$theirs" ]; }; then
         change="changed here"
         if ! is_editable "$part" "$file"; then change="changed here, and waits for the next version"; fi
     elif [ ! -s "$ours" ] || [ "$(git hash-object --no-filters "$ours")" = "$base_hash" ]; then
@@ -147,7 +150,11 @@ done <<< "$FIELDS"
 
 if [ -n "$CHECK" ]; then
     if [ -n "$differs" ]; then fail "The files and App Store Connect differ. Run ./scripts/appstore-sync.sh to fix that."; fi
-    log_info "Nothing has drifted."
+    if [ -n "$waiting" ]; then
+        log_warn "The only differences are edits that wait for the next version."
+    else
+        log_info "Nothing has drifted."
+    fi
     exit 0
 fi
 
@@ -190,6 +197,6 @@ save_last_synced
 if [ -n "$waiting" ]; then log_warn "Some edits wait for the next version. Run this again when it exists."; fi
 if [ -n "$(git -C "$PROJECT_DIR" status --porcelain appstore)" ]; then
     log_info "Done. Commit the changes in appstore."
-else
+elif [ -z "$waiting" ]; then
     log_info "Done. Nothing has drifted."
 fi

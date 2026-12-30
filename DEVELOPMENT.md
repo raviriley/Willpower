@@ -125,11 +125,11 @@ The script reads App Store Connect before it sends anything, so it never overwri
 | In both places, on different lines | Merges both changes into the file and sends the result. |
 | In both places, on the same lines | Writes both texts into the file between conflict markers, sends nothing, and exits with 1. Fix the file and run the script again. |
 
-To see the differences without changing anything, run `scripts/appstore-sync.sh --check`. It exits with 1 if there are any.
+To see the differences without changing anything, run `scripts/appstore-sync.sh --check`. It exits with 1 if there are any, unless they are all edits that wait for the next version.
 
 Apple locks every text except the promotional text while a version is in review or on sale. Until you create the next version in App Store Connect, the script says that your edit waits.
 
-`last-synced.txt` holds a git hash of each text as App Store Connect had it after the last run. The script uses it to tell which side changed.
+`last-synced.txt` holds the ID of the version and a git hash of each text as App Store Connect had it after the last run. The script uses them to tell which side changed.
 
 These stay out of the repository, so change them on App Store Connect:
 
