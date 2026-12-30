@@ -2,6 +2,39 @@
 
 ## Releases
 
+### Unreleased
+- Creating a list ends with a review that says in plain English what it will do. Nothing is saved or blocked until you click the checkmark
+- Deleting a list takes a 20-second press and hold, and then a confirmation. From day 10, it also says how long you've had the list. Reset All Data takes the same hold
+- Allowlists are off by default. Turn them on in Settings, after a screen that explains what they block. Allowlists you already have keep working
+- Block Mac apps, such as games and launchers. Open apps get a minute to save before they close
+- On a Mac, a template also adds the apps you have for its websites, such as Instagram and Reddit for Social Media. Gaming adds every game and game launcher it finds
+- Block pages by keyword, and block about 77,000 known adult websites with one switch
+- Commitment makes you wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. Pick a wait from an hour to a week. You can block more right away
+- Emergency unlock: turn it on in Settings to end one locked block a week early, after a 30-minute wait. It is off by default, and with sync on it ends the block on all your devices
+- Strict Mode for allowlists replaces "Allow sites I add during a block right away". You can turn it on during a block, but turning it off waits until the block ends. Your lists keep the setting they have
+- Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage
+- A companion app for iPhone and iPad blocks apps and websites with Screen Time
+- On iPhone and iPad, a template also asks for its apps, such as Instagram and TikTok for Social Media, or the Games category for Gaming. A bar above Apple's app picker names one app at a time and moves on when you tap it. Turning the template off takes the apps out again
+- On iPhone and iPad, a blocked website can block its app too. Choose the app once when Willpower asks, or under Settings > Apps for Websites. For example, when a trigger on your Mac blocks x.com, the X app is blocked on your iPhone
+- On a Mac, blocking YouTube no longer breaks Google sign-in, Docs, Meet, and other Google services
+- Blocking YouTube also blocks YouTube Kids, and the YouTube player on youtube.googleapis.com and youtubeeducation.com
+- Changing the clock or time zone no longer ends a block or skips a schedule. When you travel and your Mac sets the time zone itself, schedules follow at once
+- Blocks cover more ways around them: common subdomains such as old.reddit.com, sister websites such as youtu.be, and blocked pages opened through a VPN in browsers Willpower can control
+- A running blocklist always wins over an allowlist, even when the allowlist names a subdomain of a blocked website
+- On iPhone, an allowed website stays closed while a running blocklist covers one of its subdomains. For example, blocking scholar.google.com also closes google.com, because iOS cannot open one without the other
+- While a locked allowlist runs, a new allowlist, or websites you add to another one, cannot open anything until the lock ends
+- Starting a list unlocked just before a visit limit no longer avoids the locked block
+- The first visit to a new trigger's website counts
+- The helper puts its /etc/hosts entries and firewall rules back when something removes them during a block
+- In browsers Willpower can control, a blocked page says why it is blocked instead of showing a connection error
+- When a block ends, tabs on the "blocked" page go back to the website by themselves, a few seconds later
+- Browser Access in Settings says "Not Allowed" only when a browser needs your permission, with a button to allow it. An allowed browser shows whether it is running
+- On a Mac, a new or edited schedule counts only when you click Save. Before, picking a list from the + menu could start a locked block until 5 PM at once. The editor says so when a schedule's hours include now, and you can pick any minute or turn a schedule off
+- A new trigger starts with a name instead of an error message
+- The window no longer freezes while macOS asks whether an app may control a browser
+- A browser that stops responding no longer holds up keyword blocks and visit counts in your other browsers
+- On macOS 26, the duration slider no longer has a black line under it
+
 ### 1.1.0
 - You can extend a running block, locked ones included, from its list
 - Willpower can notify you when a schedule or visit trigger starts a block and when a block's time runs out. Turn it on in Settings

@@ -27,11 +27,10 @@ final class BlockNotifier: NSObject, UNUserNotificationCenterDelegate {
         case .started(let block):
             content.title = "Block started"
             let action = block.mode == .allow
-                ? "Only sites in \(name) are now allowed"
+                ? "Only websites in \(name) are now allowed"
                 : "\(name) is now blocked"
             if let expiry = block.expiresAt {
-                let dateStyle: Date.FormatStyle.DateStyle = Calendar.current.isDateInToday(expiry) ? .omitted : .abbreviated
-                content.body = "\(action) until \(expiry.formatted(date: dateStyle, time: .shortened))"
+                content.body = "\(action) until \(formattedEnd(expiry))"
             } else {
                 content.body = action
             }
@@ -43,6 +42,15 @@ final class BlockNotifier: NSObject, UNUserNotificationCenterDelegate {
         }
         content.sound = .default
         center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    func postBlockingIsOff(on device: SyncedDevice) {
+        let content = UNMutableNotificationContent()
+        content.title = "Blocking is off on \(device.name)"
+        content.body = "Willpower lost its Screen Time access there. Open Willpower on that device to turn it back on."
+        content.sound = .default
+        // The same identifier replaces yesterday's warning instead of adding another.
+        center.add(UNNotificationRequest(identifier: "blocking-off-\(device.id)", content: content, trigger: nil))
     }
 
     nonisolated func userNotificationCenter(

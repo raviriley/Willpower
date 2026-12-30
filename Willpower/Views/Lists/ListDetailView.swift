@@ -13,9 +13,7 @@ struct ListDetailView: View {
 
     @State private var name: String = ""
     @State private var nameError: String?
-    @State private var domains: [String] = []
-    @State private var newDomain: String = ""
-    @State private var domainError: (message: String, input: String)?
+    @State private var deniedBrowsers: [String] = []
 
     var blocklist: BlocklistConfig? {
         viewModel.blocklists.first { $0.id == listId }
@@ -28,11 +26,6 @@ struct ListDetailView: View {
 
     var isBlocklistActive: Bool {
         activeBlock != nil
-    }
-
-    func canDeleteDomain(_ domain: String) -> Bool {
-        if mode == .allow || !isBlocklistActive { return true }
-        return !(activeBlock?.domains.contains(domain) ?? true)
     }
 
     var targetingTriggers: [IndependentTrigger] {
@@ -67,29 +60,26 @@ struct ListDetailView: View {
                     Section("Name") {
                         TextField(style.namePlaceholder, text: $name)
                             .textFieldStyle(.plain)
-                            .onChange(of: name) { _, _ in saveIfValid() }
+                            .onChange(of: name) { _, _ in saveName() }
                         if let nameError {
                             Text(nameError).font(.caption).foregroundStyle(.red)
                         }
                     }
 
-                    if mode == .allow {
+                    if let change = viewModel.pendingChange(forList: listId) {
                         Section {
-                            Toggle("Allow sites I add during a block right away", isOn: Binding(
-                                get: { blocklist.allowsAdditionsDuringBlock },
-                                set: { value in
-                                    var updated = blocklist
-                                    updated.allowsAdditionsDuringBlock = value
-                                    viewModel.updateBlocklist(updated)
-                                }
-                            ))
-                            .disabled(isBlocklistActive)
-                            Text(blocklist.allowsAdditionsDuringBlock
-                                 ? "Sites you add during a block become available immediately."
-                                 : "Sites you add during a block become available after that block ends.")
-                                .font(.caption)
+                            PendingChangeRow(title: "Your change to this list", change: change) { viewModel.undo(change) }
+                        } footer: {
+                            Text("Until then, this list blocks everything it did before, including what is no longer shown here.")
                                 .foregroundStyle(.secondary)
                         }
+                    }
+
+                    if mode == .allow {
+                        StrictModeSection(isStrict: Binding(
+                            get: { blocklist.isStrict },
+                            set: { value in change { $0.isStrict = value } }
+                        ), block: activeBlock, commitmentDelay: viewModel.commitmentDelay)
                     }
 
                     Section("Status") {
@@ -102,7 +92,7 @@ struct ListDetailView: View {
                                             color: activeBlock.isLocked ? style.lockedTint : style.activeTint
                                         )
                                         if mode == .allow {
-                                            StatusBadge(text: "ALLOW LIST", color: .green)
+                                            StatusBadge(text: "ALLOWLIST", color: .green)
                                         }
                                         Text(activeBlock.reason.displayName)
                                             .font(.caption)
@@ -144,6 +134,7 @@ struct ListDetailView: View {
                                     Image(systemName: "info.circle")
                                 }
                                 .foregroundStyle(.secondary)
+                                EmergencyUnlockView(viewModel: viewModel, block: activeBlock)
                             } else {
                                 Button(style.deactivateLabel, role: .destructive) {
                                     isShowingDeactivateConfirmation = true
@@ -175,7 +166,7 @@ struct ListDetailView: View {
                             .buttonStyle(.borderedProminent)
                             .tint(mode == .allow ? style.tint : nil)
                             .controlSize(.large)
-                            .disabled(domains.isEmpty)
+                            .disabled(!blocklist.hasContent)
                         }
                     }
 
@@ -221,7 +212,7 @@ struct ListDetailView: View {
                                     Text(style.activeTitle)
                                         .font(.headline)
                                     Text(mode == .allow && activeBlock?.allowsAdditions == false
-                                         ? "You can remove allowed sites now. Sites you add wait until this block ends."
+                                         ? "You can remove allowed websites now. Websites you add wait until this block ends."
                                          : style.activeDescription)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -231,114 +222,16 @@ struct ListDetailView: View {
                         }
                     }
 
-                    if domains.isEmpty && !isBlocklistActive {
-                        Section("Start from Template") {
-                            ForEach(style.presets) { preset in
-                                Button {
-                                    applyPreset(preset)
-                                } label: {
-                                    HStack {
-                                        Image(systemName: preset.icon)
-                                            .foregroundStyle(style.tint)
-                                            .frame(width: 24)
-                                        VStack(alignment: .leading) {
-                                            Text(preset.name)
-                                                .foregroundStyle(.primary)
-                                            Text("\(preset.domains.count) sites\(preset.subtitle.map { " - \($0)" } ?? "")")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "plus.circle")
-                                            .foregroundStyle(style.tint)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                    DomainsSection(list: blocklist, activeBlock: activeBlock, onChange: change)
+                        .id(listId)
+
+                    if mode == .block {
+                        BlockedContentSections(list: blocklist, activeBlock: activeBlock, deniedBrowsers: deniedBrowsers, onChange: change)
                     }
 
                     Section {
-                        ForEach(domains, id: \.self) { domain in
-                            HStack {
-                                Text(domain)
-                                    .font(.system(.body, design: .monospaced))
-
-                                Spacer()
-
-                                if mode == .allow, let activeBlock,
-                                   !activeBlock.allowsAdditions && !activeBlock.domains.contains(domain) {
-                                    Text("Allowed after this block ends")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                if canDeleteDomain(domain) {
-                                    Button(role: .destructive) {
-                                        domains.removeAll { $0 == domain }
-                                        saveIfValid()
-                                    } label: {
-                                        Image(systemName: "minus.circle.fill")
-                                            .foregroundStyle(.red.opacity(0.8))
-                                    }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    Image(systemName: "lock.fill")
-                                        .foregroundStyle(.secondary)
-                                        .help(style.domainHelp)
-                                }
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                TextField("Add domain", text: $newDomain)
-                                    .textFieldStyle(.roundedBorder)
-                                    .font(.system(.body, design: .default))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .onSubmit {
-                                        addDomain()
-                                    }
-                                    .onPaste(into: $newDomain) {
-                                        if !newDomain.trimmingCharacters(in: .whitespaces).isEmpty {
-                                            addDomain()
-                                        }
-                                    }
-
-                                Button {
-                                    addDomain()
-                                } label: {
-                                    Image(systemName: "plus.circle.fill")
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(newDomain.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : style.tint)
-                                .disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-
-                            if let domainError, domainError.input == newDomain {
-                                Text(domainError.message)
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
-                            }
-                        }
-                    } header: {
-                        Text("\(style.domainTitle) (\(domains.count))")
-                    } footer: {
-                        if isBlocklistActive && style.activeDomainFooter != nil {
-                            Text(style.activeDomainFooter ?? style.domainFooter)
-                                .foregroundStyle(.orange.opacity(0.8))
-                        } else {
-                            Text(style.domainFooter)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Section {
-                        Button(style.deleteLabel, role: .destructive) {
-                            isShowingDeleteConfirmation = true
-                        }
-                        .disabled(isBlocklistActive && activeBlock?.isLocked == true)
+                        HoldToDeleteButton(title: style.deleteLabel) { isShowingDeleteConfirmation = true }
+                            .disabled(activeBlock?.isLocked == true)
                     }
                 }
                 .formStyle(.grouped)
@@ -351,13 +244,8 @@ struct ListDetailView: View {
                 } message: {
                     Text(style.deactivateMessage(blocklist.name))
                 }
-                .alert(style.deleteTitle, isPresented: $isShowingDeleteConfirmation) {
-                    Button("Cancel", role: .cancel) { }
-                    Button("Delete", role: .destructive) {
-                        viewModel.deleteBlocklist(blocklist)
-                    }
-                } message: {
-                    Text(style.deleteMessage(blocklist))
+                .sheet(isPresented: $isShowingDeleteConfirmation) {
+                    DeleteConfirmation(list: blocklist, now: viewModel.now) { viewModel.deleteBlocklist(blocklist) }
                 }
             } else {
                 ContentUnavailableView(
@@ -370,51 +258,41 @@ struct ListDetailView: View {
         .onChange(of: listId) { _, _ in
             loadBlocklistData()
         }
+        .onChange(of: blocklist?.name) { _, newName in
+            // Another device may have renamed the list.
+            if let newName, newName != name.trimmingCharacters(in: .whitespaces), nameError == nil { name = newName }
+        }
         .onAppear {
             loadBlocklistData()
+            refreshBrowserAccess()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshBrowserAccess()
+        }
+    }
+
+    private func refreshBrowserAccess() {
+        Task { deniedBrowsers = await BrowserMonitor.Browser.deniedAndRunning().map(\.rawValue) }
     }
 
     private func loadBlocklistData() {
         if let blocklist {
             name = blocklist.name
             nameError = nil
-            domains = blocklist.domains
-            newDomain = ""
-            domainError = nil
         }
     }
 
-    private func addDomain() {
-        let result = DomainParser.paste(newDomain, existing: domains, exampleDomain: style.domainExample)
-        domains.append(contentsOf: result.newDomains)
-        newDomain = result.remainingInput
-        domainError = result.error.map { ($0, result.remainingInput) }
-        if !result.newDomains.isEmpty {
-            saveIfValid()
-        }
-    }
-
-    private func saveIfValid() {
-        guard var updated = blocklist else { return }
+    private func saveName() {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
-
         nameError = trimmedName.isEmpty ? "Name cannot be empty. The previous name was kept." : nil
-        if !trimmedName.isEmpty { updated.name = trimmedName }
-        updated.domains = domains
-        viewModel.updateBlocklist(updated)
+        guard !trimmedName.isEmpty, trimmedName != blocklist?.name else { return }
+        change { $0.name = trimmedName }
     }
 
-    private func applyPreset(_ preset: ListPreset) {
-        if name == style.defaultName || name.isEmpty {
-            name = preset.name
-        }
-        for domain in preset.domains {
-            if !domains.contains(domain) {
-                domains.append(domain)
-            }
-        }
-        saveIfValid()
+    private func change(_ edit: (inout BlocklistConfig) -> Void) {
+        guard var updated = blocklist else { return }
+        edit(&updated)
+        viewModel.updateBlocklist(updated)
     }
 }
 

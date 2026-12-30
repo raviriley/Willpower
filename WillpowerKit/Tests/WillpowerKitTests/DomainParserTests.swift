@@ -30,21 +30,21 @@ private enum PreMigrationOracle {
     }
 
     static func validation(_ domain: String, example: String) -> String? {
-        if !domain.contains(".") { return "Invalid domain format. Example: \(example)" }
+        if !domain.contains(".") { return "Enter a website like \(example)." }
         let validCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-."))
-        if domain.unicodeScalars.contains(where: { !validCharacters.contains($0) }) { return "Domain contains invalid characters" }
-        if domain.contains("..") { return "Domain cannot contain consecutive dots" }
-        if domain.hasPrefix(".") || domain.hasSuffix(".") { return "Domain cannot start or end with a dot" }
-        if domain.hasPrefix("-") || domain.hasSuffix("-") { return "Domain cannot start or end with a hyphen" }
-        if let lastDot = domain.lastIndex(of: "."), domain[domain.index(after: lastDot)...].count < 2 { return "Invalid top-level domain" }
+        if domain.unicodeScalars.contains(where: { !validCharacters.contains($0) }) { return "A website can only have letters, numbers, dots, and hyphens." }
+        if domain.contains("..") { return "A website can't have two dots in a row." }
+        if domain.hasPrefix(".") || domain.hasSuffix(".") { return "A website can't start or end with a dot." }
+        if domain.hasPrefix("-") || domain.hasSuffix("-") { return "A website can't start or end with a hyphen." }
+        if let lastDot = domain.lastIndex(of: "."), domain[domain.index(after: lastDot)...].count < 2 { return "The part after the last dot is too short." }
         return nil
     }
 
     static func patternValidation(_ pattern: String) -> String? {
-        if pattern.contains(" ") { return "URL pattern cannot contain spaces" }
+        if pattern.contains(" ") { return "A URL pattern can't have spaces." }
         let domain = String(pattern.prefix(while: { $0 != "/" }))
         return validation(domain, example: "youtube.com/shorts")
-            .map { $0 == "Invalid domain format. Example: youtube.com/shorts" ? "Invalid URL pattern. Example: youtube.com/shorts" : $0 }
+            .map { $0 == "Enter a website like youtube.com/shorts." ? "Enter a URL pattern like youtube.com/shorts." : $0 }
     }
 
     static func hosts(_ domains: [String]) -> [String] {
@@ -64,7 +64,7 @@ private enum PreMigrationOracle {
             .replacingOccurrences(of: "[/?#][^\\s\"']*", with: "", options: .regularExpression)
         let separators = CharacterSet(charactersIn: ",;\"'").union(.whitespacesAndNewlines)
         let entries = hosts.components(separatedBy: separators).map(domain).filter { !$0.isEmpty }
-        guard !entries.isEmpty else { return ([], input, "Please enter a domain") }
+        guard !entries.isEmpty else { return ([], input, "Enter a website.") }
         var seen = Set(existing), added: [String] = [], rejected: [String] = []
         var error: String?
         for entry in entries where seen.insert(entry).inserted {
@@ -73,9 +73,9 @@ private enum PreMigrationOracle {
                 if rejected.count == 1 { error = reason }
             } else { added.append(entry) }
         }
-        if rejected.count > 1 { error = "\(rejected.count) entries aren't valid domains" }
+        if rejected.count > 1 { error = "\(rejected.count) entries aren't websites." }
         else if rejected.isEmpty && added.isEmpty {
-            error = entries.count == 1 ? "This domain is already in the list" : "These domains are already in the list"
+            error = entries.count == 1 ? "This website is already on the list." : "These websites are already on the list."
         }
         return (added, added.isEmpty ? input : rejected.joined(separator: ", "), error)
     }
@@ -113,7 +113,7 @@ struct DomainParserTests {
         }
         #expect(PreMigrationOracle.domain("https://www.Example.COM/path") == "example.com")
         #expect(PreMigrationOracle.pattern("https://www.Example.COM/path") == "example.com/path")
-        #expect(PreMigrationOracle.validation("example..com", example: "example.com") == "Domain cannot contain consecutive dots")
+        #expect(PreMigrationOracle.validation("example..com", example: "example.com") == "A website can't have two dots in a row.")
         #expect(PreMigrationOracle.paste("a.com, invalid\nb.com").new == ["a.com", "b.com"])
     }
 }
@@ -132,7 +132,7 @@ extension DomainParserTests {
             }
 
             let oldPattern = PreMigrationOracle.pattern(input)
-            let expectedPatternError = oldPattern.isEmpty ? "Please enter a URL pattern" : PreMigrationOracle.patternValidation(oldPattern)
+            let expectedPatternError = oldPattern.isEmpty ? "Enter a URL pattern." : PreMigrationOracle.patternValidation(oldPattern)
             switch DomainParser.urlPattern(input) {
             case .success(let value):
                 #expect(expectedPatternError == nil, "\(input)")

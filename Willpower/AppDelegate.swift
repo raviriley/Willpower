@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: NSWindow?
     var openMainWindow: (() -> Void)?
     private var isWindowVisible = false
+    private var startsInBackground = false
     private var iconUpdateTimer: Timer?
     private lazy var logoIcon: NSImage = createLogoIcon()
 
@@ -29,12 +30,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         viewModel.startStateSync()
 
-        let launchedAtLogin = isLaunchedAtLogin()
+        // The daemon opens the app with this argument when a running block needs it.
+        startsInBackground = isLaunchedAtLogin() || CommandLine.arguments.contains("--background")
 
-        if launchedAtLogin {
+        if startsInBackground {
             NSApp.setActivationPolicy(.accessory)
+            mainWindow?.orderOut(nil)
             isWindowVisible = false
-            logger.info("Launched at login - running in background")
+            logger.info("Running in background")
         } else {
             NSApp.setActivationPolicy(.regular)
             isWindowVisible = true
@@ -242,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showMainWindow() {
+        startsInBackground = false
         NSApp.setActivationPolicy(.regular)
 
         if let window = mainWindow {
@@ -312,6 +316,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         logger.debug("Window hidden - running in background")
     }
 
+    /// SwiftUI builds the window at every launch. In the background only the menu bar icon should show.
+    func windowWasCreated(_ window: NSWindow) {
+        guard startsInBackground else { return windowDidBecomeVisible(window) }
+        mainWindow = window
+        window.orderOut(nil)
+    }
+
     func windowDidBecomeVisible(_ window: NSWindow) {
         mainWindow = window
         isWindowVisible = true
@@ -337,7 +348,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Quit Willpower?"
-        alert.informativeText = "You have visit-based triggers enabled. If you quit Willpower, browser monitoring will stop and these triggers won't work."
+        alert.informativeText = viewModel.reopensAfterQuit
+            ? "A block that is running needs Willpower to watch browser tabs. Willpower will open again by itself."
+            : "Visit limits and keywords need Willpower to watch browser tabs. They stop working until you open it again."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Quit Anyway")
         alert.addButton(withTitle: "Cancel")

@@ -14,7 +14,7 @@ public struct TriggerEvaluator: Sendable {
     public func evaluateTrigger(
         _ trigger: TriggerConfig,
         visitRecords: [VisitRecord],
-        now: Date = Date(),
+        now: Date,
         calendar: Calendar = .current
     ) -> EvaluationResult {
         guard trigger.isEnabled else {

@@ -62,6 +62,138 @@ extension TriggerConfig {
     }
 }
 
+/// Shown before an allowlist starts beside blocks that keep some of its sites closed.
+func closedSitesNote(_ count: Int) -> String {
+    "\(counted(count, "website")) on this list will stay blocked. Either a running blocklist covers \(count == 1 ? "it" : "them"), or you added \(count == 1 ? "it" : "them") after a locked allowlist started."
+}
+
+extension BlocklistConfig {
+    var contentSummary: String {
+        mode == .allow
+            ? counted(domains.count, "website")
+            : describeContent(domains: domains.count, apps: apps.count, keywords: keywords.count, blocksAdultContent: blocksAdultContent)
+    }
+}
+
+extension PendingChange {
+    func title(in state: WillpowerState) -> String {
+        switch target {
+        case .list(let id, let desired):
+            let name = desired?.name ?? state.blocklists.first { $0.id == id }?.name ?? "a list"
+            return desired == nil ? "Delete \(name)" : "Change \(name)"
+        case .trigger(let id, let desired):
+            let name = desired?.name ?? state.independentTriggers.first { $0.id == id }?.name ?? "a trigger"
+            return desired == nil ? "Delete \(name)" : "Change \(name)"
+        case .dailyReset(let hour, let minute):
+            let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+            return "Reset visits at \(time.formatted(date: .omitted, time: .shortened))"
+        case .commitmentDelay(let seconds):
+            return seconds == 0 ? "Turn off Commitment" : "Shorten Commitment to \(waitDescription(seconds))"
+        case .emergencyUnlock:
+            return "Turn on Emergency Unlock"
+        case .appDeletion:
+            return "Turn off Prevent App Uninstall"
+        }
+    }
+}
+
+/// Ends every question about deleting something.
+func deletionNote(commitmentDelay: Int) -> String {
+    commitmentDelay == 0
+        ? "This cannot be undone."
+        : "Commitment is on, so this takes effect in \(waitDescription(commitmentDelay)). Until then, you can undo it."
+}
+
+/// Allowlists only. A site added to a blocklist always counts at once.
+struct StrictModeSection: View {
+    @Binding var isStrict: Bool
+    let block: ActiveBlock?
+    let commitmentDelay: Int
+
+    var body: some View {
+        Section {
+            Toggle("Strict Mode", isOn: $isStrict)
+        } footer: {
+            Text(note)
+        }
+    }
+
+    private var note: String {
+        if isStrict { return "Websites you add during a block stay blocked until it ends." }
+        if block?.allowsAdditions == false { return "The running block stays strict until it ends. This change applies to the next one." }
+        let additions = commitmentDelay > 0 ? "Websites you add during a block open after your Commitment wait." : "Websites you add during a block open right away."
+        return "\(additions) Turn on Strict Mode once the list has every website you need."
+    }
+}
+
+struct CommitmentChoices: View {
+    /// Another device may have a period this menu does not offer.
+    var current = 0
+    var includesOff = true
+
+    var body: some View {
+        ForEach(Set(Commitment.choices + [current]).sorted().filter { includesOff || $0 > 0 }, id: \.self) { seconds in
+            Text(seconds == 0 ? "Off" : waitDescription(seconds)).tag(seconds)
+        }
+    }
+}
+
+/// The setup text for Commitment, with the wait to pick inside the sentence.
+struct CommitmentSentence: View {
+    @Binding var delay: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { start }
+                VStack(spacing: 0) { start }
+            }
+            Text("to remove an app from a block you've committed to.")
+        }
+    }
+
+    @ViewBuilder private var start: some View {
+        Text("With Commitment on, it takes")
+        Picker("Wait", selection: $delay) { CommitmentChoices(includesOff: false) }
+            .labelsHidden()
+            .fixedSize()
+            .onChange(of: delay) { Haptic.selection.play() }
+    }
+}
+
+struct SyncedDeviceRow: View {
+    let device: SyncedDevice
+
+    /// Devices report only the hour, rounded down, so that they don't sync all the time.
+    private var lastSeen: String {
+        device.lastSeen > .now - 7_200 ? "recently" : device.lastSeen.formatted(.relative(presentation: .named))
+    }
+
+    var body: some View {
+        HStack {
+            Label(device.name, systemImage: device.kind.icon)
+            Spacer()
+            if device.isProtected {
+                Text("Seen \(lastSeen)")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Blocking is off")
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+extension SyncedDevice.Kind {
+    var icon: String {
+        switch self {
+        case .mac: "desktopcomputer"
+        case .phone: "iphone"
+        case .pad: "ipad"
+        }
+    }
+}
+
 extension Locale {
     /// False when 24-hour time is on in System Settings > General > Date & Time.
     var uses12HourClock: Bool {
@@ -71,7 +203,18 @@ extension Locale {
 
 extension ScheduleBasedTrigger.ScheduleWindow {
     var timeRangeDescription: String {
-        "\(Self.timeOfDay(startHour, startMinute)) - \(Self.timeOfDay(endHour, endMinute))"
+        "\(Self.timeOfDay(startHour, startMinute)) to \(Self.timeOfDay(endHour, endMinute))"
+    }
+
+    /// "on weekdays from 9 AM to 5 PM", to use inside a sentence.
+    var sentence: String {
+        let days = switch weekdays {
+        case Self.everyday: "every day"
+        case Self.weekdaysOnly: "on weekdays"
+        case Self.weekendsOnly: "on weekends"
+        default: "on " + weekdays.sorted().compactMap { day in WeekdayName.all.first { $0.id == day }?.short }.formatted(.list(type: .and))
+        }
+        return "\(days) from \(timeRangeDescription)"
     }
 
     /// "9 AM" and "9:30 AM", or "09:00" and "09:30" with 24-hour time.

@@ -5,12 +5,14 @@ import WillpowerKit
 enum OnboardingStep: Int, CaseIterable {
     case welcome = 0
     case daemonSetup = 1
-    case createBlocklist = 2
+    case commitment = 2
+    case createBlocklist = 3
 
     var title: String {
         switch self {
         case .welcome: return "Welcome to Willpower"
         case .daemonSetup: return "Install Background Helper"
+        case .commitment: return "Commitment"
         case .createBlocklist: return "Create Your First Blocklist"
         }
     }
@@ -38,9 +40,11 @@ struct OnboardingView: View {
                 case .daemonSetup:
                     DaemonSetupStepView(
                         daemonManager: daemonManager,
-                        onContinue: { currentStep = .createBlocklist },
+                        onContinue: { currentStep = .commitment },
                         onSetUpLater: onComplete
                     )
+                case .commitment:
+                    CommitmentStepView(viewModel: viewModel, onContinue: { currentStep = .createBlocklist })
                 case .createBlocklist:
                     CreateBlocklistStepView(
                         viewModel: viewModel,
@@ -114,12 +118,12 @@ struct WelcomeStepView: View {
                 .foregroundStyle(Color.accentColor)
 
             VStack(spacing: 16) {
-                Text("Take Control of Your Attention")
+                Text("Take Back Your Time")
                     .font(.title)
                     .fontWeight(.bold)
                     .multilineTextAlignment(.center)
 
-                Text("Willpower blocks distracting websites so you can focus on what matters.")
+                Text("Willpower blocks the apps and websites that distract you. A block can't be turned off until its time is up.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -127,10 +131,10 @@ struct WelcomeStepView: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                FeatureRow(icon: "list.bullet.rectangle", title: "Blocklists", description: "Group distracting sites together")
-                FeatureRow(icon: "calendar.badge.clock", title: "Schedules", description: "Automatic blocking during certain hours")
-                FeatureRow(icon: "eye.trianglebadge.exclamationmark", title: "Visit Limits", description: "Block sites after too many visits")
-                FeatureRow(icon: "lock.fill", title: "Locked Blocks", description: "Can't be bypassed until time's up, even if you delete the app")
+                FeatureRow(icon: "list.bullet.rectangle", title: "Blocklists", description: "Group distracting websites and apps together")
+                FeatureRow(icon: "calendar.badge.clock", title: "Schedules", description: "Block during the hours you pick")
+                FeatureRow(icon: "eye.trianglebadge.exclamationmark", title: "Visit Limits", description: "Block websites after too many visits")
+                FeatureRow(icon: "lock.fill", title: "Locked Blocks", description: "Stay on until time is up, even if you delete the app")
             }
             .padding(.horizontal, 48)
 
@@ -180,6 +184,50 @@ struct DaemonSetupStepView: View {
     }
 }
 
+struct CommitmentStepView: View {
+    let viewModel: WillpowerViewModel
+    let onContinue: () -> Void
+
+    @State private var delay = 86_400
+
+    var body: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            Image(systemName: "hourglass")
+                .font(.system(size: 72))
+                .foregroundStyle(Color.accentColor)
+
+            VStack(spacing: 16) {
+                Text("Commit Now, Not in a Weak Moment")
+                    .font(.title)
+                    .fontWeight(.bold)
+                    .multilineTextAlignment(.center)
+
+                CommitmentSentence(delay: $delay)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 48)
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                Button("Turn On Commitment") {
+                    viewModel.setCommitmentDelay(delay)
+                    onContinue()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+
+                Button("Not Now", action: onContinue)
+                    .buttonStyle(.link)
+            }
+            .padding(.bottom, 32)
+        }
+    }
+}
+
 struct CreateBlocklistStepView: View {
     @Bindable var viewModel: WillpowerViewModel
     let onComplete: () -> Void
@@ -197,14 +245,14 @@ struct CreateBlocklistStepView: View {
                 .fontWeight(.bold)
 
             VStack(spacing: 12) {
-                Text("You're all set! Time to create your first list of domains to block.")
+                Text("Pick the websites and apps you want to block.")
                     .font(.body)
             }
             .padding(.horizontal, 48)
 
             Spacer()
 
-            Button("Let's Go!") {
+            Button("Create Blocklist") {
                 onComplete()
             }
             .buttonStyle(.borderedProminent)

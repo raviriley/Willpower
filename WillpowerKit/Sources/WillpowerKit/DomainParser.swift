@@ -12,14 +12,14 @@ public enum DomainParseError: Error, Equatable {
 
     public func message(example: String = "example.com", pattern: Bool = false) -> String {
         switch self {
-        case .empty: return pattern ? "Please enter a URL pattern" : "Please enter a domain"
-        case .missingDot: return pattern ? "Invalid URL pattern. Example: \(example)" : "Invalid domain format. Example: \(example)"
-        case .invalidCharacters: return "Domain contains invalid characters"
-        case .consecutiveDots: return "Domain cannot contain consecutive dots"
-        case .edgeDot: return "Domain cannot start or end with a dot"
-        case .edgeHyphen: return "Domain cannot start or end with a hyphen"
-        case .invalidTopLevelDomain: return "Invalid top-level domain"
-        case .spacesInPattern: return "URL pattern cannot contain spaces"
+        case .empty: return pattern ? "Enter a URL pattern." : "Enter a website."
+        case .missingDot: return pattern ? "Enter a URL pattern like \(example)." : "Enter a website like \(example)."
+        case .invalidCharacters: return "A website can only have letters, numbers, dots, and hyphens."
+        case .consecutiveDots: return "A website can't have two dots in a row."
+        case .edgeDot: return "A website can't start or end with a dot."
+        case .edgeHyphen: return "A website can't start or end with a hyphen."
+        case .invalidTopLevelDomain: return "The part after the last dot is too short."
+        case .spacesInPattern: return "A URL pattern can't have spaces."
         }
     }
 }
@@ -57,12 +57,13 @@ public enum DomainParser {
         return value.isEmpty ? nil : value
     }
 
+    private static let hostCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
+
     public static func hostName(_ input: String, normalize: Bool = true) -> String? {
         let value = normalize ? normalized(input, keepPath: false) : input.lowercased()
         guard !value.isEmpty, value.count <= 253,
-              !value.hasPrefix("-"), !value.hasPrefix(".") else { return nil }
-        let validCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
-        guard value.unicodeScalars.allSatisfy({ validCharacters.contains($0) }) else { return nil }
+              !value.hasPrefix("-"), !value.hasPrefix("."),
+              value.unicodeScalars.allSatisfy(hostCharacters.contains) else { return nil }
         return value
     }
 
@@ -90,9 +91,9 @@ public enum DomainParser {
             }
         }
         if !result.newDomains.isEmpty { result.remainingInput = rejected.joined(separator: ", ") }
-        if rejected.count > 1 { result.error = "\(rejected.count) entries aren't valid domains" }
+        if rejected.count > 1 { result.error = "\(rejected.count) entries aren't websites." }
         else if rejected.isEmpty && result.newDomains.isEmpty {
-            result.error = entries.count == 1 ? "This domain is already in the list" : "These domains are already in the list"
+            result.error = entries.count == 1 ? "This website is already on the list." : "These websites are already on the list."
         }
         return result
     }

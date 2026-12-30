@@ -18,9 +18,9 @@ struct DaemonStatusIndicator: View {
     }
 
     private var tooltip: String {
-        if !isRunning { return "Daemon is not running - blocks may not be enforced" }
-        if isUpdateAvailable { return "A newer version of Willpower is available — click to update" }
-        return "Willpower daemon is active and monitoring"
+        if !isRunning { return "The background helper is not running. Blocks may not work." }
+        if isUpdateAvailable { return "A new version of Willpower is available. Click to update." }
+        return "The background helper is running."
     }
 
     var body: some View {

@@ -16,7 +16,6 @@ struct SettingsView: View {
     @State private var isShowingResetConfirmation = false
     @State private var isShowingImportSheet = false
     @State private var launchAtLogin = false
-    @State private var browserAccess: [BrowserMonitor.Browser: BrowserAccess] = [:]
     @State private var dailyResetTime: Date = Calendar.current.date(bySettingHour: 5, minute: 0, second: 0, of: Date()) ?? Date()
 
     var body: some View {
@@ -66,7 +65,7 @@ struct SettingsView: View {
                     }
                 } else if let daemonVer = viewModel.daemonVersion, daemonVer != appVersionShort {
                     HStack {
-                        Text("Daemon version (\(daemonVer)) differs from app (\(appVersionShort))")
+                        Text("The background helper is version \(daemonVer), but the app is \(appVersionShort).")
                             .font(.callout)
                             .foregroundStyle(.orange)
                         Spacer()
@@ -102,27 +101,14 @@ struct SettingsView: View {
                 Text("Status")
             }
 
-            Section {
-                ForEach(installedBrowsers, id: \.self) { browser in
-                    HStack {
-                        Text(browser.rawValue)
-                        Spacer()
-                        let access = browserAccess[browser] ?? .notAskedYet
-                        Text(access.label)
-                            .foregroundStyle(access.color)
-                    }
-                }
-                if browserAccess.values.contains(where: { $0 == .denied }) {
-                    Button("Open Automation Settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
-                    }
-                }
-            } header: {
-                Text("Browser Access")
-            } footer: {
-                Text("Visit-count triggers need access to browser tabs to count visits.")
-            }
-            .onAppear(perform: refreshBrowserAccess)
+            BrowserAccessSection()
+
+            CommitmentSection(viewModel: viewModel)
+
+            AllowlistSettings(isEnabled: Binding(get: { viewModel.allowlistsEnabled }, set: { viewModel.setAllowlistsEnabled($0) }))
+                .disabled(!viewModel.isDaemonRunning)
+
+            SyncSection(viewModel: viewModel)
 
             Section {
                 Toggle(isOn: $launchAtLogin) {
@@ -164,13 +150,9 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.borderless)
 
-                Button(role: .destructive) {
-                    isShowingResetConfirmation = true
-                } label: {
-                    Label("Reset All Data", systemImage: "trash")
-                }
-                .buttonStyle(.borderless)
-                .disabled(hasLockedBlocks)
+                // It deletes every list, so it takes as long as deleting one.
+                HoldToDeleteButton(title: "Reset All Data") { isShowingResetConfirmation = true }
+                    .disabled(hasLockedBlocks)
             } header: {
                 Text("Data")
             } footer: {
@@ -257,9 +239,6 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshBrowserAccess()
-        }
         .onAppear {
             loadLaunchAtLoginState()
             Task { await viewModel.refreshNotificationPermission() }
@@ -281,7 +260,7 @@ struct SettingsView: View {
                 resetAllData()
             }
         } message: {
-            Text("This will delete all blocklists, triggers, and visit history. This action cannot be undone.")
+            Text("This will delete all lists, triggers, and visit history\(viewModel.isSyncOn ? " on all your devices" : ""). \(deletionNote(commitmentDelay: viewModel.commitmentDelay))")
         }
         .fileImporter(
             isPresented: $isShowingImportSheet,
@@ -290,18 +269,6 @@ struct SettingsView: View {
         ) { result in
             handleImport(result)
         }
-    }
-
-    private var installedBrowsers: [BrowserMonitor.Browser] {
-        BrowserMonitor.Browser.allCases.filter {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleIdentifier) != nil
-        }
-    }
-
-    private func refreshBrowserAccess() {
-        browserAccess = Dictionary(uniqueKeysWithValues: installedBrowsers.map {
-            ($0, BrowserMonitor.access(for: $0))
-        })
     }
 
     private var notificationPreference: BlockNotificationPreference {
@@ -409,26 +376,6 @@ struct SettingsView: View {
 
         for trigger in viewModel.independentTriggers {
             viewModel.deleteIndependentTrigger(trigger)
-        }
-    }
-}
-
-private extension BrowserAccess {
-    var label: String {
-        switch self {
-        case .allowed: "Allowed"
-        case .denied: "Denied"
-        case .notAskedYet: "Not Asked Yet"
-        case .notRunning: "Not Running"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .allowed: .green
-        case .denied: .red
-        case .notAskedYet: .orange
-        case .notRunning: .secondary
         }
     }
 }

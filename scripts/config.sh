@@ -22,6 +22,7 @@ fi
 SCRIPTS_DIR="$PROJECT_DIR/scripts"
 BUILD_DIR="$PROJECT_DIR/build"
 RELEASES_DIR="$PROJECT_DIR/releases"
+ICLOUD_PROFILE="$PROJECT_DIR/signing/Willpower.provisionprofile"
 SPARKLE_BIN="$BUILD_DIR/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
 
 # === Colors for output ===
@@ -57,6 +58,33 @@ log_header() {
     echo ""
 }
 
+# macOS stops an app that claims iCloud without a Developer ID profile that allows it.
+# Print why the profile cannot be used, or nothing when it can.
+icloud_profile_problem() {
+    local plist expires allowed
+    if [ ! -f "$ICLOUD_PROFILE" ]; then
+        echo "signing/Willpower.provisionprofile is missing"
+        return
+    fi
+    if ! plist=$(security cms -D -i "$ICLOUD_PROFILE" 2>/dev/null); then
+        echo "signing/Willpower.provisionprofile is not a provisioning profile"
+        return
+    fi
+    expires=$(plutil -extract ExpirationDate raw -o - - <<<"$plist")
+    allowed=$(plutil -extract Entitlements xml1 -o - - <<<"$plist")
+    if [[ "$expires" < "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+        echo "the profile expired on $expires"
+    elif [ "$(plutil -extract ProvisionsAllDevices raw -o - - <<<"$plist" 2>/dev/null)" != true ]; then
+        echo "the profile is not a Developer ID profile"
+    elif ! grep -q "<string>NJ2SQLUU4U.raviriley.Willpower</string>" <<<"$allowed"; then
+        echo "the profile is for another app"
+    elif ! grep -q "<string>iCloud.raviriley.Willpower</string>" <<<"$allowed"; then
+        echo "the profile does not allow the iCloud.raviriley.Willpower container"
+    elif ! grep -q "<key>com.apple.developer.aps-environment</key>" <<<"$allowed"; then
+        echo "the profile does not allow push notifications"
+    fi
+}
+
 # Print the bullet lines under "### <version>" in CHANGELOG.md. They become
 # the release notes in Sparkle's update window and on the GitHub release.
 changelog_notes() {
@@ -76,6 +104,12 @@ release_preflight() {
     fi
     if [ -z "$(changelog_notes "$version")" ]; then
         echo "CHANGELOG.md has no notes under '### $version'; rename the Unreleased section before releasing." >&2
+        return 1
+    fi
+    local problem
+    problem=$(icloud_profile_problem)
+    if [ -n "$problem" ] && [ -z "${WILLPOWER_WITHOUT_ICLOUD:-}" ]; then
+        echo "iCloud sync would be off in this release: $problem. See DEVELOPMENT.md, or set WILLPOWER_WITHOUT_ICLOUD=1 to release without sync." >&2
         return 1
     fi
     if [ "$(git -C "$PROJECT_DIR" branch --show-current)" != main ]; then

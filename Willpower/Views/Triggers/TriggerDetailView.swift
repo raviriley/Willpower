@@ -85,6 +85,15 @@ struct TriggerDetailView: View {
         Group {
             if trigger != nil {
                 Form {
+                    if let trigger, let change = viewModel.pendingChange(forTrigger: trigger.id) {
+                        Section {
+                            PendingChangeRow(title: "Your change to this trigger", change: change) { viewModel.undo(change) }
+                        } footer: {
+                            Text("Until then, the old limits stay on.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
                     Section("Trigger Name") {
                         TextField("", text: $triggerName, prompt: Text("Limit Doomscrolling"))
                         if let nameError { Text(nameError).font(.caption).foregroundStyle(.red) }
@@ -93,7 +102,7 @@ struct TriggerDetailView: View {
                     Section("Status") {
                         if !deniedBrowsers.isEmpty {
                             HStack {
-                                Text("Willpower can't see \(deniedBrowsers.map(\.rawValue).joined(separator: ", ")) tabs; visits there won't count.")
+                                Text("Willpower can't see \(deniedBrowsers.map(\.rawValue).joined(separator: ", ")) tabs. Visits there don't count.")
                                     .font(.caption)
                                     .foregroundStyle(.red)
                                 Spacer()
@@ -206,7 +215,7 @@ struct TriggerDetailView: View {
 
                             if newPatternIsRegex {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("Domain to block")
+                                    Text("Website to block")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     TextField("", text: $newPatternDomain, prompt: Text("twitter.com"))
@@ -222,7 +231,7 @@ struct TriggerDetailView: View {
                             }
 
                             Picker("When triggered", selection: $newPatternBlockAction) {
-                                Text("Block domain").tag(BlockAction.blockDomain)
+                                Text("Block website").tag(BlockAction.blockDomain)
                                 ForEach(viewModel.blocklists) { blocklist in
                                     Text("Activate \(blocklist.mode == .block ? "blocklist" : "allowlist"): \(blocklist.name)").tag(BlockAction.activateBlocklist(blocklistId: blocklist.id))
                                 }
@@ -265,7 +274,7 @@ struct TriggerDetailView: View {
                                 if !domainsToBlock.isEmpty || !blocklistsToActivate.isEmpty {
                                     VStack(alignment: .leading, spacing: 4) {
                                         if !domainsToBlock.isEmpty {
-                                            Text("then \(pluralize("domain", "domains", count: domainsToBlock.count)) blocked for \(formattedDuration):")
+                                            Text("then \(pluralize("website", "websites", count: domainsToBlock.count)) blocked for \(formattedDuration):")
                                             ForEach(domainsToBlock, id: \.self) { domain in
                                                 DomainRow(domain: domain)
                                             }
@@ -313,7 +322,7 @@ struct TriggerDetailView: View {
                         deleteTrigger()
                     }
                 } message: {
-                    Text("Are you sure you want to delete this trigger? This will also delete all visit history. This cannot be undone.")
+                    Text("Are you sure you want to delete this trigger? This will also delete all visit history. \(deletionNote(commitmentDelay: viewModel.commitmentDelay))")
                 }
             } else {
                 ContentUnavailableView(
@@ -326,6 +335,14 @@ struct TriggerDetailView: View {
         .onChange(of: viewModel.selectedTriggerId) { _, _ in
             loadTriggerData()
         }
+        .onChange(of: trigger) { _, _ in
+            // Another device may have changed the trigger. A half-typed name must survive that.
+            guard let trigger, nameError == nil, patternsError == nil else { return }
+            if triggerName.trimmingCharacters(in: .whitespaces) != trigger.name { triggerName = trigger.name }
+            if urlPatterns != trigger.urlPatterns { urlPatterns = trigger.urlPatterns }
+            if maxVisits != trigger.maxVisits { maxVisits = trigger.maxVisits }
+            if blockDurationMinutes != trigger.blockDurationSeconds / 60 { blockDurationMinutes = trigger.blockDurationSeconds / 60 }
+        }
         .onAppear {
             loadTriggerData()
             refreshBrowserAccess()
@@ -336,10 +353,7 @@ struct TriggerDetailView: View {
     }
 
     private func refreshBrowserAccess() {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        deniedBrowsers = BrowserMonitor.Browser.allCases.filter {
-            running.contains($0.bundleIdentifier) && BrowserMonitor.access(for: $0) == .denied
-        }
+        Task { deniedBrowsers = await BrowserMonitor.Browser.deniedAndRunning() }
     }
 
     private func loadTriggerData() {
@@ -375,7 +389,7 @@ struct TriggerDetailView: View {
             switch DomainParser.domain(newPatternDomain) {
             case .success(let parsed): domain = parsed
             case .failure(.empty):
-                patternValidationError = "Please enter the domain to block"
+                patternValidationError = "Please enter the website to block"
                 return
             case .failure(let error):
                 patternValidationError = error.message()
@@ -425,6 +439,7 @@ struct TriggerDetailView: View {
         if !urlPatterns.isEmpty { updated.urlPatterns = urlPatterns }
         updated.maxVisits = maxVisits
         updated.blockDurationSeconds = blockDurationMinutes * 60
+        guard updated != existingTrigger else { return }
 
         viewModel.updateIndependentTrigger(updated)
     }

@@ -6,7 +6,15 @@ struct ListPreset: Identifiable {
     let icon: String
     let domains: [String]
     let subtitle: String?
+    /// A Mac finds these by itself. The iPhone app asks the user to choose them in Apple's app picker, because an app can't choose for them.
+    var apps: Apps = .named([])
     var id: String { name }
+
+    enum Apps {
+        case named([String])
+        /// On an iPhone, Apple's Games category has only games in it. Its other categories also cover apps people want to keep, such as Spotify in Entertainment.
+        case everyGame
+    }
 }
 
 struct ListMode {
@@ -20,6 +28,7 @@ struct ListMode {
     let navigationTitle: String
     let listsTitle: String
     let newLabel: String
+    let newIcon: String
     let emptyTitle: String
     let emptyDescription: String
     let emptyAction: String
@@ -37,16 +46,12 @@ struct ListMode {
     let deactivateTitle: String
     let deactivateMessage: (String) -> String
     let deleteLabel: String
-    let deleteTitle: String
-    let deleteMessage: (BlocklistConfig) -> String
     let domainTitle: String
     let domainHelp: String
     let domainFooter: String
     let activeDomainFooter: String?
     let domainExample: String
-    let activationVerb: String
     let lockLabel: String
-    let lockWarning: String
     let startLabel: String
     let presets: [ListPreset]
 
@@ -56,56 +61,52 @@ struct ListMode {
             return Self(
                 mode: mode, tint: .accentColor, activeTint: .orange, lockedTint: .red,
                 activationIcon: "play.fill", namePlaceholder: "Blocklist Name", defaultName: "New Blocklist",
-                navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist",
-                emptyTitle: "No Blocklists", emptyDescription: "Create a blocklist to group distracting websites together. Block them manually or automatically with schedules and triggers.", emptyAction: "Create Blocklist",
+                navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist", newIcon: "shield",
+                emptyTitle: "No Blocklists", emptyDescription: "A blocklist groups the websites and apps you want to block together. Start it yourself, or let a schedule or trigger start it.", emptyAction: "Create Blocklist",
                 selectTitle: "Select a Blocklist", selectDescription: "Choose a blocklist from the list to view details",
                 missingTitle: "Blocklist Not Found", missingDescription: "This blocklist may have been deleted",
-                caution: nil, inactiveDescription: "This blocklist is not currently blocking any domains",
-                triggerDescription: "Triggers automatically activate this blocklist based on schedules or visit counts.",
-                activeTitle: "Blocklist is Active", activeDescription: "You can add new domains but cannot remove existing ones until the block expires.",
+                caution: nil, inactiveDescription: "This blocklist is not blocking anything right now",
+                triggerDescription: "A trigger starts this blocklist on a schedule or after too many visits.",
+                activeTitle: "Blocklist is Active", activeDescription: "You can add to the list but cannot remove anything until the block expires.",
                 lockedDescription: "This block cannot be deactivated until it expires", deactivateLabel: "Deactivate Block", deactivateTitle: "Deactivate Block?",
-                deactivateMessage: { "This will immediately unblock all domains in \"\($0)\". Are you sure?" },
-                deleteLabel: "Delete Blocklist", deleteTitle: "Delete Blocklist?",
-                deleteMessage: { list in
-                    let count = list.triggers.filter { $0.type == .scheduleBased }.count
-                    return count > 0 ? "This will also delete \(count) schedule(s) attached to \"\(list.name)\". This cannot be undone." : "Are you sure you want to delete \"\(list.name)\"? This cannot be undone."
-                },
-                domainTitle: "Blocked Domains", domainHelp: "Cannot remove while blocklist is active",
-                domainFooter: "Paste a URL or a list of domains (separated by commas, spaces or new lines) to add them right away.",
-                activeDomainFooter: "New domains will be blocked immediately.", domainExample: "youtube.com",
-                activationVerb: "blocked", lockLabel: "Lock Block", lockWarning: "This block cannot be cancelled once started", startLabel: "Start Block",
+                deactivateMessage: { "This will immediately unblock everything in \"\($0)\". Are you sure?" },
+                deleteLabel: "Delete Blocklist",
+                domainTitle: "Blocked Websites", domainHelp: "Cannot remove while blocklist is active",
+                domainFooter: "Paste a URL or a list of websites. Separate them with commas, spaces, or new lines.",
+                activeDomainFooter: "New websites will be blocked immediately.", domainExample: "youtube.com",
+                lockLabel: "Lock Block", startLabel: "Start Block",
                 presets: [
-                    .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil),
-                    .init(name: "News & Reddit", icon: "newspaper", domains: ["reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com", "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"], subtitle: nil),
-                    .init(name: "Videos & Streaming", icon: "play.rectangle", domains: ["youtube.com", "netflix.com", "hulu.com", "disneyplus.com", "primevideo.com", "hbomax.com", "peacocktv.com", "twitch.tv", "rumble.com", "kick.com", "parti.com"], subtitle: nil),
-                    .init(name: "Gaming", icon: "gamecontroller", domains: ["steampowered.com", "discord.com", "twitch.tv", "epicgames.com", "roblox.com", "ea.com", "battle.net"], subtitle: nil)
+                    .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil,
+                          apps: .named(["TikTok", "Instagram", "Facebook", "Snapchat", "X", "LinkedIn", "Threads", "Reddit"])),
+                    .init(name: "News & Reddit", icon: "newspaper", domains: ["reddit.com", "news.ycombinator.com", "cnn.com", "nytimes.com", "bbc.com", "foxnews.com", "theguardian.com", "washingtonpost.com"], subtitle: nil,
+                          apps: .named(["Reddit", "CNN", "NYTimes", "BBC", "Fox News", "The Guardian", "Washington Post"])),
+                    .init(name: "Videos & Streaming", icon: "play.rectangle", domains: ["youtube.com", "netflix.com", "hulu.com", "disneyplus.com", "primevideo.com", "hbomax.com", "peacocktv.com", "twitch.tv", "rumble.com", "kick.com", "parti.com"], subtitle: nil,
+                          apps: .named(["YouTube", "Netflix", "Hulu", "Disney+", "Prime Video", "HBO Max", "Peacock", "Twitch", "Rumble", "Kick"])),
+                    .init(name: "Gaming", icon: "gamecontroller", domains: ["steampowered.com", "twitch.tv", "epicgames.com", "roblox.com", "ea.com", "battle.net"], subtitle: nil,
+                          apps: .everyGame)
                 ])
         case .allow:
             return Self(
                 mode: mode, tint: .green, activeTint: .mint, lockedTint: .green,
-                activationIcon: "checkmark.shield.fill", namePlaceholder: "Allow List Name", defaultName: "New Allowlist",
-                navigationTitle: "Allow List", listsTitle: "Allowlists", newLabel: "New Allowlist",
-                emptyTitle: "No Allowlists", emptyDescription: "An allow list restricts browsing to only the domains you specify. Everything else is blocked.", emptyAction: "Create Allowlist",
-                selectTitle: "Select an Allow List", selectDescription: "Choose an allow list from the list to view details",
-                missingTitle: "Allow List Not Found", missingDescription: "This allow list may have been deleted",
-                caution: "An active allow list blocks **all** websites except the ones listed below. Make sure you've added every domain you need before activating.",
-                inactiveDescription: "Only the listed domains will be accessible when active",
-                triggerDescription: "Triggers automatically activate this allow list based on schedules or visit counts.",
-                activeTitle: "Allow List is Active", activeDescription: "You can remove allowed sites now. Sites you add are allowed right away.",
-                lockedDescription: "This allow list cannot be deactivated until it expires", deactivateLabel: "Deactivate Allow List", deactivateTitle: "Deactivate Allow List?",
+                activationIcon: "checkmark.shield.fill", namePlaceholder: "Allowlist Name", defaultName: "New Allowlist",
+                navigationTitle: "Allowlist", listsTitle: "Allowlists", newLabel: "New Allowlist", newIcon: "checkmark.shield",
+                emptyTitle: "No Allowlists", emptyDescription: "An allowlist blocks every website except the ones on it.", emptyAction: "Create Allowlist",
+                selectTitle: "Select an Allowlist", selectDescription: "Choose an allowlist from the list to view details",
+                missingTitle: "Allowlist Not Found", missingDescription: "This allowlist may have been deleted",
+                caution: "A running allowlist blocks **all** websites except the ones listed below. Add every website you need before you start it.",
+                inactiveDescription: "Only the listed websites will be accessible when active",
+                triggerDescription: "A trigger starts this allowlist on a schedule or after too many visits.",
+                activeTitle: "Allowlist is Active", activeDescription: "You can remove allowed websites now. Websites you add are allowed right away.",
+                lockedDescription: "This allowlist cannot be deactivated until it expires", deactivateLabel: "Deactivate Allowlist", deactivateTitle: "Deactivate Allowlist?",
                 deactivateMessage: { _ in "This will restore normal browsing. All websites will become accessible again." },
-                deleteLabel: "Delete Allow List", deleteTitle: "Delete Allow List?",
-                deleteMessage: { list in
-                    let count = list.triggers.filter { $0.type == .scheduleBased }.count
-                    return count > 0 ? "This will also delete \(count) schedule(s) attached to \"\(list.name)\". This cannot be undone." : "Are you sure you want to delete \"\(list.name)\"? This cannot be undone."
-                },
-                domainTitle: "Allowed Domains", domainHelp: "Cannot remove while allow list is active",
-                domainFooter: "Only these domains will be accessible. All other websites will be blocked.",
+                deleteLabel: "Delete Allowlist",
+                domainTitle: "Allowed Websites", domainHelp: "Cannot remove while allowlist is active",
+                domainFooter: "Only these websites will be accessible. All other websites will be blocked.",
                 activeDomainFooter: nil, domainExample: "google.com",
-                activationVerb: "allowed", lockLabel: "Lock Allow List", lockWarning: "This allow list cannot be cancelled once started", startLabel: "Start Allow List",
+                lockLabel: "Lock Allowlist", startLabel: "Start Allowlist",
                 presets: [
-                    .init(name: "Work Focus", icon: "briefcase", domains: ["google.com", "gmail.com", "github.com", "stackoverflow.com", "slack.com", "notion.com", "linear.app", "figma.com"], subtitle: "Productivity apps and tools"),
-                    .init(name: "Study Mode", icon: "book", domains: ["google.com", "wikipedia.org", "khanacademy.org", "coursera.org", "wolframalpha.com"], subtitle: "Educational resources")
+                    .init(name: "Work Focus", icon: "briefcase", domains: ["google.com", "gmail.com", "github.com", "stackoverflow.com", "slack.com", "notion.com", "linear.app", "figma.com"], subtitle: "for work"),
+                    .init(name: "Study Mode", icon: "book", domains: ["google.com", "wikipedia.org", "khanacademy.org", "coursera.org", "wolframalpha.com"], subtitle: "for studying")
                 ])
         }
     }

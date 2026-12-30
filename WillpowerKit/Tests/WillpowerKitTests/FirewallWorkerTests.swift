@@ -132,4 +132,22 @@ struct FirewallWorkerTests {
         _ = done.wait(timeout: .now() + 1)
         #expect(received.withLock { $0 } == [a, b, a])
     }
+
+    @Test func rulesThatDisappearAreAppliedAgain() throws {
+        let a = targets("a.example")
+        let clock = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_000))
+        let isIntact = OSAllocatedUnfairLock(initialState: true)
+        let applied = DispatchSemaphore(value: 0)
+        let worker = FirewallWorker(checkInterval: 15, now: { clock.withLock { $0 } }, apply: { _ in applied.signal() },
+                                    isIntact: { isIntact.withLock { $0 } }, onError: { _ in Issue.record("Unexpected apply failure") })
+        worker.submit(a)
+        try #require(applied.wait(timeout: .now() + 5) == .success)
+
+        isIntact.withLock { $0 = false }
+        worker.submit(a)
+        #expect(applied.wait(timeout: .now() + 0.2) == .timedOut)
+        clock.withLock { $0 = $0.addingTimeInterval(15) }
+        worker.submit(a)
+        try #require(applied.wait(timeout: .now() + 5) == .success)
+    }
 }

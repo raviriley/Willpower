@@ -3,6 +3,13 @@ import WillpowerKit
 
 struct ScheduleListView: View {
     @Bindable var viewModel: WillpowerViewModel
+    @State private var newSchedule: NewSchedule?
+
+    private struct NewSchedule: Identifiable {
+        let listId: UUID
+        let draft = ScheduleDraft()
+        var id: UUID { draft.id }
+    }
 
     var body: some View {
         List(selection: Binding(
@@ -32,6 +39,12 @@ struct ScheduleListView: View {
         }
         .listStyle(.inset)
         .navigationTitle("Schedules")
+        .sheet(item: $newSchedule) { new in
+            ScheduleEditorView(draft: new.draft, lockEnd: { viewModel.lockEnd(saving: $0, in: new.listId) }, onSave: { draft in
+                viewModel.saveSchedule(draft, in: new.listId)
+                viewModel.selectedScheduleId = ScheduleSelection(blocklistId: new.listId, triggerId: draft.id)
+            })
+        }
         .toolbar {
             ToolbarItem {
                 Menu {
@@ -47,7 +60,7 @@ struct ScheduleListView: View {
                 ContentUnavailableView {
                     Label("No Schedules", systemImage: "calendar.badge.clock")
                 } description: {
-                    Text("Schedules automatically activate blocklists or allowlists at specific times. Perfect for work hours, study sessions, or bedtime routines.")
+                    Text("A schedule starts a blocklist or allowlist at the times you pick.")
                 } actions: {
                     if !viewModel.blocklists.isEmpty {
                         Menu("Add Schedule") {
@@ -55,7 +68,7 @@ struct ScheduleListView: View {
                         }
                         .buttonStyle(.borderedProminent)
                     } else {
-                        Text("Create a blocklist or allowlist first")
+                        Text("Create a list first")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -86,16 +99,8 @@ struct ScheduleListView: View {
     }
 
     private func createNewSchedule(for blocklist: BlocklistConfig) {
-        let defaultWindow = ScheduleBasedTrigger.ScheduleWindow(
-            startHour: 9,
-            startMinute: 0,
-            endHour: 17,
-            endMinute: 0,
-            weekdays: ScheduleBasedTrigger.ScheduleWindow.weekdaysOnly
-        )
-        let schedule = ScheduleBasedTrigger(windows: [defaultWindow])
-        let triggerId = viewModel.addSchedule(to: blocklist, schedule: schedule)
-        viewModel.selectedScheduleId = ScheduleSelection(blocklistId: blocklist.id, triggerId: triggerId)
+        guard viewModel.canChangeConfiguration() else { return }
+        newSchedule = NewSchedule(listId: blocklist.id)
     }
 }
 
@@ -106,7 +111,7 @@ struct ScheduleRowView: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let isActive = TriggerEvaluator().evaluateTrigger(trigger, visitRecords: [], now: context.date).isActive
+            let isActive = trigger.isOn(at: context.date.addingTimeInterval(viewModel.clockOffset))
             HStack {
                 Image(systemName: isActive ? "clock.badge.checkmark.fill" : "calendar.badge.clock")
                     .foregroundStyle(isActive ? Color.green : (trigger.isEnabled ? Color.accentColor : Color.gray))

@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import Darwin
 
@@ -36,3 +37,4 @@ extension Process {
         return output == nil ? Data() : try Data(contentsOf: outputURL)
     }
 }
+#endif

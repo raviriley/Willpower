@@ -1,27 +1,40 @@
 import SwiftUI
 import Combine
 
+extension EnvironmentValues {
+    /// Trusted time minus the system clock, so countdowns stay right when the clock is wrong.
+    @Entry var clockOffset: TimeInterval = 0
+}
+
 struct TimeRemainingView: View {
     let expiresAt: Date
+    var showsEnd = true
+
+    @Environment(\.clockOffset) private var clockOffset
+    @Environment(\.dynamicTypeSize) private var textSize
 
     @State private var timeRemaining: TimeInterval = 0
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 4) {
+        // Side by side, very large text would break the countdown in the middle.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 4))
+        layout {
             Text(formattedTime)
                 .font(.system(.body, design: .monospaced))
                 .foregroundStyle(timeRemaining < 300 ? .red : .primary)
-            Text("(until \(formattedEndTime))")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            if showsEnd {
+                Text("(until \(formattedEnd(expiresAt)))")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
         .onReceive(timer) { _ in
-            timeRemaining = max(0, expiresAt.timeIntervalSinceNow)
+            timeRemaining = max(0, expiresAt.timeIntervalSinceNow - clockOffset)
         }
         .onAppear {
-            timeRemaining = max(0, expiresAt.timeIntervalSinceNow)
+            timeRemaining = max(0, expiresAt.timeIntervalSinceNow - clockOffset)
         }
     }
 
@@ -38,10 +51,6 @@ struct TimeRemainingView: View {
         } else {
             return String(format: "%02d:%02d", minutes, seconds)
         }
-    }
-
-    private var formattedEndTime: String {
-        expiresAt.formatted(date: Calendar.current.isDateInToday(expiresAt) ? .omitted : .abbreviated, time: .shortened)
     }
 }
 

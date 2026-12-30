@@ -12,7 +12,7 @@ struct ListRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name)
                     .font(.headline)
-                Text("\(list.domains.count) domain\(list.domains.count == 1 ? "" : "s")")
+                Text(list.hasContent ? list.contentSummary : "Empty")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -21,7 +21,7 @@ struct ListRowView: View {
                 Circle()
                     .fill(isLocked ? style.lockedTint : style.activeTint)
                     .frame(width: 10, height: 10)
-                    .help(isLocked ? "Locked - cannot be deactivated" : "Active")
+                    .help(isLocked ? "Locked until its time is up" : "Active")
             }
         }
         .contentShape(Rectangle())

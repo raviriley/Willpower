@@ -8,17 +8,19 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(selectedCategory: $viewModel.selectedCategory, isDaemonRunning: viewModel.isDaemonRunning, isUpdateAvailable: updaterController.isUpdateAvailable, onUpdateTap: { updaterController.checkForUpdates() })
+            SidebarView(selectedCategory: $viewModel.selectedCategory, showsAllowlists: viewModel.allowlistsEnabled || !viewModel.allowLists.isEmpty, isDaemonRunning: viewModel.isDaemonRunning, isUpdateAvailable: updaterController.isUpdateAvailable, onUpdateTap: { updaterController.checkForUpdates() })
         } content: {
             ContentListView(viewModel: viewModel, daemonManager: daemonManager)
         } detail: {
             DetailView(viewModel: viewModel)
         }
+        .environment(\.clockOffset, viewModel.clockOffset)
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 900, minHeight: 600)
         .sheet(item: $viewModel.activationTarget) { target in
             ActivationSheet(viewModel: viewModel, listId: target.listId, mode: target.mode)
         }
+        .sheet(item: $viewModel.newList) { NewListSheet(viewModel: viewModel, list: $0) }
         .alert("Error", isPresented: .init(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.clearError() } }
@@ -66,7 +68,7 @@ struct DetailView: View {
                     ContentUnavailableView(
                         "No Active Blocks",
                         systemImage: "checkmark.shield",
-                        description: Text("All sites are currently accessible")
+                        description: Text("All websites are currently accessible")
                     )
                 } else {
                     ActiveBlocksDetailView(viewModel: viewModel)
@@ -86,9 +88,9 @@ struct DetailView: View {
                     ListDetailView(viewModel: viewModel, listId: allowlistId, mode: .allow)
                 } else {
                     ContentUnavailableView(
-                        "Select an Allow List",
+                        "Select an Allowlist",
                         systemImage: "checkmark.shield",
-                        description: Text("Choose an allow list from the list to view details")
+                        description: Text("Choose an allowlist from the list to view details")
                     )
                 }
             case .schedules:

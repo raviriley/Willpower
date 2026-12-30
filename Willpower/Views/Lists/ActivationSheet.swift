@@ -11,6 +11,7 @@ struct ActivationSheet: View {
 
     @State private var durationMinutes: Double = 60
     @State private var isLocked: Bool = true
+    @State private var isLocalOnly = false
 
     var blocklist: BlocklistConfig? {
         viewModel.blocklists.first { $0.id == listId }
@@ -21,14 +22,18 @@ struct ActivationSheet: View {
         return viewModel.activeBlock(for: blocklist).flatMap { $0.expiresAt == nil ? nil : $0 }
     }
 
-    private func formattedEnd(_ date: Date) -> String {
-        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
+    private var closedSiteCount: Int {
+        runningBlock == nil ? blocklist.map(viewModel.closedSiteCount(starting:)) ?? 0 : 0
     }
 
     private let minDuration: Double = 1
     private let maxDuration: Double = 1440
 
     private var durationSeconds: Int { Int(durationMinutes) * 60 }
+    /// Rounds here, because a slider with a step draws a tick mark for each of the 1,440 minutes.
+    private var wholeMinutes: Binding<Double> {
+        Binding(get: { durationMinutes }, set: { durationMinutes = $0.rounded() })
+    }
 
     var formattedDuration: String { formatDuration(durationSeconds) }
 
@@ -44,7 +49,7 @@ struct ActivationSheet: View {
                 )
             }
         }
-        .frame(width: 450, height: 550)
+        .frame(width: 450, height: (viewModel.isSyncOn && runningBlock == nil ? 630 : 550) + (closedSiteCount > 0 ? 60 : 0))
     }
 
     @ViewBuilder
@@ -65,8 +70,16 @@ struct ActivationSheet: View {
                     Text("New end: \(formattedEnd(expiresAt.addingTimeInterval(TimeInterval(durationSeconds))))")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("\(blocklist.domains.count) domain\(blocklist.domains.count == 1 ? "" : "s") will be \(style.activationVerb)")
+                    Text("\(mode == .block ? "Blocks" : "Allows only") \(blocklist.contentSummary)")
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    if closedSiteCount > 0 {
+                        Text(closedSitesNote(closedSiteCount))
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 
@@ -79,7 +92,7 @@ struct ActivationSheet: View {
                 .animation(.snappy, value: durationMinutes)
 
             VStack(spacing: 12) {
-                Slider(value: $durationMinutes, in: minDuration...maxDuration, step: 1) {
+                Slider(value: wholeMinutes, in: minDuration...maxDuration) {
                     Text("Duration")
                 } minimumValueLabel: {
                     Text("1m")
@@ -117,22 +130,43 @@ struct ActivationSheet: View {
                                 Text(style.lockLabel)
                                     .font(.headline)
                             }
-                            Text(isLocked ? "Cannot be disabled until time expires" : "Can be disabled at any time")
+                            Text(isLocked ? "You can't end it until its time is up" : "You can end it at any time")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .toggleStyle(.switch)
                 }
                 .backgroundStyle(isLocked ? style.lockedTint.opacity(0.1) : Color.clear)
+
+                if viewModel.isSyncOn {
+                    GroupBox {
+                        Toggle(isOn: $isLocalOnly) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Image(systemName: isLocalOnly ? "desktopcomputer" : "macbook.and.iphone")
+                                        .foregroundStyle(.secondary)
+                                    Text("This Mac Only")
+                                        .font(.headline)
+                                }
+                                Text(isLocalOnly ? "The block starts only on this Mac" : "The block starts on all your devices")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .toggleStyle(.switch)
+                    }
+                }
             }
 
             if runningBlock?.isLocked == true {
-                Text("The extra time cannot be taken back.")
+                Text("You can't take back the extra time.")
                     .font(.callout)
                     .foregroundStyle(.orange.opacity(0.8))
             } else if runningBlock == nil && isLocked {
-                Label(style.lockWarning, systemImage: "exclamationmark.triangle.fill")
+                Label(lockNote(hasEmergencyUnlock: viewModel.isEmergencyUnlockEnabled), systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange.opacity(0.8))
             }
@@ -152,7 +186,7 @@ struct ActivationSheet: View {
                 .keyboardShortcut(.return)
                 .buttonStyle(.borderedProminent)
                 .tint(mode == .block ? (isLocked ? .red : .accentColor) : style.tint)
-                .disabled(runningBlock == nil && blocklist.domains.isEmpty)
+                .disabled(runningBlock == nil && !blocklist.hasContent)
             }
         }
         .padding(24)
@@ -170,8 +204,9 @@ struct ActivationSheet: View {
         if runningBlock != nil {
             viewModel.extendBlock(blocklist, bySeconds: durationSeconds)
         } else {
-            guard !blocklist.domains.isEmpty else { return }
-            viewModel.activateBlocklist(blocklist, durationSeconds: durationSeconds, isLocked: isLocked)
+            guard blocklist.hasContent else { return }
+            viewModel.activateBlocklist(blocklist, durationSeconds: durationSeconds, isLocked: isLocked,
+                                        isLocalOnly: viewModel.isSyncOn && isLocalOnly)
         }
         dismiss()
     }

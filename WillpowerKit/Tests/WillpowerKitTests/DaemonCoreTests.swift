@@ -3,6 +3,14 @@ import Testing
 import WillpowerKit
 
 struct DaemonCoreTests {
+    @Test func daysKeptCountsWholeDays() {
+        let made = Date(timeIntervalSince1970: 1_800_000_000)
+        let list = BlocklistConfig(name: "Games", domains: [], createdAt: made)
+        #expect(list.daysKept(at: made + 10 * 86_400 - 1) == 9)
+        #expect(list.daysKept(at: made + 10 * 86_400) == 10)
+        #expect(list.daysKept(at: made - 86_400) == 0)
+    }
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
@@ -369,6 +377,18 @@ struct DaemonCoreTests {
         #expect(!expiredOnly.isAllowListActive)
     }
 
+    @Test(arguments: [false, true])
+    func allowlistsAddUp(isLocked: Bool) {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let blocks = ["a.com", "b.com"].map {
+            ActiveBlock(list: BlocklistConfig(name: $0, domains: [$0], mode: .allow), reason: .timeBasedTrigger,
+                        startedAt: now, expiresAt: now.addingTimeInterval(60), isLocked: isLocked)
+        }
+        let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now)
+        #expect(targets.isAllowListActive)
+        #expect(targets.allowedDomains == ["a.com", "b.com"])
+    }
+
     @Test func emptiedAllowlistKeepsBlockingUntilItExpires() {
         let start = date(5, 12)
         let list = BlocklistConfig(name: "Focus", domains: ["docs.com"], mode: .allow)
@@ -440,10 +460,12 @@ extension DaemonCoreTests {
         let expected: Set<String> = mode == .block
             ? ["kept.com", "removed.com", "added.com"]
             : (allowsAdditions ? ["kept.com", "added.com"] : ["kept.com"])
+        // Turning additions off counts at once. Turning them on waits for the next block.
+        let allowsMore = mode == .block && allowsAdditions
         #expect(Set(block.domains) == expected)
         #expect(block.mode == mode)
         #expect(block.id == original.id)
-        #expect(try jsonObject(block)["allowsAdditions"] as? Bool == allowsAdditions)
+        #expect(try jsonObject(block)["allowsAdditions"] as? Bool == allowsMore)
     }
 
     @Test func additionsSettingIsCopiedForScheduleAndVisitActivation() throws {

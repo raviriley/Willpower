@@ -57,4 +57,31 @@ struct PacketFilterManagerTests {
         try manager.applyRules(blockedDomains: ["a.com"], allowedDomains: [], isAllowListActive: false)
         #expect(network.loads.withLock { $0.count } == 3)
     }
+
+    @Test(arguments: [false, true])
+    func googleSitesAreCutByConnectionNotByAddress(isAllowListActive: Bool) throws {
+        let looked = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let loaded = OSAllocatedUnfairLock(initialState: "")
+        let manager = PacketFilterManager(resolve: { host in
+            looked.withLock { $0.append(host) }
+            return .init(addresses: host.hasSuffix("a.com") ? ["192.0.2.1", "2001:db8::1"] : [], failed: false)
+        }, load: { rules in loaded.withLock { $0 = rules } })
+        try manager.applyRules(blockedDomains: ["youtube.com", "a.com"], allowedDomains: [], isAllowListActive: isAllowListActive)
+
+        #expect(!looked.withLock { $0 }.contains { $0.contains("youtu") })
+        let rules = loaded.withLock { $0 }
+        #expect(rules.contains("block return out quick proto tcp from any to 192.0.2.1"))
+        #expect(rules.contains("142.250.0.0/15"))
+        #expect(rules.contains("flags S/SA keep state") == !isAllowListActive)
+
+        // `pfctl -n` parses the rules without loading them, so it needs no root.
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try rules.write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pfctl = Process()
+        pfctl.executableURL = URL(filePath: "/sbin/pfctl")
+        pfctl.arguments = ["-n", "-f", file.path]
+        pfctl.standardError = FileHandle.nullDevice
+        try pfctl.runWithTimeout()
+    }
 }

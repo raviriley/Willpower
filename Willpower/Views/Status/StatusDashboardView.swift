@@ -7,6 +7,10 @@ struct StatusDashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                ForEach(viewModel.otherDevices.filter { !$0.isProtected }) { device in
+                    Label("Blocking is off on \(device.name)", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
                 StatCard(
                     title: "Active Blocks",
                     value: "\(viewModel.liveBlocks.count)",
@@ -14,11 +18,19 @@ struct StatusDashboardView: View {
                     color: viewModel.liveBlocks.isEmpty ? .gray : .red
                 )
                 StatCard(
-                    title: "Domains Blocked",
+                    title: "Websites Blocked",
                     value: "\(viewModel.totalDomainsBlocked)",
                     icon: "globe",
                     color: viewModel.totalDomainsBlocked == 0 ? .gray : .orange
                 )
+                if viewModel.totalAppsBlocked > 0 {
+                    StatCard(
+                        title: "Apps Blocked",
+                        value: "\(viewModel.totalAppsBlocked)",
+                        icon: "app.badge.fill",
+                        color: .orange
+                    )
+                }
                 StatCard(
                     title: "Blocklists",
                     value: "\(viewModel.regularBlocklists.count)",
@@ -27,7 +39,7 @@ struct StatusDashboardView: View {
                 )
                 if viewModel.hasActiveAllowList {
                     StatCard(
-                        title: "Allow List Active",
+                        title: "Allowlist Active",
                         value: "\(viewModel.totalDomainsAllowed) allowed",
                         icon: "checkmark.shield.fill",
                         color: .green

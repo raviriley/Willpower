@@ -2,12 +2,13 @@ import SwiftUI
 
 struct SidebarView: View {
     @Binding var selectedCategory: SidebarCategory
+    var showsAllowlists = true
     var isDaemonRunning: Bool = false
     var isUpdateAvailable: Bool = false
     var onUpdateTap: (() -> Void)? = nil
 
     var body: some View {
-        List(SidebarCategory.allCases, selection: $selectedCategory) { category in
+        List(SidebarCategory.allCases.filter { $0 != .allowlists || showsAllowlists }, selection: $selectedCategory) { category in
             Label(category.rawValue, systemImage: category.icon)
                 .tag(category)
         }

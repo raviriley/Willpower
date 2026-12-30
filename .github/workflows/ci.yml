@@ -31,3 +31,13 @@ jobs:
               CODE_SIGNING_ALLOWED=NO \
               SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
           done
+
+      - name: Build iPhone app
+        run: |
+          xcodebuild build \
+            -project Willpower.xcodeproj \
+            -scheme WillpowerMobile \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES

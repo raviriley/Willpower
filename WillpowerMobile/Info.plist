@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>raviriley.Willpower.mobile.refresh</string>
+    </array>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>aiv</string>
+        <string>barcelona</string>
+        <string>bluesky</string>
+        <string>discord</string>
+        <string>disneyplus</string>
+        <string>fb</string>
+        <string>fb-messenger</string>
+        <string>hbomax</string>
+        <string>hulu</string>
+        <string>instagram</string>
+        <string>linkedin</string>
+        <string>nflx</string>
+        <string>pinterest</string>
+        <string>reddit</string>
+        <string>roblox</string>
+        <string>snapchat</string>
+        <string>snssdk1233</string>
+        <string>spotify</string>
+        <string>tumblr</string>
+        <string>twitch</string>
+        <string>twitter</string>
+        <string>whatsapp</string>
+        <string>youtube</string>
+        <string>youtubemusic</string>
+    </array>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>fetch</string>
+        <string>remote-notification</string>
+    </array>
+</dict>
+</plist>
