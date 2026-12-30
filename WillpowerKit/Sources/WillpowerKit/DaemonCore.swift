@@ -168,10 +168,7 @@ public enum DaemonCore {
     static func replaceBlocklists(_ blocklists: [BlocklistConfig], in state: inout WillpowerState, now: Date) {
         state.blocklists = blocklists
         let validIDs = Set(blocklists.map(\.id))
-        state.activeBlocks.removeAll { block in
-            guard block.reason != .visitCountTrigger else { return false }
-            return !validIDs.contains(block.blocklistId) && !block.isHeld(at: now)
-        }
+        state.activeBlocks.removeAll { $0.endsWithoutList(at: now) && !validIDs.contains($0.blocklistId) }
 
         for index in state.activeBlocks.indices {
             let block = state.activeBlocks[index]

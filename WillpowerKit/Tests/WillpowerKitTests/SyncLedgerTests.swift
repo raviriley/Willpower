@@ -198,6 +198,20 @@ struct SyncLedgerTests {
         #expect(mac.activeBlocks == [shared])
     }
 
+    @Test(arguments: [false, true]) func onlyALockedBlockOutlivesItsDeletedList(isLocked: Bool) {
+        var pair = Pair()
+        let work = list("Work", ["a.com"])
+        let shared = block(work, duration: 3_600, isLocked: isLocked)
+        pair.mac.record(SyncSnapshot(lists: [work], blocks: [shared]), now: now)
+        pair.exchange()
+        pair.mac.record(SyncSnapshot(), now: now + 10)
+        pair.exchange()
+        for ledger in [pair.mac, pair.phone] {
+            let commands = ledger.snapshot().blockCommands(for: WillpowerState(), ended: ledger.endedBlocks, now: now + 20)
+            #expect(commands.count == (isLocked ? 1 : 0))
+        }
+    }
+
     @Test func aBlockThatRanOutIsForgottenAfterAMonth() {
         var ledger = SyncLedger()
         let work = list("Work", ["a.com"])

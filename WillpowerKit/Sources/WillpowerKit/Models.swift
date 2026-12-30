@@ -396,6 +396,9 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     /// True while nothing but the end time or an emergency unlock can end the block.
     public func isHeld(at now: Date) -> Bool { isLocked && !isExpired(at: now) }
 
+    /// True when deleting the block's list ends it. A visit limit can block a website that is on no list.
+    func endsWithoutList(at now: Date) -> Bool { reason != .visitCountTrigger && !isHeld(at: now) }
+
     public func isExpired(at now: Date) -> Bool {
         guard let expiresAt else { return false }
         return now >= expiresAt
