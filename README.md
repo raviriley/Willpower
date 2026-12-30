@@ -23,7 +23,7 @@ To build from source, see [DEVELOPMENT.md](DEVELOPMENT.md).
 ## Features
 
 - **Blocklists.** Block distracting sites and apps, such as games. Start from a template or an empty list, then review what it will do before you save it. To delete a list, press and hold for 20 seconds.
-- **Keywords and adult sites.** Block any page with a word in its address or title, and block about 77,000 known adult sites with one switch.
+- **Keywords and adult sites.** Block any page with a word in its address or title, and block adult sites with one switch.
 - **Allowlists.** Allow only the sites you need and block all other web traffic. They are off until you turn them on in Settings, because on a Mac they also stop apps from using the web. When several run at once, the sites on all of them are allowed. Sites you add to a running list open right away. With Strict Mode on, they stay blocked until the block ends. While a locked one runs, other lists cannot open sites you add to them later. A running blocklist always wins.
 - **Schedules.** Start a blocklist or allowlist at set times on the weekdays you choose.
 - **Visit-count triggers.** Willpower reads the active tab URL in Safari, Google Chrome, Chromium, Brave Browser, Arc, Ardia, Microsoft Edge, and Firefox. Firefox has limited AppleScript support, so visits in Firefox may not count. Allow Willpower to control your browser when macOS asks for Automation permission.
