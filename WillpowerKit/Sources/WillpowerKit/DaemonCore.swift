@@ -126,6 +126,7 @@ public enum DaemonCore {
             adopt(block, in: &mutableState, now: now)
         }
         recordAllowlistLocks(in: &mutableState, now: now)
+        Commitment.keepExitClosed(in: &mutableState, now: now)
         state = mutableState
         return configChanged
     }
@@ -135,6 +136,7 @@ public enum DaemonCore {
     /// Returns true when a waiting change took effect.
     @discardableResult
     public static func tick(_ state: inout WillpowerState, now: Date, calendar: Calendar, alternates: [ScheduleContext] = []) -> Bool {
+        Commitment.keepExitClosed(in: &state, now: now)
         let changed = Commitment.applyDueChanges(to: &state, now: now)
         EmergencyUnlock.removeStaleEntries(from: &state, now: now)
         state = performDailyResets(state: state, now: now, calendar: calendar)

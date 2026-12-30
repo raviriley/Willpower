@@ -93,7 +93,7 @@ A locked block has one early way out, and it is slow on purpose. You ask for it,
 
 With sync on, the unlock ends the block on every device and uses up the week for all of them. It travels as a `BlockRelease`. Each device ends its copy of the block, blocks on the same list that ran before the unlock, and the same schedule. Three blocks stay: one that was limited to another device, any block on a device where emergency unlock is off, and any block on a device that already counted an unlock this week. Otherwise, turning it on elsewhere or keeping a device offline would be a way around the limits.
 
-Emergency unlock is off until the user turns it on in Settings. Turning it on while a locked block runs takes effect after that block ends. `EmergencyUnlock` holds these rules.
+Emergency unlock is off until the user turns it on in Settings. Turning it on while a locked block runs takes effect after that block ends, even if you extend the block in the meantime. `EmergencyUnlock` and `Commitment.keepExitClosed` hold these rules.
 
 ## Rules for changing a running block
 

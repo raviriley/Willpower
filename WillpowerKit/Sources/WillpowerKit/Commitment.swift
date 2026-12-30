@@ -174,12 +174,19 @@ public enum Commitment {
     }
 
     static func setEmergencyUnlock(_ isEnabled: Bool, state: inout WillpowerState, now: Date) {
-        // Turning the exit on during a locked block would defeat turning it off, so it waits for the block too.
-        let blockEnd = state.activeBlocks.filter { $0.isHeld(at: now) }.compactMap(\.expiresAt).max()
-        let waits = isEnabled && !state.emergencyUnlockEnabled && (state.commitmentDelay > 0 || blockEnd != nil)
+        let waits = isEnabled && !state.emergencyUnlockEnabled && (state.commitmentDelay > 0 || state.hasHeldBlock(at: now))
         if !waits { state.emergencyUnlockEnabled = isEnabled }
         if !isEnabled { state.emergencyRequest = nil }
-        record(.emergencyUnlock, waits: waits, state: &state, now: now, noEarlierThan: blockEnd) { _ in true }
+        record(.emergencyUnlock, waits: waits, state: &state, now: now) { _ in true }
+    }
+
+    /// Turning the exit on during a locked block would defeat turning it off, so it waits for that block too, also when the
+    /// block gets longer. Later blocks do not count, or back-to-back schedules would keep the exit off forever.
+    static func keepExitClosed(in state: inout WillpowerState, now: Date) {
+        guard let index = state.pendingChanges.firstIndex(where: { $0.target == .emergencyUnlock }) else { return }
+        let requestedAt = state.pendingChanges[index].requestedAt
+        let blockEnds = state.activeBlocks.filter { $0.isHeld(at: now) && $0.startedAt <= requestedAt }.compactMap(\.expiresAt)
+        state.pendingChanges[index].appliesAt = blockEnds.reduce(state.pendingChanges[index].appliesAt, max)
     }
 
     static func setAppDeletionPrevented(_ isPrevented: Bool, state: inout WillpowerState, now: Date) {
@@ -191,9 +198,8 @@ public enum Commitment {
     /// Adds, keeps, or clears the pending change for one target. A new request that is at least as strict
     /// as the waiting one keeps its time; any other restarts the wait.
     private static func record(_ target: PendingChange.Target, waits: Bool, state: inout WillpowerState, now: Date,
-                               noEarlierThan earliest: Date? = nil, keepsTime: (PendingChange.Target) -> Bool) {
-        let change = PendingChange(target: target, requestedAt: now,
-                                   appliesAt: max(now.addingTimeInterval(TimeInterval(state.commitmentDelay)), earliest ?? now))
+                               keepsTime: (PendingChange.Target) -> Bool) {
+        let change = PendingChange(target: target, requestedAt: now, appliesAt: now.addingTimeInterval(TimeInterval(state.commitmentDelay)))
         guard let index = state.pendingChanges.firstIndex(where: { $0.id == change.id }) else {
             if waits { state.pendingChanges.append(change) }
             return

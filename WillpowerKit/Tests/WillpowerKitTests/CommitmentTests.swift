@@ -259,4 +259,27 @@ struct EmergencyUnlockTests {
         send(.requestEmergencyUnlock(blockId: state.activeBlocks[0].id), to: &state, after: 20)
         #expect(state.emergencyRequest == nil)
     }
+
+    @Test func extendingTheBlockKeepsTheExitOffUntilItsNewEnd() {
+        let list = BlocklistConfig(name: "A", domains: ["a.com"])
+        let block = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: now.addingTimeInterval(3_600), isLocked: true)
+        var state = WillpowerState(blocklists: [list], activeBlocks: [block])
+        send(.setEmergencyUnlockEnabled(isEnabled: true), to: &state, after: 10)
+        send(.extendBlock(blocklistId: list.id, until: now.addingTimeInterval(7_200)), to: &state, after: 20)
+        #expect(state.pendingChanges.map(\.appliesAt) == [now.addingTimeInterval(7_200)])
+        DaemonCore.tick(&state, now: now.addingTimeInterval(3_600), calendar: calendar)
+        #expect(!state.emergencyUnlockEnabled)
+        DaemonCore.tick(&state, now: now.addingTimeInterval(7_200), calendar: calendar)
+        #expect(state.emergencyUnlockEnabled)
+    }
+
+    @Test func aBlockStartedAfterTheRequestDoesNotDelayTheExit() {
+        let lists = [BlocklistConfig(name: "A", domains: ["a.com"]), BlocklistConfig(name: "B", domains: ["b.com"])]
+        let block = ActiveBlock(list: lists[0], reason: .manualActivation, startedAt: now, expiresAt: now.addingTimeInterval(3_600), isLocked: true)
+        var state = WillpowerState(blocklists: lists, activeBlocks: [block])
+        send(.setEmergencyUnlockEnabled(isEnabled: true), to: &state, after: 10)
+        send(.activateBlocklist(blocklistId: lists[1].id, trigger: .timeBased(TimeBasedTrigger(durationSeconds: 86_400)), isLocked: true), to: &state, after: 20)
+        DaemonCore.tick(&state, now: now.addingTimeInterval(3_600), calendar: calendar)
+        #expect(state.emergencyUnlockEnabled)
+    }
 }
