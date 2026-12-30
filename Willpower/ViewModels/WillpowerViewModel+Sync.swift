@@ -123,8 +123,6 @@ extension WillpowerViewModel {
             independentTriggers = triggers
             saveLocalState()
             syncTriggersToIPC()
-            reconfigureBrowserMonitor()
-            if !isBrowserMonitoringActive && requiresBackgroundMonitoring { startBrowserMonitoring() }
         }
         if let settings = remote.settings {
             if (settings.dailyResetHour, settings.dailyResetMinute) != (dailyResetHour, dailyResetMinute) {

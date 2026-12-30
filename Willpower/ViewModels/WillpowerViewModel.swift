@@ -84,8 +84,6 @@ final class WillpowerViewModel {
     /// Settings and blocks from other devices need the daemon, so they apply again once it is back.
     @ObservationIgnored var missedRemoteChanges = false
 
-    var isBrowserMonitoringActive: Bool = false
-
     var selectedCategory: SidebarCategory = .status
     var selectedBlocklistId: UUID?
     var selectedAllowlistId: UUID?
@@ -153,6 +151,8 @@ final class WillpowerViewModel {
     private var tabTargets: EnforcementTargets?
     private var returnTargets: EnforcementTargets?
     private var hasTabRules = false
+    private var watchedPatterns: [URLPattern] = []
+    private var isBrowserMonitoringActive = false
     private var adultDomains: Set<String>?
     private var previousDaemonBlocks: [ActiveBlock]?
     var notifyBlockChanges = false
@@ -265,10 +265,6 @@ final class WillpowerViewModel {
             guard syncTimer == nil else { return }
 
             syncState()
-
-            if hasVisitCountTriggers {
-                startBrowserMonitoring()
-            }
             if isSyncOn { startSync(isResuming: true) }
 
             syncTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
@@ -279,52 +275,27 @@ final class WillpowerViewModel {
         }
     }
 
-    private var hasVisitCountTriggers: Bool {
-        independentTriggers.contains { $0.isEnabled }
-    }
-
     func stopStateSync() {
         syncTimer?.invalidate()
         syncTimer = nil
     }
 
-    func startBrowserMonitoring() {
-        // The task sets this again. Setting it now keeps the 2 s sync from starting twice.
-        isBrowserMonitoringActive = true
+    private func updateBrowserMonitor() {
+        let patterns = patternsToWatch
+        if patterns != watchedPatterns {
+            watchedPatterns = patterns
+            Task { await browserMonitor.setPatterns(patterns) }
+        }
+        let isNeeded = hasTabRules || !patterns.isEmpty
+        guard isNeeded != isBrowserMonitoringActive else { return }
+        isBrowserMonitoringActive = isNeeded
         Task {
-            await configureBrowserMonitorPatterns()
-
-            await browserMonitor.startMonitoring()
-            isBrowserMonitoringActive = await browserMonitor.isActive()
-            logger.info("Browser monitoring started")
+            if isNeeded { await browserMonitor.startMonitoring() } else { await browserMonitor.stopMonitoring() }
         }
     }
 
-    func stopBrowserMonitoring() {
-        isBrowserMonitoringActive = false
-        Task {
-            await browserMonitor.stopMonitoring()
-            isBrowserMonitoringActive = false
-            logger.info("Browser monitoring stopped")
-        }
-    }
-
-    private func configureBrowserMonitorPatterns() async {
-        var patterns: [URLPattern] = []
-
-        for trigger in independentTriggers where trigger.isEnabled {
-            patterns.append(contentsOf: trigger.urlPatterns)
-        }
-
-        await browserMonitor.setPatterns(patterns)
-        logger.debug("Configured browser monitor with \(patterns.count) pattern(s)")
-    }
-
-    func reconfigureBrowserMonitor() {
-        guard isBrowserMonitoringActive else { return }
-        Task {
-            await configureBrowserMonitorPatterns()
-        }
+    private var patternsToWatch: [URLPattern] {
+        DaemonCore.patternsToWatch(desired: independentTriggers, enforced: daemonState.independentTriggers)
     }
 
     /// Hands running blocks to the parts of enforcement that need the user's session: browser tabs and open apps.
@@ -336,18 +307,17 @@ final class WillpowerViewModel {
 
         let page = Bundle.main.url(forResource: "blocked", withExtension: "html")
         returnTabs(from: page, running: blocks)
+        updateTabRules(for: blocks, page: page)
+        updateBrowserMonitor()
+    }
 
+    private func updateTabRules(for blocks: [ActiveBlock], page: URL?) {
         let targets = DaemonCore.enforcementTargets(for: WillpowerState(activeBlocks: blocks), now: now)
         guard targets != tabTargets else { return }
         tabTargets = targets
         let rules = tabRules(for: targets)
         Task { await browserMonitor.setTabRules(rules.isEmpty ? nil : rules, blockedPage: page) }
         hasTabRules = !rules.isEmpty
-        if hasTabRules && !isBrowserMonitoringActive {
-            startBrowserMonitoring()
-        } else if !hasTabRules && isBrowserMonitoringActive && !hasVisitCountTriggers {
-            stopBrowserMonitoring()
-        }
     }
 
     /// Sends tabs on the block page back once nothing blocks their website anymore.
@@ -634,10 +604,6 @@ final class WillpowerViewModel {
         saveLocalState()
         syncBlocklistsToIPC()
         syncTriggersToIPC()
-        reconfigureBrowserMonitor()
-        if !isBrowserMonitoringActive && hasVisitCountTriggers {
-            startBrowserMonitoring()
-        }
     }
 
     func updateBlocklist(_ blocklist: BlocklistConfig) {
@@ -672,7 +638,6 @@ final class WillpowerViewModel {
         guard savedConfigurationDecoded else { return }
         do {
             try ipcManager.updateBlocklists(blocklists)
-            reconfigureBrowserMonitor()
         } catch {
             logger.error("IPC sync failed: \(error.localizedDescription)")
         }
@@ -806,12 +771,6 @@ final class WillpowerViewModel {
         saveLocalState()
 
         syncTriggersToIPC()
-
-        reconfigureBrowserMonitor()
-
-        if !isBrowserMonitoringActive && trigger.isEnabled {
-            startBrowserMonitoring()
-        }
     }
 
     func updateIndependentTrigger(_ trigger: IndependentTrigger) {
@@ -825,8 +784,6 @@ final class WillpowerViewModel {
         saveLocalState()
 
         syncTriggersToIPC()
-
-        reconfigureBrowserMonitor()
     }
 
     func deleteIndependentTrigger(_ trigger: IndependentTrigger) {
@@ -839,16 +796,11 @@ final class WillpowerViewModel {
         } catch {
             logger.error("IPC delete trigger failed: \(error.localizedDescription)")
         }
-
-        reconfigureBrowserMonitor()
-
-        if independentTriggers.isEmpty && !hasTabRules {
-            stopBrowserMonitoring()
-        }
     }
 
     func syncTriggersToIPC() {
         guard savedConfigurationDecoded else { return }
+        updateBrowserMonitor()
         do {
             try ipcManager.updateIndependentTriggers(independentTriggers)
         } catch {
@@ -968,7 +920,7 @@ final class WillpowerViewModel {
     }
 
     var requiresBackgroundMonitoring: Bool {
-        independentTriggers.contains { $0.isEnabled } || liveBlocks.contains { !$0.keywords.isEmpty }
+        !patternsToWatch.isEmpty || liveBlocks.contains { !$0.keywords.isEmpty }
     }
 
     /// The daemon opens the app again when a running block depends on it.

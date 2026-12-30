@@ -272,10 +272,6 @@ public actor BrowserMonitor {
         logger.info("Stopped monitoring")
     }
 
-    public func isActive() -> Bool {
-        return isMonitoring
-    }
-
     public nonisolated func getActiveTab(browser: Browser) async -> BrowserTab? {
         guard isAppRunning(browser) else { return nil }
 

@@ -59,6 +59,25 @@ struct CommitmentTests {
         #expect(state.pendingChanges.map(\.appliesAt) == [now.addingTimeInterval(day + 1_000)])
     }
 
+    @Test func visitsCountUntilADeletionTakesEffect() {
+        func trigger(_ site: String) -> IndependentTrigger {
+            IndependentTrigger(name: site, urlPatterns: [URLPattern(pattern: site, associatedDomain: site)], maxVisits: 3, blockDurationSeconds: 60)
+        }
+        func watched(_ state: WillpowerState, desired: [IndependentTrigger]) -> [String] {
+            DaemonCore.patternsToWatch(desired: desired, enforced: state.independentTriggers).map(\.pattern)
+        }
+        var limit = trigger("a.com")
+        var state = state(triggers: [limit])
+        send(.deleteIndependentTrigger(triggerId: limit.id), to: &state)
+        #expect(watched(state, desired: []) == ["a.com"])
+        DaemonCore.tick(&state, now: now.addingTimeInterval(day), calendar: calendar)
+        #expect(watched(state, desired: []).isEmpty)
+
+        #expect(watched(state, desired: [limit]) == ["a.com"])
+        limit.isEnabled = false
+        #expect(watched(state, desired: [limit]).isEmpty)
+    }
+
     @Test func undoingAChangeClearsIt() {
         let list = BlocklistConfig(name: "A", domains: ["a.com"])
         var state = state([list])

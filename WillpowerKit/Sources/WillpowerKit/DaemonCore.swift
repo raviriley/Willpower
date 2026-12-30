@@ -154,6 +154,14 @@ public enum DaemonCore {
         }
     }
 
+    /// The pages whose visits the app counts. A limit in force counts until its change or deletion takes effect. The `desired`
+    /// triggers add the ones the daemon has not read yet, so the first visit to a new one counts.
+    public static func patternsToWatch(desired: [IndependentTrigger], enforced: [IndependentTrigger]) -> [URLPattern] {
+        let inForce = enforced.filter(\.isEnabled).flatMap(\.urlPatterns)
+        let known = Set(inForce.map(\.id))
+        return inForce + desired.filter(\.isEnabled).flatMap(\.urlPatterns).filter { !known.contains($0.id) }
+    }
+
     /// Replaces the enforced lists and updates running blocks without ever loosening a locked one.
     static func replaceBlocklists(_ blocklists: [BlocklistConfig], in state: inout WillpowerState, now: Date) {
         state.blocklists = blocklists

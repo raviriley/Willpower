@@ -47,7 +47,6 @@ extension WillpowerViewModel: EmergencyUnlocking {
             }
             saveLocalState()
             syncTriggersToIPC()
-            reconfigureBrowserMonitor()
         case .dailyReset:
             updateDailyResetTime(hour: daemonState.dailyResetHour, minute: daemonState.dailyResetMinute)
         case .commitmentDelay:
