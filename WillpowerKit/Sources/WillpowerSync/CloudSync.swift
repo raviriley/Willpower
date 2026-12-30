@@ -72,7 +72,7 @@ public final class CloudSync: CKSyncEngineDelegate {
     // MARK: Control
 
     /// `isResuming` is false when the user just turned sync on. History from an earlier install must not count then.
-    public func start(with local: SyncSnapshot, isResuming: Bool) {
+    public func start(with local: SyncSnapshot, isResuming: Bool, now: Date) {
         guard engine == nil else { return }
         if !isResuming { storage = Storage() }
         guard Self.isSupportedByBuild else {
@@ -87,7 +87,7 @@ public final class CloudSync: CKSyncEngineDelegate {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
         }
         // Record what is here before the first fetch, or merging would read missing lists as deleted ones.
-        storage.ledger.record(local, now: Date(), isStart: true)
+        storage.ledger.record(local, now: now, isStart: true)
         sendUnsent()
         announce()
         Task { await refresh() }
@@ -103,7 +103,7 @@ public final class CloudSync: CKSyncEngineDelegate {
         status = .off
     }
 
-    public func push(_ local: SyncSnapshot, ended: [UUID] = [], now: Date = Date()) {
+    public func push(_ local: SyncSnapshot, ended: [UUID] = [], now: Date) {
         guard engine != nil else { return }
         storage.ledger.recordEnded(ended, now: now)
         storage.ledger.record(local, now: now)

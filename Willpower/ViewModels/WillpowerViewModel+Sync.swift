@@ -49,7 +49,7 @@ extension WillpowerViewModel {
         let snapshot = localSnapshot()
         lastPushed = snapshot
         lastSyncRefresh = Date()
-        cloudSync.start(with: snapshot, isResuming: isResuming)
+        cloudSync.start(with: snapshot, isResuming: isResuming, now: now)
     }
 
     /// Runs with every state sync. Pushes only when something here changed.

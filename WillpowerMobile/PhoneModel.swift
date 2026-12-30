@@ -327,7 +327,7 @@ final class PhoneModel: EmergencyUnlocking {
         cloudSync.onRemoteChange = { [weak self] snapshot, ended in self?.apply(snapshot, ended: ended) }
         let snapshot = localSnapshot
         lastPushed = snapshot
-        cloudSync.start(with: snapshot, isResuming: isResuming)
+        cloudSync.start(with: snapshot, isResuming: isResuming, now: now)
         UIApplication.shared.registerForRemoteNotifications()
     }
 
