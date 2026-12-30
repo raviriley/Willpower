@@ -9,7 +9,7 @@
 - An app for iPhone and iPad blocks apps and websites with Screen Time. [Get the beta on TestFlight](https://testflight.apple.com/join/V8akWhZ3)
 - Sync lists, schedules, triggers, and running blocks with your other devices through your private iCloud storage
 - Commitment makes you wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. Pick a wait from an hour to a week. You can block more right away
-- Block pages by keyword on a Mac, and block about 77,000 known adult websites with one switch
+- Block pages by keyword on a Mac, and block adult websites with one switch
 - Emergency unlock ends one locked block a week early, after a 30-minute wait. It is off by default. With sync on, it ends the block on all your devices
 - Templates include apps. On a Mac, Social Media adds the apps you have for its websites, and Gaming adds every game and launcher it finds. On an iPhone or iPad, Willpower asks you to pick them
 - On an iPhone or iPad, a blocked website can block its app too. Choose each app once, when Willpower asks or under Settings > Apps for Websites

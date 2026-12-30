@@ -78,13 +78,10 @@ struct BlockedContentSections: View {
         }
 
         Section {
-            Toggle(isOn: Binding(
+            Toggle("Block adult websites", isOn: Binding(
                 get: { list.blocksAdultContent },
                 set: { value in onChange { $0.blocksAdultContent = value } }
-            )) {
-                Text("Block adult websites")
-                Text("Covers about 77,000 known websites")
-            }
+            ))
             .disabled(activeBlock?.blocksAdultContent == true)
         }
     }
