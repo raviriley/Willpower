@@ -4,7 +4,8 @@
 #
 # Usage: ./scripts/appstore-submit.sh <version> [--check]
 #
-# Run it on main, after scripts/testflight.sh has uploaded a build of the version. It:
+# Run it on main, after scripts/testflight.sh has uploaded a build of the version. The build must have
+# all the code of the iPhone app that is on main. It:
 #   1. Creates the version on App Store Connect, if it is not there yet.
 #   2. Makes the text in appstore/metadata and on App Store Connect the same, then commits and
 #      pushes what that changed.
@@ -29,12 +30,6 @@ if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ $# -gt 2 ] || [ "${2:---c
 fi
 NOTES=appstore/metadata/en-US/release_notes.txt
 
-# Save every version of the iPhone app in $versions, newest first.
-read_versions() {
-    versions=$(connect versions list --app "$APP_ID" --platform IOS --output json |
-        jq -e '[.data[] | {id} + .attributes] | sort_by(.createdDate) | reverse')
-}
-
 # Print a field of the version that is being submitted, or nothing if it does not exist yet.
 this_version() {
     jq -r --arg version "$VERSION" --arg field "$1" '.[] | select(.versionString == $version) | .[$field]' <<< "$versions"
@@ -50,7 +45,7 @@ main_preflight
 log_step "Reading App Store Connect..."
 read_versions
 state=$(this_version appVersionState)
-if [ -n "$state" ] && [[ " $EDITABLE_STATES " != *" $state "* ]]; then
+if [ "$(this_version editable)" = false ]; then
     fail "Version $VERSION is $state, so it cannot be submitted."
 elif [ -z "$state" ] && [ "$(last_version appVersionState)" != READY_FOR_DISTRIBUTION ]; then
     fail "Version $(last_version versionString) is $(last_version appVersionState). Apple allows one open version at a time."
@@ -74,9 +69,18 @@ log_info "The newest build of $VERSION is $(jq -r '"\(.version), uploaded \(.upl
 if ! jq -e '.processingState == "VALID" or .processingState == "PROCESSING"' <<< "$build" > /dev/null; then
     fail "Apple could not process that build. Run scripts/testflight.sh $VERSION again."
 fi
+tag="ios-$VERSION-$(jq -r .version <<< "$build")"
+git -C "$PROJECT_DIR" fetch --tags origin
+if ! git -C "$PROJECT_DIR" merge-base --is-ancestor "refs/tags/$tag" HEAD 2> /dev/null; then
+    fail "No tag $tag on main shows which code that build has. Run scripts/testflight.sh $VERSION on main."
+fi
+newer=$(ios_commits "refs/tags/$tag" HEAD)
+if [ -n "$newer" ]; then
+    fail "These commits on main changed files of the iPhone app after that build. Run scripts/testflight.sh $VERSION again.\n$newer"
+fi
 
 if [ $# -eq 2 ]; then
-    log_info "Found no problems. scripts/appstore-sync.sh --check shows how the text differs."
+    log_info "Nothing stops the submission. scripts/appstore-sync.sh --check shows how the text differs."
     exit 0
 fi
 
