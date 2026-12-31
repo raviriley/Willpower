@@ -521,6 +521,8 @@ public struct BlockRelease: Codable, Sendable, Equatable {
     public var until: Date
     /// True when the ended block ran on one device only. The others then only count the unlock.
     public var isLocalOnly: Bool?
+    /// Seconds between asking and confirming. Nil from 2.0.0, where the wait was always the default one.
+    public var waited: Int?
 
     /// True for the ended block, for blocks on the same list that already ran on other devices, and for a
     /// schedule that a device started before it heard of the unlock.

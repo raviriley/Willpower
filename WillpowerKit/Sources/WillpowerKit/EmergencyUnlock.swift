@@ -52,7 +52,8 @@ public enum EmergencyUnlock {
         if let until = block.expiresAt, until > now {
             state.releases.append(BlockRelease(blockId: blockId, listId: block.blocklistId, releasedAt: now,
                                                until: min(until, now.addingTimeInterval(longestRelease)),
-                                               isLocalOnly: block.isLocalOnly))
+                                               isLocalOnly: block.isLocalOnly,
+                                               waited: Int(now.timeIntervalSince(request.requestedAt).rounded())))
         }
         state.emergencyRequest = nil
         state.emergencyUnlocks = [now]
@@ -66,11 +67,12 @@ public enum EmergencyUnlock {
     }
 
     /// Applies an unlock confirmed on another device. A device where the exit is off counts it but keeps its
-    /// blocks, or turning the exit on elsewhere would be a way around that. So does a device that already
-    /// counted one this week, or keeping one device offline would give the user a second unlock.
+    /// blocks, or turning the exit on elsewhere would be a way around that. So does a device with a longer wait
+    /// than the user sat out. So does one that already counted an unlock this week, or keeping one device offline
+    /// would give the user a second one.
     static func adopt(_ release: BlockRelease, state: inout WillpowerState, now: Date) {
         guard isNews(release, to: state, now: now) else { return }
-        let isAvailable = availability(in: state, now: now) == .available
+        let isAvailable = availability(in: state, now: now) == .available && (release.waited ?? defaultWait) >= state.emergencyUnlockWait
         state.emergencyUnlocks.removeAll { $0.addingTimeInterval(interval) <= now }
         state.emergencyUnlocks.append(release.releasedAt)
         state.emergencyRequest = nil
