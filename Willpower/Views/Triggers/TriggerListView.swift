@@ -106,8 +106,8 @@ struct TriggerRowView: View {
 
     var body: some View {
         HStack {
-            Image(systemName: isActive ? "exclamationmark.triangle.fill" : "eye.trianglebadge.exclamationmark")
-                .foregroundStyle(isActive ? .red : (trigger.isEnabled ? .orange : .gray))
+            Image(systemName: isActive ? "eye.trianglebadge.exclamationmark.fill" : "eye.trianglebadge.exclamationmark")
+                .foregroundStyle(isActive ? Color.green : (trigger.isEnabled ? Color.accentColor : Color.gray))
                 .font(.title2)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -137,7 +137,7 @@ struct TriggerRowView: View {
                     if isActive {
                         Text("blocking")
                             .font(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.green)
                     } else {
                         Text("block for \(formatDuration(trigger.blockDurationSeconds))")
                             .font(.caption)

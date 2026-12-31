@@ -68,7 +68,7 @@ struct BlockedContentSections: View {
             if !list.keywords.isEmpty && !deniedBrowsers.isEmpty {
                 Text("Willpower can't see \(deniedBrowsers.formatted(.list(type: .and))) tabs, so keywords don't work there. Allow access in Settings.")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.orange)
             }
         } header: {
             Text("Blocked Keywords (\(list.keywords.count))")

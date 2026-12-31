@@ -84,10 +84,7 @@ struct ActiveBlockCard: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    StatusBadge(
-                        text: isLocked ? "LOCKED" : "ACTIVE",
-                        color: isLocked ? .red : (isAllowList ? .green : .orange)
-                    )
+                    StatusBadge(block: block)
                 }
             }
 

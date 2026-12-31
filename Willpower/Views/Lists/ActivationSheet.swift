@@ -126,7 +126,7 @@ struct ActivationSheet: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Image(systemName: isLocked ? "lock.fill" : "lock.open")
-                                    .foregroundStyle(isLocked ? style.lockedTint : .secondary)
+                                    .foregroundStyle(isLocked ? .red : .secondary)
                                 Text(style.lockLabel)
                                     .font(.headline)
                             }
@@ -138,7 +138,7 @@ struct ActivationSheet: View {
                     }
                     .toggleStyle(.switch)
                 }
-                .backgroundStyle(isLocked ? style.lockedTint.opacity(0.1) : Color.clear)
+                .backgroundStyle(isLocked ? Color.red.opacity(0.1) : Color.clear)
 
                 if viewModel.isSyncOn {
                     GroupBox {

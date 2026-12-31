@@ -20,8 +20,6 @@ struct ListPreset: Identifiable {
 struct ListMode {
     let mode: BlocklistMode
     let tint: Color
-    let activeTint: Color
-    let lockedTint: Color
     let activationIcon: String
     let namePlaceholder: String
     let defaultName: String
@@ -59,7 +57,7 @@ struct ListMode {
         switch mode {
         case .block:
             return Self(
-                mode: mode, tint: .accentColor, activeTint: .orange, lockedTint: .red,
+                mode: mode, tint: .accentColor,
                 activationIcon: "play.fill", namePlaceholder: "Blocklist Name", defaultName: "New Blocklist",
                 navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist", newIcon: "shield",
                 emptyTitle: "No Blocklists", emptyDescription: "A blocklist groups the websites and apps you want to block together. Start it yourself, or let a schedule or trigger start it.", emptyAction: "Create Blocklist",
@@ -87,7 +85,7 @@ struct ListMode {
                 ])
         case .allow:
             return Self(
-                mode: mode, tint: .green, activeTint: .mint, lockedTint: .green,
+                mode: mode, tint: .green,
                 activationIcon: "checkmark.shield.fill", namePlaceholder: "Allowlist Name", defaultName: "New Allowlist",
                 navigationTitle: "Allowlist", listsTitle: "Allowlists", newLabel: "New Allowlist", newIcon: "checkmark.shield",
                 emptyTitle: "No Allowlists", emptyDescription: "An allowlist blocks every website except the ones on it.", emptyAction: "Create Allowlist",

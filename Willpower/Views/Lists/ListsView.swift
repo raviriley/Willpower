@@ -20,7 +20,7 @@ struct ListsView: View {
     var body: some View {
         List(selection: selection) {
             ForEach(lists) { list in
-                ListRowView(list: list, isActive: viewModel.isBlocklistActive(list), isLocked: viewModel.isBlocklistLocked(list))
+                ListRowView(list: list, activeBlock: viewModel.activeBlock(for: list))
                     .tag(list.id)
                     .contextMenu {
                         Button("Activate...") {

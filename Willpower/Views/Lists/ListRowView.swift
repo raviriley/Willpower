@@ -3,11 +3,9 @@ import WillpowerKit
 
 struct ListRowView: View {
     let list: BlocklistConfig
-    let isActive: Bool
-    let isLocked: Bool
+    let activeBlock: ActiveBlock?
 
     var body: some View {
-        let style = ListMode.forMode(list.mode)
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name)
@@ -17,11 +15,11 @@ struct ListRowView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if isActive {
+            if let activeBlock {
                 Circle()
-                    .fill(isLocked ? style.lockedTint : style.activeTint)
+                    .fill(activeBlock.statusColor)
                     .frame(width: 10, height: 10)
-                    .help(isLocked ? "Locked until its time is up" : "Active")
+                    .help(activeBlock.isLocked ? "Locked until its time is up" : "Active")
             }
         }
         .contentShape(Rectangle())

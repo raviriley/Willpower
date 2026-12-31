@@ -15,20 +15,20 @@ struct StatusDashboardView: View {
                     title: "Active Blocks",
                     value: "\(ActiveBlock.grouped(viewModel.liveBlocks).count)",
                     icon: "shield.fill",
-                    color: viewModel.liveBlocks.isEmpty ? .gray : .red
+                    color: viewModel.liveBlocks.isEmpty ? .gray : .green
                 )
                 StatCard(
                     title: "Websites Blocked",
                     value: "\(viewModel.totalDomainsBlocked)",
                     icon: "globe",
-                    color: viewModel.totalDomainsBlocked == 0 ? .gray : .orange
+                    color: viewModel.totalDomainsBlocked == 0 ? .gray : .red
                 )
                 if viewModel.totalAppsBlocked > 0 {
                     StatCard(
                         title: "Apps Blocked",
                         value: "\(viewModel.totalAppsBlocked)",
                         icon: "app.badge.fill",
-                        color: .orange
+                        color: .red
                     )
                 }
                 StatCard(

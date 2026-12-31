@@ -46,9 +46,7 @@ func visitCountColor(current: Int, max: Int) -> Color {
         return .red
     } else if ratio >= 0.7 {
         return .orange
-    } else if ratio >= 0.4 {
-        return .yellow
     } else {
-        return .green
+        return .secondary
     }
 }
