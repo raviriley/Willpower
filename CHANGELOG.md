@@ -12,6 +12,8 @@
 - After you set a Mac's clock back, sync keeps checking for changes every two minutes. Before, it could stop checking until the clock caught up
 - After you set a Mac's clock back, Willpower notices when its background helper is not running
 - A trigger that blocks several websites shows as one block on the Mac's Status page and on the iPhone's main screen. Before, each website had its own
+- On a Mac, a running website block no longer blocks some of the servers that iCloud Drive, sync, and sign-in use
+- With iCloud Private Relay on, Safari could still load a blocked website. Now a website block always turns Private Relay off on the Mac, and so does a list that blocks only adult websites
 
 ### 2.0.0
 

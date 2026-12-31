@@ -28,6 +28,9 @@ public struct EnforcementTargets: Sendable, Equatable {
            !allowedDomains.contains(where: SiteCatalog.isYouTube) {
             names.formUnion(SiteCatalog.hostNames(blocking: "youtube.com"))
         }
+        if !blockedDomains.isEmpty || isAllowListActive || blocksAdultContent {
+            names.formUnion(SiteCatalog.privateRelayHosts)
+        }
         return names
     }
 
@@ -39,7 +42,8 @@ public struct EnforcementTargets: Sendable, Equatable {
 
     /// The part the firewall handles, so a change to apps or keywords does not reload its rules.
     public var firewallTargets: EnforcementTargets {
-        EnforcementTargets(blockedDomains: blockedDomains, allowedDomains: allowedDomains, isAllowListActive: isAllowListActive)
+        EnforcementTargets(blockedDomains: blockedDomains, allowedDomains: allowedDomains, isAllowListActive: isAllowListActive,
+                           blocksAdultContent: blocksAdultContent)
     }
 }
 
@@ -49,6 +53,11 @@ public enum SiteCatalog {
     /// The iPhone's web filter cannot leave it open while youtube.com is blocked.
     /// `NetworkClock` reads the time from the other two.
     public static let neverBlocked: Set<String> = ["accounts.youtube.com", "captive.apple.com", "www.gstatic.com"]
+
+    /// Safari loads pages through iCloud Private Relay, which gets around the hosts file and the firewall. It turns itself off
+    /// when it cannot reach these names. Never add `mask-api.icloud.com`: it answers from the same addresses as iCloud Drive,
+    /// CloudKit, and sign-in, so the firewall would block them too.
+    public static let privateRelayHosts: Set<String> = ["mask.icloud.com", "mask-h2.icloud.com", "mask.apple-dns.net"]
 
     private static let googleSites: Set<String> = [
         "youtube.com", "youtu.be", "youtube-nocookie.com", "youtubeeducation.com", "youtubekids.com", "ytimg.com", "googlevideo.com",

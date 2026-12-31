@@ -32,8 +32,23 @@ struct EnforcementTests {
         let docs = EnforcementTargets(allowedDomains: ["docs.google.com"], isAllowListActive: true)
         #expect(docs.hostNames.contains("www.youtube.com"))
         let both = EnforcementTargets(allowedDomains: ["docs.google.com", "youtube.com"], isAllowListActive: true)
-        #expect(both.hostNames.isEmpty)
-        #expect(EnforcementTargets(allowedDomains: ["github.com"], isAllowListActive: true).hostNames.isEmpty)
+        #expect(!both.hostNames.contains("www.youtube.com"))
+        #expect(!EnforcementTargets(allowedDomains: ["github.com"], isAllowListActive: true).hostNames.contains("www.youtube.com"))
+    }
+
+    // MARK: Private Relay
+
+    @Test(arguments: [EnforcementTargets(blockedDomains: ["a.com"]), EnforcementTargets(blocksAdultContent: true),
+                      EnforcementTargets(allowedDomains: ["a.com"], isAllowListActive: true)])
+    func anyWebsiteBlockTurnsOffPrivateRelayByName(targets: EnforcementTargets) {
+        #expect(targets.hostNames.isSuperset(of: ["mask.icloud.com", "mask-h2.icloud.com"]))
+        // It answers from the same addresses as iCloud Drive, CloudKit, and sign-in.
+        #expect(!targets.hostNames.contains("mask-api.icloud.com"))
+    }
+
+    @Test func blocksWithoutWebsitesLeavePrivateRelayOn() {
+        #expect(EnforcementTargets(keywords: ["news"], blockedApps: ["com.game"]).hostNames.isEmpty)
+        #expect(EnforcementTargets().hostNames.isEmpty)
     }
 
     // MARK: Tabs
