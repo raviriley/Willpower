@@ -104,7 +104,7 @@ struct TriggerDetailView: View {
                             HStack {
                                 Text("Willpower can't see \(deniedBrowsers.map(\.rawValue).joined(separator: ", ")) tabs. Visits there don't count.")
                                     .font(.caption)
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(.orange)
                                 Spacer()
                                 Button("Settings") {
                                     viewModel.selectedCategory = .settings
@@ -121,8 +121,8 @@ struct TriggerDetailView: View {
 
                         if isTriggerActive {
                             HStack(spacing: 12) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.red)
+                                Image(systemName: "eye.trianglebadge.exclamationmark.fill")
+                                    .foregroundStyle(.green)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Trigger is Active")
                                         .font(.headline)

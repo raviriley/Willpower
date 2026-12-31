@@ -2,14 +2,7 @@ import SwiftUI
 import WillpowerKit
 
 func daemonStatusColor(for health: DaemonHealth) -> Color {
-    switch health {
-    case .running:
-        return .green
-    case .needsApproval:
-        return .orange
-    case .notInstalled, .unresponsive:
-        return .red
-    }
+    health == .running ? .green : .orange
 }
 
 struct DaemonStatusIndicatorView: View {

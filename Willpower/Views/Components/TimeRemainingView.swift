@@ -23,7 +23,7 @@ struct TimeRemainingView: View {
         layout {
             Text(formattedTime)
                 .font(.system(.body, design: .monospaced))
-                .foregroundStyle(timeRemaining < 300 ? .red : .primary)
+                .foregroundStyle(timeRemaining < 300 ? .orange : .primary)
             if showsEnd {
                 Text("(until \(formattedEnd(expiresAt)))")
                     .font(.callout)

@@ -260,7 +260,7 @@ struct AccessWarning: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Blocking is off on this device", systemImage: "exclamationmark.triangle.fill")
                         .font(.headline)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.orange)
                     Text("Willpower needs Screen Time access to block apps and websites.")
                         .foregroundStyle(.secondary)
                     Button("Turn On Access") {
@@ -306,7 +306,7 @@ struct BlockCard: View {
                 Text(model.name(of: blocks))
                     .font(.headline)
                 Spacer()
-                StatusBadge(text: block.isLocked ? "LOCKED" : "ACTIVE", color: block.isLocked ? .red : .orange)
+                StatusBadge(block: block)
                 if blocks.count == 1, let list = lists.first {
                     EditButton(name: list.name) { onEdit(list.id) }
                         // Under the pencils of the other lists, without making the card taller.

@@ -287,10 +287,8 @@ struct SettingsView: View {
     }
 
     private var blockingStatusColor: Color {
-        if viewModel.isDaemonRunning {
-            return viewModel.liveBlocks.isEmpty ? .green : .blue
-        }
-        return .red
+        guard daemonManager.health == .running else { return .orange }
+        return viewModel.liveBlocks.isEmpty ? .gray : .green
     }
 
     private var blockingStatusText: String {

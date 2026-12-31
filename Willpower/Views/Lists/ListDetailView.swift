@@ -24,10 +24,6 @@ struct ListDetailView: View {
         return viewModel.activeBlock(for: blocklist)
     }
 
-    var isBlocklistActive: Bool {
-        activeBlock != nil
-    }
-
     var targetingTriggers: [IndependentTrigger] {
         guard let blocklist else { return [] }
         return viewModel.independentTriggers.filter { trigger in
@@ -87,10 +83,7 @@ struct ListDetailView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 8) {
-                                        StatusBadge(
-                                            text: activeBlock.isLocked ? "LOCKED" : "ACTIVE",
-                                            color: activeBlock.isLocked ? style.lockedTint : style.activeTint
-                                        )
+                                        StatusBadge(block: activeBlock)
                                         if mode == .allow {
                                             StatusBadge(text: "ALLOWLIST", color: .green)
                                         }
@@ -115,7 +108,7 @@ struct ListDetailView: View {
                                 if activeBlock.isLocked {
                                     Image(systemName: "lock.fill")
                                         .font(.title2)
-                                        .foregroundStyle(style.lockedTint)
+                                        .foregroundStyle(activeBlock.statusColor)
                                 }
                             }
                             .padding(.vertical, 4)
@@ -203,15 +196,15 @@ struct ListDetailView: View {
                         Text("Triggers")
                     }
 
-                    if isBlocklistActive {
+                    if let activeBlock {
                         Section {
                             HStack(spacing: 12) {
                                 Image(systemName: mode == .block ? "lock.fill" : "checkmark.shield.fill")
-                                    .foregroundStyle(mode == .block ? Color.orange : style.tint)
+                                    .foregroundStyle(activeBlock.statusColor)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(style.activeTitle)
                                         .font(.headline)
-                                    Text(mode == .allow && activeBlock?.allowsAdditions == false
+                                    Text(mode == .allow && !activeBlock.allowsAdditions
                                          ? "You can remove allowed websites now. Websites you add wait until this block ends."
                                          : style.activeDescription)
                                         .font(.caption)
@@ -360,7 +353,7 @@ struct IndependentTriggerSummaryRow: View {
         } label: {
             HStack {
                 Image(systemName: "eye.trianglebadge.exclamationmark")
-                    .foregroundStyle(trigger.isEnabled ? .orange : .gray)
+                    .foregroundStyle(trigger.isEnabled ? Color.accentColor : Color.gray)
 
                 VStack(alignment: .leading) {
                     Text(trigger.name)

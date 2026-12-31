@@ -6,9 +6,7 @@ struct DaemonStatusIndicator: View {
     var onUpdateTap: (() -> Void)? = nil
 
     private var color: Color {
-        if !isRunning { return .red }
-        if isUpdateAvailable { return .yellow }
-        return .green
+        isRunning && !isUpdateAvailable ? .green : .orange
     }
 
     private var label: String {
