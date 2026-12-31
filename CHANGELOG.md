@@ -4,6 +4,10 @@
 
 ### Unreleased
 
+#### New
+- You can change how long Emergency Unlock makes you wait. Settings shows the wait when Emergency Unlock is on. Pick one from the menu, or choose Custom and enter up to 1,440 minutes. The default is still 30 minutes, and None removes the wait. While Commitment is on or a locked block runs, a shorter wait does not count right away
+- Commitment can last any number of hours or days, up to 365 days. Choose Custom in its menu. If you use sync, update Willpower on every device first, because older versions stop at a week
+
 #### Fixed
 - After you set a Mac's clock back, sync keeps checking for changes every two minutes. Before, it could stop checking until the clock caught up
 - After you set a Mac's clock back, Willpower notices when its background helper is not running

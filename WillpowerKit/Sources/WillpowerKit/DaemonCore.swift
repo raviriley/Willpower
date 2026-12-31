@@ -102,6 +102,10 @@ public enum DaemonCore {
             Commitment.setEmergencyUnlock(isEnabled, state: &mutableState, now: now)
             configChanged = true
 
+        case .setEmergencyUnlockWait(let seconds):
+            Commitment.setEmergencyUnlockWait(seconds, state: &mutableState, now: now)
+            configChanged = true
+
         case .requestEmergencyUnlock(let blockId):
             EmergencyUnlock.request(blockId, state: &mutableState, now: now)
 

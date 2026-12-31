@@ -39,6 +39,7 @@ Version 2.0 added these keys, and a file without them still loads:
 | `commitmentDelay` | Seconds a weaker change waits. 0 means Commitment is off. |
 | `pendingChanges` | Changes that wait, each with `target`, `requestedAt`, and `appliesAt` |
 | `emergencyUnlockEnabled` | Whether emergency unlock can be used. Off by default. |
+| `emergencyUnlockWait` | Seconds an emergency unlock takes to open, from 0 to 86,400. 1,800 when missing. Added after 2.0.0. |
 | `allowlistsEnabled` | Whether the user can create allowlists. Off by default. |
 | `emergencyRequest` | The open request, with `blockId`, `requestedAt`, `opensAt`, and `closesAt` |
 | `emergencyUnlocks` | When unlocks were used in the last week, on any synced device |
@@ -87,7 +88,7 @@ A command file holds a `CommandWrapper`:
 
 ## Command list
 
-`DaemonCommand` in `WillpowerKit/Sources/WillpowerKit/Models.swift` has 17 cases. Print them with this command:
+`DaemonCommand` in `WillpowerKit/Sources/WillpowerKit/Models.swift` has 18 cases. Print them with this command:
 
 ```sh
 sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swift
@@ -103,10 +104,11 @@ sed -n '/enum DaemonCommand/,/^}/p' WillpowerKit/Sources/WillpowerKit/Models.swi
 | `deleteIndependentTrigger` | `triggerId` | You delete a trigger | Removes that trigger, after the wait if Commitment is on. |
 | `reportVisit` | `patternId`, `url` | `BrowserMonitor` matches a URL pattern | Adds one visit to the pattern's count. |
 | `updateDailyResetTime` | `hour`, `minute` | You change the reset time, and when the heartbeat turns fresh if this account saved a reset time, lists, or triggers | Sets the daily visit count reset time. Clamps `hour` to 0 through 23 and `minute` to 0 through 59. |
-| `updateCommitmentDelay` | `seconds` | You change Commitment | Sets a longer wait at once. A shorter one waits the current period. Clamps to a week. |
+| `updateCommitmentDelay` | `seconds` | You change Commitment | Sets a longer wait at once. A shorter one waits the current period. Clamps to 365 days. |
 | `setEmergencyUnlockEnabled` | `isEnabled` | You turn emergency unlock on or off | Turns it off at once. Turning it on waits for Commitment and for running locked blocks. |
+| `setEmergencyUnlockWait` | `seconds` | You change the emergency unlock's wait, or sync brings the change | Sets a longer wait at once. A shorter one waits for Commitment and for running locked blocks. Clamps to 0 through 86,400. |
 | `setAllowlistsEnabled` | `isEnabled` | You turn allowlists on or off in Settings, or sync brings the change | Saves the setting at once. It changes no list and no block. |
-| `requestEmergencyUnlock` | `blockId` | You ask for an emergency unlock | Starts the 30-minute wait. Ignored if the block is not locked or the week's unlock is used. |
+| `requestEmergencyUnlock` | `blockId` | You ask for an emergency unlock | Starts the wait in `emergencyUnlockWait`. Ignored if the block is not locked or the week's unlock is used. |
 | `confirmEmergencyUnlock` | `blockId` | You confirm it | Ends the block if the wait is over and the 10 minutes to confirm are not. |
 | `cancelEmergencyUnlock` | None | You choose **Keep Blocking** | Drops the request. |
 | `adoptUnlock` | `BlockRelease` | Sync brings an emergency unlock from another device | Counts it for the week. If emergency unlock is on here and unused this week, ends the block and keeps its list's schedule quiet until `until`. The other device timed the wait, and the daemon trusts it. |

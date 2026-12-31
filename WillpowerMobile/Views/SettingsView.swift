@@ -13,11 +13,7 @@ struct SettingsView: View {
             AccessWarning(model: model)
 
             Section {
-                Picker(selection: Binding(get: { model.settings.commitmentDelay }, set: { setCommitmentDelay($0) })) {
-                    CommitmentChoices(current: model.settings.commitmentDelay)
-                } label: {
-                    Label("Commitment", systemImage: "hourglass")
-                }
+                CommitmentPicker(seconds: Binding(get: { model.settings.commitmentDelay }, set: { model.setCommitmentDelay($0) }))
                 if model.settings.commitmentDelay > 0 || model.state.commitmentDelay > 0 {
                     Toggle(isOn: Binding(get: { model.preventsAppDeletion }, set: { model.setAppDeletionPrevented($0) })) {
                         Label("Prevent App Uninstall", systemImage: "trash.slash")
@@ -25,6 +21,9 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: Binding(get: { model.settings.emergencyUnlockEnabled }, set: { model.setEmergencyUnlockEnabled($0) })) {
                     Label("Emergency Unlock", systemImage: "lifepreserver")
+                }
+                if model.settings.emergencyUnlockEnabled {
+                    EmergencyUnlockWaitPicker(seconds: Binding(get: { model.requestedEmergencyUnlockWait }, set: { model.setEmergencyUnlockWait($0) }))
                 }
                 ForEach(model.state.pendingChanges.filter(\.isSetting)) { change in
                     PendingChangeRow(title: change.title(in: model.state), change: change) { model.undo(change) }
@@ -38,7 +37,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("With Commitment on, you have to wait before you can remove something from a blocklist, turn off a schedule, or turn off Commitment. You can block more right away.")
                     if model.settings.commitmentDelay > 0 && model.preventsAppDeletion { Text(appUninstallNote) }
-                    Text(emergencyUnlockNote(isSyncOn: model.isSyncOn))
+                    Text(emergencyUnlockNote(wait: model.requestedEmergencyUnlockWait, isSyncOn: model.isSyncOn))
                 }
             }
 
@@ -73,18 +72,13 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
     }
-
-    private func setCommitmentDelay(_ seconds: Int) {
-        Haptic.selection.play()
-        model.setCommitmentDelay(seconds)
-    }
 }
 
 private extension PendingChange {
     /// Home lists every waiting change. This screen shows only its own.
     var isSetting: Bool {
         switch target {
-        case .commitmentDelay, .emergencyUnlock, .appDeletion: true
+        case .commitmentDelay, .emergencyUnlock, .emergencyUnlockWait, .appDeletion: true
         case .list, .trigger, .dailyReset: false
         }
     }

@@ -80,6 +80,9 @@ final class PhoneModel: EmergencyUnlocking {
     var preventsAppDeletion: Bool { Commitment.requestedAppDeletionPrevention(in: state) }
 
     var isEmergencyUnlockEnabled: Bool { state.emergencyUnlockEnabled }
+    /// The wait in force, and the one the user asked for last.
+    var emergencyUnlockWait: Int { state.emergencyUnlockWait }
+    var requestedEmergencyUnlockWait: Int { Commitment.requestedEmergencyUnlockWait(in: state) }
     var emergencyAvailability: EmergencyUnlock.Availability { EmergencyUnlock.availability(in: state, now: now) }
     var emergencyRequest: EmergencyRequest? { state.emergencyRequest }
 
@@ -259,6 +262,7 @@ final class PhoneModel: EmergencyUnlocking {
 
     func setCommitmentDelay(_ seconds: Int) { send(.updateCommitmentDelay(seconds: seconds)) }
     func setEmergencyUnlockEnabled(_ isEnabled: Bool) { send(.setEmergencyUnlockEnabled(isEnabled: isEnabled)) }
+    func setEmergencyUnlockWait(_ seconds: Int) { send(.setEmergencyUnlockWait(seconds: seconds)) }
     func setAllowlistsEnabled(_ isEnabled: Bool) { send(.setAllowlistsEnabled(isEnabled: isEnabled)) }
     func setAppDeletionPrevented(_ isPrevented: Bool) { send(.setAppDeletionPrevented(isPrevented: isPrevented)) }
     func requestEmergencyUnlock(of block: ActiveBlock) { send(.requestEmergencyUnlock(blockId: block.id)) }
@@ -284,6 +288,8 @@ final class PhoneModel: EmergencyUnlocking {
             setCommitmentDelay(state.commitmentDelay)
         case .emergencyUnlock:
             setEmergencyUnlockEnabled(false)
+        case .emergencyUnlockWait:
+            setEmergencyUnlockWait(state.emergencyUnlockWait)
         case .appDeletion:
             setAppDeletionPrevented(true)
         }

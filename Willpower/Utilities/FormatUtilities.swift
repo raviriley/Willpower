@@ -13,10 +13,12 @@ func formatDuration(_ seconds: Int) -> String {
     }
 }
 
-/// A waiting period, which can be days long.
+/// A waiting period in the longest unit that fits it, such as "36 hours" or "14 days".
 func waitDescription(_ seconds: Int) -> String {
-    guard seconds >= 86_400 else { return formatDuration(seconds) }
-    return seconds == 604_800 ? "1 week" : counted(seconds / 86_400, "day")
+    if seconds == 604_800 { return "1 week" }
+    if seconds >= 86_400, seconds.isMultiple(of: 86_400) { return counted(seconds / 86_400, "day") }
+    if seconds >= 3_600, seconds.isMultiple(of: 3_600) { return counted(seconds / 3_600, "hour") }
+    return counted(seconds / 60, "minute")
 }
 
 /// "5:30 PM" today, "Dec 27, 5:30 PM" on another day.

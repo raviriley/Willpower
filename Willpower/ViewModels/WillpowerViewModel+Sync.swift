@@ -104,7 +104,7 @@ extension WillpowerViewModel {
             settings: isDaemonRunning ? SyncedSettings(
                 dailyResetHour: dailyResetHour, dailyResetMinute: dailyResetMinute,
                 commitmentDelay: requestedCommitmentDelay, emergencyUnlockEnabled: requestedEmergencyUnlock,
-                allowlistsEnabled: allowlistsEnabled
+                emergencyUnlockWait: requestedEmergencyUnlockWait, allowlistsEnabled: allowlistsEnabled
             ) : nil,
             devices: [SyncedDevice(id: deviceID, name: Host.current().localizedName ?? "Mac", kind: .mac,
                                    lastSeen: Date(timeIntervalSince1970: hour), isProtected: isProtected)]
@@ -120,6 +120,7 @@ extension WillpowerViewModel {
             }
             if isDaemonRunning {
                 if settings.commitmentDelay != requestedCommitmentDelay { setCommitmentDelay(settings.commitmentDelay) }
+                if let wait = settings.emergencyUnlockWait, wait != requestedEmergencyUnlockWait { setEmergencyUnlockWait(wait) }
                 if settings.emergencyUnlockEnabled != requestedEmergencyUnlock { setEmergencyUnlockEnabled(settings.emergencyUnlockEnabled) }
                 if settings.allowlistsEnabled != allowlistsEnabled { setAllowlistsEnabled(settings.allowlistsEnabled) }
             }

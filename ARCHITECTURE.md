@@ -91,11 +91,11 @@ You can stop an unlocked block from the app at any time. The daemon rejects a st
 
 ### Emergency unlock
 
-A locked block has one early way out, and it is slow on purpose. You ask for it, wait 30 minutes with the block still on, and then confirm within 10 minutes. A request that nobody confirms lapses and costs nothing. One unlock works per week. After an unlock, the list's schedule stays quiet until the block would have ended, but for a day at most.
+A locked block has one early way out, and it is slow on purpose. You ask for it, wait with the block still on, and then confirm within 10 minutes. The wait is 30 minutes unless the user picks another one, from none to 24 hours. A request keeps the wait it started with. A request that nobody confirms lapses and costs nothing. One unlock works per week. After an unlock, the list's schedule stays quiet until the block would have ended, but for a day at most.
 
 With sync on, the unlock ends the block on every device and uses up the week for all of them. It travels as a `BlockRelease`. Each device ends its copy of the block, blocks on the same list that ran before the unlock, and the same schedule. Three blocks stay: one that was limited to another device, any block on a device where emergency unlock is off, and any block on a device that already counted an unlock this week. Otherwise, turning it on elsewhere or keeping a device offline would be a way around the limits.
 
-Emergency unlock is off until the user turns it on in Settings. Turning it on while a locked block runs takes effect after that block ends, even if you extend the block in the meantime. `EmergencyUnlock` and `Commitment.keepExitClosed` hold these rules.
+Emergency unlock is off until the user turns it on in Settings. Turning it on or shortening its wait while a locked block runs takes effect after that block ends, even if you extend the block in the meantime. A longer wait counts at once. `EmergencyUnlock` and `Commitment.keepExitClosed` hold these rules.
 
 ## Rules for changing a running block
 
@@ -118,11 +118,13 @@ Allowlists are off until the user turns them on in Settings and reads `Allowlist
 
 ## Commitment
 
-Commitment is a waiting period from an hour to a week. It is off until the user picks one. While it is on, a change that makes any list, schedule, trigger, or setting weaker waits for that long. A change that makes one stricter applies at once.
+Commitment is a waiting period from an hour to 365 days. It is off until the user picks one. `WaitPicker` offers common waits and asks for any other one with `WaitEntry`, which holds the limits. The picker for the emergency unlock's wait is the same view. A typed wait counts only after the user clicks **Set**, because a longer Commitment applies at once and cannot be taken back sooner than it lasts. While it is on, a change that makes any list, schedule, trigger, or setting weaker waits for that long. A change that makes one stricter applies at once.
 
 `Commitment.submit` compares what the user asked for with what is in force. It enforces the stricter of the two and stores the request in `state.pendingChanges`, which `DaemonCore.tick` applies when its time comes. The app shows what was asked for, plus the waiting changes, and each one can be undone. Asking for the same or a stricter change again keeps the original time. Asking for a weaker one starts the wait over.
 
 A shorter Commitment, or none, is itself a weaker setting, so it waits the current period. A change that arrives from another device goes through the same rules.
+
+Version 2.0.0 limits Commitment to a week and does not know the emergency unlock's wait. If it syncs with a newer version, it asks every device for a week when a longer Commitment arrives, and that change waits like any other. `SyncedSettings.emergencyUnlockWait` is nil in settings it wrote, and each device then keeps its own wait.
 
 ## Helper health
 
