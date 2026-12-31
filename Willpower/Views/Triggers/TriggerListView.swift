@@ -4,6 +4,7 @@ import WillpowerKit
 struct TriggerListView: View {
     @Bindable var viewModel: WillpowerViewModel
 
+    @State private var newTrigger: IndependentTrigger?
     @State private var triggerToDelete: IndependentTrigger?
     @State private var isShowingDeleteConfirmation = false
 
@@ -35,6 +36,12 @@ struct TriggerListView: View {
         }
         .listStyle(.inset)
         .navigationTitle("Triggers")
+        .sheet(item: $newTrigger) { trigger in
+            TriggerEditorSheet(viewModel: viewModel, title: "New Trigger", trigger: trigger) { draft in
+                viewModel.createIndependentTrigger(draft.edited)
+                viewModel.selectedTriggerId = draft.edited.id
+            }
+        }
         .toolbar {
             ToolbarItem {
                 Button {
@@ -72,18 +79,8 @@ struct TriggerListView: View {
     }
 
     private func createNewTrigger() {
-        let defaultPattern = URLPattern(
-            pattern: "example.com",
-            associatedDomain: "example.com"
-        )
-        let newTrigger = IndependentTrigger(
-            name: "New Trigger",
-            urlPatterns: [defaultPattern],
-            maxVisits: 5,
-            blockDurationSeconds: 3600
-        )
-        viewModel.createIndependentTrigger(newTrigger)
-        viewModel.selectedTriggerId = newTrigger.id
+        guard viewModel.canChangeConfiguration() else { return }
+        newTrigger = IndependentTrigger(name: "New Trigger", urlPatterns: [], maxVisits: 5, blockDurationSeconds: 3_600)
     }
 }
 
@@ -95,14 +92,7 @@ struct TriggerRowView: View {
         !viewModel.activeBlocks(for: trigger).isEmpty
     }
 
-    var totalVisits: Int {
-        trigger.urlPatterns.reduce(0) { sum, pattern in
-            if let record = viewModel.visitRecords.first(where: { $0.patternId == pattern.id }) {
-                return sum + record.visitCount
-            }
-            return sum
-        }
-    }
+    var totalVisits: Int { viewModel.visitCount(of: trigger) }
 
     var body: some View {
         HStack {

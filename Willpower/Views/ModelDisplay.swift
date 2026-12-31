@@ -106,6 +106,11 @@ func deletionNote(commitmentDelay: Int) -> String {
         : "Commitment is on, so this takes effect in \(waitDescription(commitmentDelay)). Until then, you can undo it."
 }
 
+/// Shown before the user saves a list while Commitment is on.
+func commitmentNote(for mode: BlocklistMode, delay: Int) -> String {
+    "Commitment is on. \(mode == .block ? "Removing something from" : "Adding a website to") this list later takes \(waitDescription(delay))."
+}
+
 /// Allowlists only. A site added to a blocklist always counts at once.
 struct StrictModeSection: View {
     @Binding var isStrict: Bool

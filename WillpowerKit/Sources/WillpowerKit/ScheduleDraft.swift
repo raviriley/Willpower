@@ -70,7 +70,7 @@ extension WillpowerState {
 
 extension BlocklistConfig {
     /// A new lock starts as soon as one ends while any schedule is still on. Schedules that never pause are followed for a week.
-    fileprivate func scheduledLockEnd(from start: Date, calendar: Calendar) -> Date {
+    func scheduledLockEnd(from start: Date, calendar: Calendar) -> Date {
         var end = start
         while end < start + 604_800 {
             let ends = triggers.filter { $0.type == .scheduleBased }.compactMap { trigger -> Date? in
