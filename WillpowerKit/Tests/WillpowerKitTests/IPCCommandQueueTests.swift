@@ -91,6 +91,31 @@ struct IPCCommandQueueTests {
         }
     }
 
+    /// A command from the future was sent before the clock went back, so nobody can tell how long it waited.
+    @Test func oldAndFutureCommandsAreStale() {
+        let sent = Date(timeIntervalSince1970: 1_700_000_000)
+        let command = CommandWrapper(command: .updateBlocklists([]), timestamp: sent)
+        for age: TimeInterval in [-30, 0, 30] {
+            #expect(!command.isStale(now: sent.addingTimeInterval(age)))
+        }
+        for age: TimeInterval in [-3_600, -31, 31, 3_600] {
+            #expect(command.isStale(now: sent.addingTimeInterval(age)))
+        }
+    }
+
+    @Test func stoppedHelperIsNotAliveAfterTheClockGoesBack() async throws {
+        try await withQueue { path, app, daemon in
+            #expect(!app.isDaemonAlive())
+            daemon.updateDaemonHeartbeat()
+            #expect(app.isDaemonAlive())
+            let heartbeat = URL(fileURLWithPath: path).appendingPathComponent("heartbeat")
+            for age: TimeInterval in [-3_600, 3_600] {
+                try Data(String(Date().timeIntervalSince1970 - age).utf8).write(to: heartbeat)
+                #expect(!app.isDaemonAlive())
+            }
+        }
+    }
+
     @Test func daemonStartupMigratesLegacyQueue() async throws {
         try await withQueue { path, _, _ in
             let legacy = URL(fileURLWithPath: path).appendingPathComponent("commands.json")

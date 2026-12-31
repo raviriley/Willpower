@@ -20,7 +20,7 @@ Every 5 seconds the daemon runs these steps:
 
 1. Work out the trusted time. Every rule below uses it instead of the system clock.
 2. Write the current time to `heartbeat`.
-3. Read each command file in name order, apply it with `DaemonCore.apply`, and delete it. A command older than 30 seconds is deleted without being applied. If a file cannot be deleted, later loops skip it and retry the delete, so one stuck file cannot stop the queue.
+3. Read each command file in name order, apply it with `DaemonCore.apply`, and delete it. A command more than 30 seconds away from the system clock, in the past or the future, is deleted without being applied. If a file cannot be deleted, later loops skip it and retry the delete, so one stuck file cannot stop the queue.
 4. Apply waiting changes whose time has come, and drop emergency requests that lapsed.
 5. Reset visit counts once the daily reset time passes.
 6. Start blocks for active schedule windows and for visit counts that reached their limit.
@@ -42,6 +42,8 @@ The user can change the system clock and time zone, so neither may end a block. 
 - **Time zone.** Schedules follow a new time zone at once if the system found it by itself, and the user could not have picked it. After a change by hand, both time zones count for a day, or for the Commitment period if that is longer. No system API says who made a change. So the change counts as the system's only if the time zone was automatic at the readings before and after it. The daemon reads that setting from `com.apple.timezone.auto`. On an iPhone it is known only while Willpower itself keeps the time automatic, which it does as long as a schedule is on.
 
 When the system clock or time zone disagrees with trusted time, a schedule starts if either reading says it should. A block ends only by trusted time. `state.clockOffset` holds the difference, so the app shows the right countdown.
+
+The app's own timers, such as the two-minute sync refresh, count elapsed time with `ContinuousClock`. With `Date()`, setting the clock back an hour would stop them for an hour. Trusted time would not fix that, because `clockOffset` is wrong until the helper's next loop.
 
 ## How a block starts
 
@@ -124,7 +126,7 @@ A shorter Commitment, or none, is itself a weaker setting, so it waits the curre
 
 ## Helper health
 
-`DaemonHealth.derive` decides what setup the app asks for. A heartbeat less than 15 seconds old means the helper is running. Otherwise the `SMAppService` status decides.
+`DaemonHealth.derive` decides what setup the app asks for. A heartbeat within 15 seconds of the system clock means the helper is running. Otherwise the `SMAppService` status decides.
 
 - If the helper is not registered, the app offers to install it.
 - If the helper needs approval, the app asks you to turn it on in **System Settings** > **General** > **Login Items**.

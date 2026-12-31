@@ -9,7 +9,7 @@ public enum DaemonHealth: Equatable, Sendable {
     case unresponsive
 
     public static func derive(status: SMAppService.Status, heartbeat: Date?, now: Date = Date()) -> Self {
-        if let heartbeat, now.timeIntervalSince(heartbeat) < 15 {
+        if let heartbeat, isFresh(heartbeat, now: now) {
             return .running
         }
         switch status {
@@ -22,6 +22,12 @@ public enum DaemonHealth: Equatable, Sendable {
         @unknown default:
             return .unresponsive
         }
+    }
+
+    /// A heartbeat from the future was written before the clock went back, so it says nothing about the helper now.
+    /// A running helper writes a new one within 5 seconds.
+    static func isFresh(_ heartbeat: Date, now: Date) -> Bool {
+        abs(now.timeIntervalSince(heartbeat)) < 15
     }
 
     /// The message to show when registering the helper fails, or nil when the

@@ -302,13 +302,8 @@ public final class IPCManager: @unchecked Sendable {
         }
     }
 
-    public func isDaemonAlive(threshold: TimeInterval = 15.0) -> Bool {
-        if fileManager.fileExists(atPath: heartbeatFile),
-           let contents = try? String(contentsOfFile: heartbeatFile, encoding: .utf8),
-           let timestamp = TimeInterval(contents) {
-            return Date().timeIntervalSince1970 - timestamp < threshold
-        }
-        return false
+    public func isDaemonAlive() -> Bool {
+        lastDaemonHeartbeat().map { DaemonHealth.isFresh($0, now: Date()) } ?? false
     }
 
     public func lastDaemonHeartbeat() -> Date? {

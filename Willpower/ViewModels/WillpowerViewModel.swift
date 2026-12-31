@@ -79,8 +79,8 @@ final class WillpowerViewModel {
     /// What the daemon wrote last.
     @ObservationIgnored var daemonState = WillpowerState()
     @ObservationIgnored var lastPushed: SyncSnapshot?
-    @ObservationIgnored var lastSyncRefresh = Date.distantPast
-    @ObservationIgnored var unprotectedSince: Date?
+    @ObservationIgnored var lastSyncRefresh = ContinuousClock.now
+    @ObservationIgnored var unprotectedSince: ContinuousClock.Instant?
     /// Settings and blocks from other devices need the daemon, so they apply again once it is back.
     @ObservationIgnored var missedRemoteChanges = false
 
@@ -135,13 +135,13 @@ final class WillpowerViewModel {
 
     private struct PendingBlock {
         let expectedEnd: Date
-        let sentAt: Date
+        let sentAt = ContinuousClock.now
         let isExtension: Bool
     }
     private var pendingBlocks: [UUID: PendingBlock] = [:]
     private struct RequestedSetting<Value: Equatable> {
         let value: Value
-        let sentAt = Date()
+        let sentAt = ContinuousClock.now
     }
     private var sentCommitmentDelay: RequestedSetting<Int>?
     private var sentEmergencyUnlock: RequestedSetting<Bool>?
@@ -159,7 +159,7 @@ final class WillpowerViewModel {
     var notificationsDenied = false
     private let localNotificationsKey = "willpower.local.blockNotifications"
     /// The daemon drops commands older than 30 s, and its loop runs every 5 s.
-    private static let optimisticBlockTimeout: TimeInterval = 35
+    private static let optimisticBlockTimeout: Duration = .seconds(35)
     let defaults: UserDefaults
 
     init(ipcManager: IPCManager = IPCManager(role: .app), defaults: UserDefaults = .standard,
@@ -370,7 +370,7 @@ final class WillpowerViewModel {
 
     /// The value the app just sent, until the daemon has written it. Otherwise a switch would jump back for a moment.
     private static func latest<Value>(_ written: Value, sent: inout RequestedSetting<Value>?) -> Value {
-        guard let request = sent, request.value != written, -request.sentAt.timeIntervalSinceNow < optimisticBlockTimeout else {
+        guard let request = sent, request.value != written, request.sentAt.duration(to: .now) < optimisticBlockTimeout else {
             sent = nil
             return written
         }
@@ -478,7 +478,7 @@ final class WillpowerViewModel {
             for (id, pending) in pendingBlocks {
                 if daemonBlocks.contains(where: { $0.blocklistId == id && ($0.expiresAt.map { $0 >= pending.expectedEnd } ?? false) }) {
                     pendingBlocks[id] = nil
-                } else if -pending.sentAt.timeIntervalSinceNow >= Self.optimisticBlockTimeout {
+                } else if pending.sentAt.duration(to: .now) >= Self.optimisticBlockTimeout {
                     pendingBlocks[id] = nil
                     let name = blocklists.first(where: { $0.id == id })?.name ?? "the list"
                     errorMessage = pending.isExtension
@@ -663,7 +663,7 @@ final class WillpowerViewModel {
 
         // The daemon times the block by its own trusted clock, which may be corrected by a few seconds meanwhile.
         let expectedEnd = optimisticBlock.expiresAt!.addingTimeInterval(-30)
-        pendingBlocks[blocklist.id] = PendingBlock(expectedEnd: expectedEnd, sentAt: Date(), isExtension: false)
+        pendingBlocks[blocklist.id] = PendingBlock(expectedEnd: expectedEnd, isExtension: false)
 
         do {
             try ipcManager.activateBlocklist(blocklist.id, trigger: trigger, isLocked: isLocked, isLocalOnly: isLocalOnly)
@@ -687,7 +687,7 @@ final class WillpowerViewModel {
         // IPC's ISO 8601 dates lose fractional seconds.
         let until = Date(timeIntervalSince1970: floor(expiresAt.addingTimeInterval(TimeInterval(seconds)).timeIntervalSince1970))
         activeBlocks[index].expiresAt = until
-        pendingBlocks[list.id] = PendingBlock(expectedEnd: until, sentAt: Date(), isExtension: true)
+        pendingBlocks[list.id] = PendingBlock(expectedEnd: until, isExtension: true)
         do {
             try ipcManager.extendBlock(list.id, until: until)
         } catch {

@@ -3,7 +3,6 @@ import WillpowerKit
 
 private let daemonVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
 private let runLoopInterval: TimeInterval = 5.0
-private let staleCommandAge: TimeInterval = 30
 
 private let log = DaemonLogger()
 
@@ -122,10 +121,9 @@ func processCommands(
     log.info("Processing \(commands.count) command(s)")
 
     for (wrapper, handle) in commands {
-        // The app stamps commands with the system clock, so their age uses it too.
-        let commandAge = Date().timeIntervalSince(wrapper.timestamp)
-        if commandAge > staleCommandAge {
-            log.debug("SKIPPED: Stale command (age: \(Int(commandAge))s) - \(wrapper.command)")
+        let systemTime = Date()
+        if wrapper.isStale(now: systemTime) {
+            log.debug("SKIPPED: Stale command (age: \(Int(systemTime.timeIntervalSince(wrapper.timestamp)))s) - \(wrapper.command)")
             ipcManager.markCommandProcessed(handle)
             continue
         }
