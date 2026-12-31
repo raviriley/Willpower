@@ -69,6 +69,8 @@ final class WillpowerViewModel {
     private(set) var requestedCommitmentDelay = 0
     private(set) var isEmergencyUnlockEnabled = false
     private(set) var requestedEmergencyUnlock = false
+    private(set) var emergencyUnlockWait = EmergencyUnlock.defaultWait
+    private(set) var requestedEmergencyUnlockWait = EmergencyUnlock.defaultWait
     private(set) var allowlistsEnabled = false
     private(set) var pendingChanges: [PendingChange] = []
     private(set) var emergencyRequest: EmergencyRequest?
@@ -145,6 +147,7 @@ final class WillpowerViewModel {
     }
     private var sentCommitmentDelay: RequestedSetting<Int>?
     private var sentEmergencyUnlock: RequestedSetting<Bool>?
+    private var sentEmergencyUnlockWait: RequestedSetting<Int>?
     private var sentAllowlistsEnabled: RequestedSetting<Bool>?
     /// Undone changes stay hidden until the daemon drops them.
     private var undoneChanges: [PendingChange] = []
@@ -364,11 +367,14 @@ final class WillpowerViewModel {
         let requested = Commitment.requestedSettings(in: state)
         let wantedDelay = Self.latest(requested.commitmentDelay, sent: &sentCommitmentDelay)
         let wantsUnlock = Self.latest(requested.emergencyUnlockEnabled, sent: &sentEmergencyUnlock)
+        let wantedUnlockWait = Self.latest(Commitment.requestedEmergencyUnlockWait(in: state), sent: &sentEmergencyUnlockWait)
         let wantsAllowlists = Self.latest(requested.allowlistsEnabled, sent: &sentAllowlistsEnabled)
         if wantedDelay != requestedCommitmentDelay { requestedCommitmentDelay = wantedDelay }
         if wantsUnlock != requestedEmergencyUnlock { requestedEmergencyUnlock = wantsUnlock }
+        if wantedUnlockWait != requestedEmergencyUnlockWait { requestedEmergencyUnlockWait = wantedUnlockWait }
         if wantsAllowlists != allowlistsEnabled { allowlistsEnabled = wantsAllowlists }
         if state.emergencyUnlockEnabled != isEmergencyUnlockEnabled { isEmergencyUnlockEnabled = state.emergencyUnlockEnabled }
+        if state.emergencyUnlockWait != emergencyUnlockWait { emergencyUnlockWait = state.emergencyUnlockWait }
         if state.emergencyRequest != emergencyRequest { emergencyRequest = state.emergencyRequest }
         let availability = EmergencyUnlock.availability(in: state, now: now)
         if availability != emergencyAvailability { emergencyAvailability = availability }
@@ -393,6 +399,12 @@ final class WillpowerViewModel {
         guard sendCommand(.setEmergencyUnlockEnabled(isEnabled: isEnabled)) else { return }
         sentEmergencyUnlock = RequestedSetting(value: isEnabled)
         requestedEmergencyUnlock = isEnabled
+    }
+
+    func setEmergencyUnlockWait(_ seconds: Int) {
+        guard sendCommand(.setEmergencyUnlockWait(seconds: seconds)) else { return }
+        sentEmergencyUnlockWait = RequestedSetting(value: seconds)
+        requestedEmergencyUnlockWait = seconds
     }
 
     func setAllowlistsEnabled(_ isEnabled: Bool) {

@@ -8,20 +8,23 @@ struct CommitmentSection: View {
 
     var body: some View {
         Section {
-            Picker(selection: Binding(
+            CommitmentPicker(seconds: Binding(
                 get: { viewModel.requestedCommitmentDelay },
                 set: { viewModel.setCommitmentDelay($0) }
-            )) {
-                CommitmentChoices(current: viewModel.requestedCommitmentDelay)
-            } label: {
-                Label("Commitment", systemImage: "hourglass")
-            }
+            ))
 
             Toggle(isOn: Binding(
                 get: { viewModel.requestedEmergencyUnlock },
                 set: { viewModel.setEmergencyUnlockEnabled($0) }
             )) {
                 Label("Emergency Unlock", systemImage: "lifepreserver")
+            }
+
+            if viewModel.requestedEmergencyUnlock {
+                EmergencyUnlockWaitPicker(seconds: Binding(
+                    get: { viewModel.requestedEmergencyUnlockWait },
+                    set: { viewModel.setEmergencyUnlockWait($0) }
+                ))
             }
 
             ForEach(viewModel.pendingChanges) { change in
@@ -32,7 +35,7 @@ struct CommitmentSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("With Commitment on, you have to wait before you can remove something from a blocklist, turn off a schedule or trigger, or turn off Commitment. You can block more right away.")
-                Text(emergencyUnlockNote(isSyncOn: viewModel.isSyncOn))
+                Text(emergencyUnlockNote(wait: viewModel.requestedEmergencyUnlockWait, isSyncOn: viewModel.isSyncOn))
             }
         }
         .disabled(!viewModel.isDaemonRunning)

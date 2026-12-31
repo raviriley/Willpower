@@ -91,6 +91,8 @@ extension PendingChange {
             return seconds == 0 ? "Turn off Commitment" : "Shorten Commitment to \(waitDescription(seconds))"
         case .emergencyUnlock:
             return "Turn on Emergency Unlock"
+        case .emergencyUnlockWait(let seconds):
+            return seconds == 0 ? "Remove Unlock Wait" : "Shorten Unlock Wait to \(waitDescription(seconds))"
         case .appDeletion:
             return "Turn off Prevent App Uninstall"
         }
@@ -126,18 +128,6 @@ struct StrictModeSection: View {
     }
 }
 
-struct CommitmentChoices: View {
-    /// Another device may have a period this menu does not offer.
-    var current = 0
-    var includesOff = true
-
-    var body: some View {
-        ForEach(Set(Commitment.choices + [current]).sorted().filter { includesOff || $0 > 0 }, id: \.self) { seconds in
-            Text(seconds == 0 ? "Off" : waitDescription(seconds)).tag(seconds)
-        }
-    }
-}
-
 /// The setup text for Commitment, with the wait to pick inside the sentence.
 struct CommitmentSentence: View {
     @Binding var delay: Int
@@ -154,10 +144,9 @@ struct CommitmentSentence: View {
 
     @ViewBuilder private var start: some View {
         Text("With Commitment on, it takes")
-        Picker("Wait", selection: $delay) { CommitmentChoices(includesOff: false) }
+        WaitPicker(title: "Commitment", options: .commitment, includesZero: false, seconds: $delay) { Text("Wait") }
             .labelsHidden()
             .fixedSize()
-            .onChange(of: delay) { Haptic.selection.play() }
     }
 }
 

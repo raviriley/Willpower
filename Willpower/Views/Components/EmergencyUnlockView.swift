@@ -7,6 +7,8 @@ protocol EmergencyUnlocking {
     var now: Date { get }
     var clockOffset: TimeInterval { get }
     var isEmergencyUnlockEnabled: Bool { get }
+    /// The wait in force, in seconds.
+    var emergencyUnlockWait: Int { get }
     var isSyncOn: Bool { get }
     var emergencyAvailability: EmergencyUnlock.Availability { get }
     var emergencyRequest: EmergencyRequest? { get }
@@ -17,15 +19,16 @@ protocol EmergencyUnlocking {
 }
 
 /// Shown below the switch in Settings on both platforms.
-func emergencyUnlockNote(isSyncOn: Bool) -> String {
-    "Emergency Unlock lets you end one locked block a week\(isSyncOn ? " on all your devices" : ""), after a 30-minute wait. If you turn it on during a locked block, it takes effect when that block ends."
+func emergencyUnlockNote(wait: Int, isSyncOn: Bool) -> String {
+    let delay = wait == 0 ? "without a wait" : "after you wait \(waitDescription(wait))"
+    return "Emergency Unlock lets you end one locked block a week\(isSyncOn ? " on all your devices" : ""), \(delay). If you turn it on or shorten the wait during a locked block, the change takes effect when that block ends."
 }
 
 /// Shown before a locked block starts, while there is still time to turn the exit on.
 func lockNote(hasEmergencyUnlock: Bool) -> String {
     hasEmergencyUnlock
         ? "You can't end it early, except with an emergency unlock."
-        : "You can't end it early. To end one block a week after a 30-minute wait, turn on Emergency Unlock in Settings first."
+        : "You can't end it early. To be able to end one block a week, turn on Emergency Unlock in Settings first."
 }
 
 /// The slow way out of a locked block: ask, wait, then confirm within a few minutes.
@@ -41,9 +44,11 @@ struct EmergencyUnlockView: View {
         viewModel.emergencyRequest.flatMap { $0.blockId == block.id ? $0 : nil }
     }
 
+    private var wait: Int { viewModel.emergencyUnlockWait }
+
     /// Waiting gains nothing on a block that ends first.
     private var endsBeforeUnlock: Bool {
-        block.expiresAt.map { $0 <= viewModel.now.addingTimeInterval(EmergencyUnlock.wait) } ?? false
+        block.expiresAt.map { $0 <= viewModel.now.addingTimeInterval(TimeInterval(wait)) } ?? false
     }
 
     private var scope: String { name.map { " for \($0)" } ?? "" }
@@ -83,14 +88,19 @@ struct EmergencyUnlockView: View {
                 .foregroundStyle(Color.accentColor)
                 .font(.callout)
                 #endif
-                .confirmationDialog("Ask for an emergency unlock\(scope)?", isPresented: $isConfirmingRequest) {
-                    Button("Start the 30-Minute Wait") {
+                .confirmationDialog(wait == 0 ? "End this block\(scope)?" : "Ask for an emergency unlock\(scope)?", isPresented: $isConfirmingRequest) {
+                    Button(wait == 0 ? "End Block" : "Start the Wait", role: wait == 0 ? .destructive : nil) {
                         Haptic.tap.play()
                         viewModel.requestEmergencyUnlock(of: block)
+                        // Without a wait the request opens at once, and this dialog was the question to confirm.
+                        if wait == 0 { viewModel.confirmEmergencyUnlock(of: block) }
                     }
                     Button("Keep Blocking", role: .cancel) { Haptic.tap.play() }
                 } message: {
-                    Text("The block stays on while you wait. After 30 minutes you have 10 minutes to end it\(isShared ? " on all your devices" : ""). You can end one block a week this way.")
+                    let devices = isShared ? " on all your devices" : ""
+                    Text(wait == 0
+                         ? "The block ends right away\(devices). You can end one block a week this way."
+                         : "The block stays on while you wait. After \(waitDescription(wait)) you have 10 minutes to end it\(devices). You can end one block a week this way.")
                 }
         }
     }

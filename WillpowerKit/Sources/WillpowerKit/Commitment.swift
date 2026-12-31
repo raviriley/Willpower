@@ -6,24 +6,33 @@ import Foundation
 /// parts apply at once and the rest waits in `WillpowerState.pendingChanges`. The app shows what you
 /// asked for, and the daemon enforces the stricter of the old and new rules until the wait is over.
 public enum Commitment {
-    public static let choices: [Int] = [0, 3_600, 21_600, 86_400, 259_200, 604_800]
-    public static let maximumDelay = 604_800
+    /// The waits the menu offers, in seconds. Zero turns Commitment off.
+    public static let choices = [0, 3_600, 21_600, 86_400, 259_200, 604_800]
+    /// What the user can enter. The limit keeps a typing mistake from locking the setup for good.
+    public static let customRange = 3_600...31_536_000
 
     /// The settings the user asked for last, including changes that still wait.
     public static func requestedSettings(in state: WillpowerState) -> SyncedSettings {
         var settings = SyncedSettings(dailyResetHour: state.dailyResetHour, dailyResetMinute: state.dailyResetMinute,
                                       commitmentDelay: state.commitmentDelay, emergencyUnlockEnabled: state.emergencyUnlockEnabled,
-                                      allowlistsEnabled: state.allowlistsEnabled)
+                                      emergencyUnlockWait: requestedEmergencyUnlockWait(in: state), allowlistsEnabled: state.allowlistsEnabled)
         for change in state.pendingChanges {
             switch change.target {
             case .list, .trigger: break
             case .dailyReset(let hour, let minute): (settings.dailyResetHour, settings.dailyResetMinute) = (hour, minute)
             case .commitmentDelay(let seconds): settings.commitmentDelay = seconds
             case .emergencyUnlock: settings.emergencyUnlockEnabled = true
-            case .appDeletion: break
+            case .emergencyUnlockWait, .appDeletion: break
             }
         }
         return settings
+    }
+
+    public static func requestedEmergencyUnlockWait(in state: WillpowerState) -> Int {
+        for change in state.pendingChanges {
+            if case .emergencyUnlockWait(let seconds) = change.target { return seconds }
+        }
+        return state.emergencyUnlockWait
     }
 
     /// What the user asked for last. Not part of the synced settings, because it is about one device.
@@ -165,7 +174,7 @@ public enum Commitment {
     }
 
     static func setDelay(_ seconds: Int, state: inout WillpowerState, now: Date) {
-        let seconds = min(max(seconds, 0), maximumDelay)
+        let seconds = min(max(seconds, 0), customRange.upperBound)
         let waits = seconds < state.commitmentDelay
         if !waits { state.commitmentDelay = seconds }
         record(.commitmentDelay(seconds: seconds), waits: waits, state: &state, now: now) { earlier in
@@ -180,13 +189,28 @@ public enum Commitment {
         record(.emergencyUnlock, waits: waits, state: &state, now: now) { _ in true }
     }
 
-    /// Turning the exit on during a locked block would defeat turning it off, so it waits for that block too, also when the
-    /// block gets longer. Later blocks do not count, or back-to-back schedules would keep the exit off forever.
+    /// A request that is already open keeps the wait it started with.
+    static func setEmergencyUnlockWait(_ seconds: Int, state: inout WillpowerState, now: Date) {
+        let seconds = EmergencyUnlock.clampedWait(seconds)
+        let waits = seconds < state.emergencyUnlockWait && (state.commitmentDelay > 0 || state.hasHeldBlock(at: now))
+        if !waits { state.emergencyUnlockWait = seconds }
+        record(.emergencyUnlockWait(seconds: seconds), waits: waits, state: &state, now: now) { earlier in
+            if case .emergencyUnlockWait(let earlier) = earlier { seconds >= earlier } else { false }
+        }
+    }
+
+    /// Turning the exit on or shortening its wait during a locked block would defeat the earlier choice, so both wait for that
+    /// block too, also when the block gets longer. Later blocks do not count, or back-to-back schedules would hold the change forever.
     static func keepExitClosed(in state: inout WillpowerState, now: Date) {
-        guard let index = state.pendingChanges.firstIndex(where: { $0.target == .emergencyUnlock }) else { return }
-        let requestedAt = state.pendingChanges[index].requestedAt
-        let blockEnds = state.activeBlocks.filter { $0.isHeld(at: now) && $0.startedAt <= requestedAt }.compactMap(\.expiresAt)
-        state.pendingChanges[index].appliesAt = blockEnds.reduce(state.pendingChanges[index].appliesAt, max)
+        for index in state.pendingChanges.indices {
+            switch state.pendingChanges[index].target {
+            case .emergencyUnlock, .emergencyUnlockWait: break
+            default: continue
+            }
+            let requestedAt = state.pendingChanges[index].requestedAt
+            let blockEnds = state.activeBlocks.filter { $0.isHeld(at: now) && $0.startedAt <= requestedAt }.compactMap(\.expiresAt)
+            state.pendingChanges[index].appliesAt = blockEnds.reduce(state.pendingChanges[index].appliesAt, max)
+        }
     }
 
     static func setAppDeletionPrevented(_ isPrevented: Bool, state: inout WillpowerState, now: Date) {
@@ -250,6 +274,8 @@ public enum Commitment {
                 state.commitmentDelay = seconds
             case .emergencyUnlock:
                 state.emergencyUnlockEnabled = true
+            case .emergencyUnlockWait(let seconds):
+                state.emergencyUnlockWait = seconds
             case .appDeletion:
                 state.preventsAppDeletion = false
             }

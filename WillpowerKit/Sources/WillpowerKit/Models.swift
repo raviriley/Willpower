@@ -474,6 +474,7 @@ public struct PendingChange: Codable, Sendable, Equatable, Identifiable {
         case dailyReset(hour: Int, minute: Int)
         case commitmentDelay(seconds: Int)
         case emergencyUnlock
+        case emergencyUnlockWait(seconds: Int)
         case appDeletion
     }
 
@@ -495,6 +496,7 @@ public struct PendingChange: Codable, Sendable, Equatable, Identifiable {
         case .dailyReset: return "dailyReset"
         case .commitmentDelay: return "commitmentDelay"
         case .emergencyUnlock: return "emergencyUnlock"
+        case .emergencyUnlockWait: return "emergencyUnlockWait"
         case .appDeletion: return "appDeletion"
         }
     }
@@ -519,6 +521,8 @@ public struct BlockRelease: Codable, Sendable, Equatable {
     public var until: Date
     /// True when the ended block ran on one device only. The others then only count the unlock.
     public var isLocalOnly: Bool?
+    /// Seconds between asking and confirming. Nil from 2.0.0, where the wait was always the default one.
+    public var waited: Int?
 
     /// True for the ended block, for blocks on the same list that already ran on other devices, and for a
     /// schedule that a device started before it heard of the unlock.
@@ -542,6 +546,8 @@ public struct WillpowerState: Codable, Sendable {
     public var commitmentDelay: Int
     public var pendingChanges: [PendingChange]
     public var emergencyUnlockEnabled: Bool
+    /// How long an emergency unlock takes to open, in seconds.
+    public var emergencyUnlockWait: Int
     public var emergencyRequest: EmergencyRequest?
     /// When unlocks were used, on any synced device.
     public var emergencyUnlocks: [Date]
@@ -559,7 +565,7 @@ public struct WillpowerState: Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case blocklists, independentTriggers, activeBlocks, visitRecords
         case lastUpdated, daemonVersion, dailyResetHour, dailyResetMinute
-        case commitmentDelay, pendingChanges, emergencyUnlockEnabled, emergencyRequest
+        case commitmentDelay, pendingChanges, emergencyUnlockEnabled, emergencyUnlockWait, emergencyRequest
         case emergencyUnlocks, releases, preventsAppDeletion, allowlistsEnabled, clock, clockOffset, listsWithDeviceApps
     }
 
@@ -577,6 +583,7 @@ public struct WillpowerState: Codable, Sendable {
         commitmentDelay = max(0, try container.decodeIfPresent(Int.self, forKey: .commitmentDelay) ?? 0)
         pendingChanges = try container.decodeIfPresent([PendingChange].self, forKey: .pendingChanges) ?? []
         emergencyUnlockEnabled = try container.decodeIfPresent(Bool.self, forKey: .emergencyUnlockEnabled) ?? false
+        emergencyUnlockWait = EmergencyUnlock.clampedWait(try container.decodeIfPresent(Int.self, forKey: .emergencyUnlockWait) ?? EmergencyUnlock.defaultWait)
         emergencyRequest = try container.decodeIfPresent(EmergencyRequest.self, forKey: .emergencyRequest)
         emergencyUnlocks = try container.decodeIfPresent([Date].self, forKey: .emergencyUnlocks) ?? []
         releases = try container.decodeIfPresent([BlockRelease].self, forKey: .releases) ?? []
@@ -613,6 +620,7 @@ public struct WillpowerState: Codable, Sendable {
         self.commitmentDelay = commitmentDelay
         pendingChanges = []
         emergencyUnlockEnabled = false
+        emergencyUnlockWait = EmergencyUnlock.defaultWait
         emergencyUnlocks = []
         releases = []
         preventsAppDeletion = true
@@ -654,6 +662,7 @@ public enum DaemonCommand: Codable, Sendable {
     case updateDailyResetTime(hour: Int, minute: Int)
     case updateCommitmentDelay(seconds: Int)
     case setEmergencyUnlockEnabled(isEnabled: Bool)
+    case setEmergencyUnlockWait(seconds: Int)
     case requestEmergencyUnlock(blockId: UUID)
     case confirmEmergencyUnlock(blockId: UUID)
     case cancelEmergencyUnlock

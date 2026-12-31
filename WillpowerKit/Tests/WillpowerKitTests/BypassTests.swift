@@ -250,6 +250,39 @@ struct BypassTests {
         #expect(EmergencyUnlock.availability(in: phone, now: now + 1_900) == .usedUntil(now + 1_800 + 604_800))
     }
 
+    @Test func aShorterWaitElsewhereDoesNotOpenADeviceWithALongerOne() {
+        let list = BlocklistConfig(name: "Games", domains: ["a.com"])
+        let shared = block(list, for: day)
+        var mac = WillpowerState(blocklists: [list], activeBlocks: [shared])
+        mac.emergencyUnlockEnabled = true
+        mac.emergencyUnlockWait = 3_600
+        // The phone was offline when the block started, so nothing held back its new wait.
+        var phone = WillpowerState(blocklists: [list])
+        phone.emergencyUnlockEnabled = true
+        _ = DaemonCore.apply(.setEmergencyUnlockWait(seconds: 0), to: &phone, now: now + 60)
+        for command in [.adoptBlock(shared), .requestEmergencyUnlock(blockId: shared.id), .confirmEmergencyUnlock(blockId: shared.id)] as [DaemonCommand] {
+            _ = DaemonCore.apply(command, to: &phone, now: now + 120)
+        }
+        #expect(phone.emergencyUnlockWait == 0 && phone.activeBlocks.isEmpty)
+        hearOfUnlock(phone, on: &mac, at: now + 180)
+        #expect(mac.activeBlocks == [shared])
+        #expect(EmergencyUnlock.availability(in: mac, now: now + 180) == .usedUntil(now + 120 + 604_800))
+    }
+
+    /// 2.0.0 does not say how long the user waited, but it was always half an hour.
+    @Test(arguments: [(1_800, true), (1_801, false)]) func anUnlockFromAnOlderVersionCountsAsHalfAnHour(wait: Int, ends: Bool) {
+        let list = BlocklistConfig(name: "Games", domains: ["a.com"])
+        let shared = block(list, for: day)
+        var phone = unlocked(shared, list: list)
+        #expect(phone.releases.map(\.waited) == [1_800])
+        phone.releases[0].waited = nil
+        var mac = WillpowerState(blocklists: [list], activeBlocks: [shared])
+        mac.emergencyUnlockEnabled = true
+        mac.emergencyUnlockWait = wait
+        hearOfUnlock(phone, on: &mac, at: now + 1_860)
+        #expect(mac.activeBlocks.isEmpty == ends)
+    }
+
     @Test func blocksLimitedToOneDeviceKeepTheirOwnEnd() {
         let list = BlocklistConfig(name: "Games", domains: ["a.com"])
         var macOnly = block(list, for: day), phoneOnly = block(list, for: day)

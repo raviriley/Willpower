@@ -1,10 +1,13 @@
 import Foundation
 
-/// The slow, scarce way to end a locked block: ask, wait half an hour with the block still on, then
-/// confirm within ten minutes. A request nobody confirms costs nothing. One unlock works per week, and with
+/// The slow, scarce way to end a locked block: ask, wait with the block still on, then confirm within ten
+/// minutes. The user picks the wait in Settings. A request nobody confirms costs nothing. One unlock works per week, and with
 /// sync on, it ends the block on every device and counts for all of them.
 public enum EmergencyUnlock {
-    public static let wait: TimeInterval = 1_800
+    public static let defaultWait = 1_800
+    /// The waits the menu offers, in seconds.
+    public static let waitChoices = [0, 300, 600, 900, 1_800, 3_600]
+    public static let waitRange = 0...86_400
     public static let confirmationWindow: TimeInterval = 600
     public static let interval: TimeInterval = 604_800
     /// The longest a schedule stays quiet after an unlock. Otherwise extending a block first would switch it off for weeks.
@@ -14,6 +17,10 @@ public enum EmergencyUnlock {
         case available
         case turnedOff
         case usedUntil(Date)
+    }
+
+    static func clampedWait(_ seconds: Int) -> Int {
+        min(max(seconds, waitRange.lowerBound), waitRange.upperBound)
     }
 
     public static func availability(in state: WillpowerState, now: Date) -> Availability {
@@ -28,7 +35,7 @@ public enum EmergencyUnlock {
         guard availability(in: state, now: now) == .available,
               state.emergencyRequest?.blockId != blockId,
               state.activeBlocks.contains(where: { $0.id == blockId && $0.isHeld(at: now) }) else { return }
-        let opensAt = now.addingTimeInterval(wait)
+        let opensAt = now.addingTimeInterval(TimeInterval(state.emergencyUnlockWait))
         state.emergencyRequest = EmergencyRequest(blockId: blockId, requestedAt: now, opensAt: opensAt,
                                                   closesAt: opensAt.addingTimeInterval(confirmationWindow))
     }
@@ -45,7 +52,8 @@ public enum EmergencyUnlock {
         if let until = block.expiresAt, until > now {
             state.releases.append(BlockRelease(blockId: blockId, listId: block.blocklistId, releasedAt: now,
                                                until: min(until, now.addingTimeInterval(longestRelease)),
-                                               isLocalOnly: block.isLocalOnly))
+                                               isLocalOnly: block.isLocalOnly,
+                                               waited: Int(now.timeIntervalSince(request.requestedAt).rounded())))
         }
         state.emergencyRequest = nil
         state.emergencyUnlocks = [now]
@@ -59,11 +67,12 @@ public enum EmergencyUnlock {
     }
 
     /// Applies an unlock confirmed on another device. A device where the exit is off counts it but keeps its
-    /// blocks, or turning the exit on elsewhere would be a way around that. So does a device that already
-    /// counted one this week, or keeping one device offline would give the user a second unlock.
+    /// blocks, or turning the exit on elsewhere would be a way around that. So does a device with a longer wait
+    /// than the user sat out. So does one that already counted an unlock this week, or keeping one device offline
+    /// would give the user a second one.
     static func adopt(_ release: BlockRelease, state: inout WillpowerState, now: Date) {
         guard isNews(release, to: state, now: now) else { return }
-        let isAvailable = availability(in: state, now: now) == .available
+        let isAvailable = availability(in: state, now: now) == .available && (release.waited ?? defaultWait) >= state.emergencyUnlockWait
         state.emergencyUnlocks.removeAll { $0.addingTimeInterval(interval) <= now }
         state.emergencyUnlocks.append(release.releasedAt)
         state.emergencyRequest = nil

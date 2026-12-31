@@ -10,7 +10,7 @@ Start blocks on a schedule
 Set the hours and the days of the week. The list starts and ends by itself.
 
 Commitment
-Choose a wait from an hour to a week. You then have to wait that long before you can remove something from a blocklist or turn off a schedule. You can block more right away.
+Choose a wait from an hour to a year. You then have to wait that long before you can remove something from a blocklist or turn off a schedule. You can block more right away.
 
 Adult websites
 Block adult websites with one switch.
@@ -19,7 +19,7 @@ Allowlists
 Allow only the websites you need and block every other website. Turn on allowlists in Settings.
 
 Emergency Unlock
-This is off by default. If you turn it on before you start a locked block, you can end one locked block a week early, after a 30-minute wait.
+This is off by default. If you turn it on before you start a locked block, you can end one locked block a week early. You choose how long you have to wait first.
 
 Sync with your Mac
 Share lists, schedules, and running blocks with your other devices through your private iCloud storage. Willpower for Mac is a free download at willpowerapp.com.

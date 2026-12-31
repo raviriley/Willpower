@@ -96,7 +96,52 @@ struct SyncLedgerTests {
         #expect(pair.mac.snapshot().settings?.allowlistsEnabled == true)
         // Settings synced by an early 2.0 build, and state from 1.x, do not have the key.
         let early = Data(#"{"dailyResetHour":5,"dailyResetMinute":0,"commitmentDelay":3600,"emergencyUnlockEnabled":true}"#.utf8)
-        #expect(try JSONDecoder().decode(SyncedSettings.self, from: early) == SyncedSettings(commitmentDelay: 3_600, emergencyUnlockEnabled: true))
+        #expect(try JSONDecoder().decode(SyncedSettings.self, from: early) == SyncedSettings(commitmentDelay: 3_600, emergencyUnlockEnabled: true, emergencyUnlockWait: nil))
+    }
+
+    /// Settings as 2.0.0 writes them, without a wait for the emergency unlock.
+    private func olderSettings(resetHour: Int = 5) -> SyncedSettings {
+        SyncedSettings(dailyResetHour: resetHour, emergencyUnlockEnabled: true, emergencyUnlockWait: nil)
+    }
+
+    @Test func theEmergencyWaitReachesTheOtherDeviceThroughCommitment() {
+        var pair = Pair()
+        var mac = WillpowerState(commitmentDelay: 86_400)
+        pair.phone.record(SyncSnapshot(settings: SyncedSettings(commitmentDelay: 86_400)), now: now)
+        pair.phone.record(SyncSnapshot(settings: SyncedSettings(commitmentDelay: 86_400, emergencyUnlockWait: 0)), now: now + 60)
+        pair.exchange()
+        for command in pair.mac.snapshot().commands(for: mac, ended: [], now: now) { _ = DaemonCore.apply(command, to: &mac, now: now) }
+        #expect(mac.emergencyUnlockWait == 1_800 && mac.pendingChanges.map(\.target) == [.emergencyUnlockWait(seconds: 0)])
+        // The Mac now asks for the same settings, so it has nothing to send back.
+        #expect(pair.mac.snapshot().commands(for: mac, ended: [], now: now).isEmpty)
+        pair.mac.record(SyncSnapshot(settings: Commitment.requestedSettings(in: mac)), now: now + 120)
+        #expect(pair.mac.unsent.isEmpty)
+    }
+
+    @Test func anEditFromAnOlderVersionKeepsTheWait() throws {
+        var pair = Pair()
+        var mac = WillpowerState()
+        mac.emergencyUnlockEnabled = true
+        mac.emergencyUnlockWait = 3_600
+        pair.mac.record(SyncSnapshot(settings: Commitment.requestedSettings(in: mac)), now: now)
+        pair.exchange()
+        pair.phone.record(SyncSnapshot(settings: olderSettings(resetHour: 7)), now: now + 60)
+        pair.exchange()
+        for command in pair.mac.snapshot().commands(for: mac, ended: [], now: now + 60) { _ = DaemonCore.apply(command, to: &mac, now: now + 60) }
+        #expect(mac.dailyResetHour == 7 && mac.emergencyUnlockWait == 3_600)
+        // The next change here shares the wait again.
+        pair.mac.record(SyncSnapshot(settings: Commitment.requestedSettings(in: mac)), now: now + 120)
+        pair.exchange()
+        #expect(pair.phone.snapshot().settings == SyncedSettings(dailyResetHour: 7, emergencyUnlockEnabled: true, emergencyUnlockWait: 3_600))
+    }
+
+    @Test func updatingWillpowerIsNoEditOfTheSettings() {
+        var ledger = SyncLedger()
+        ledger.record(SyncSnapshot(settings: olderSettings()), now: now)
+        let before = ledger.items
+        // The first launch after the update knows the default wait. Newer settings from another device must still win.
+        ledger.record(SyncSnapshot(settings: SyncedSettings(emergencyUnlockEnabled: true)), now: now + 60)
+        #expect(ledger.items == before)
     }
 
     @Test func newestEditWinsOnBothDevices() {

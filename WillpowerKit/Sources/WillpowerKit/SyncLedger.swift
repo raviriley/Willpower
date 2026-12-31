@@ -27,14 +27,17 @@ public struct SyncedSettings: Codable, Sendable, Equatable {
     public var dailyResetMinute: Int
     public var commitmentDelay: Int
     public var emergencyUnlockEnabled: Bool
+    /// Nil when a version without this setting wrote them. Each device then keeps the wait it has.
+    public var emergencyUnlockWait: Int?
     public var allowlistsEnabled: Bool
 
     public init(dailyResetHour: Int = 5, dailyResetMinute: Int = 0, commitmentDelay: Int = 0, emergencyUnlockEnabled: Bool = false,
-                allowlistsEnabled: Bool = false) {
+                emergencyUnlockWait: Int? = EmergencyUnlock.defaultWait, allowlistsEnabled: Bool = false) {
         self.dailyResetHour = dailyResetHour
         self.dailyResetMinute = dailyResetMinute
         self.commitmentDelay = commitmentDelay
         self.emergencyUnlockEnabled = emergencyUnlockEnabled
+        self.emergencyUnlockWait = emergencyUnlockWait
         self.allowlistsEnabled = allowlistsEnabled
     }
 
@@ -44,6 +47,7 @@ public struct SyncedSettings: Codable, Sendable, Equatable {
         dailyResetMinute = try container.decode(Int.self, forKey: .dailyResetMinute)
         commitmentDelay = try container.decode(Int.self, forKey: .commitmentDelay)
         emergencyUnlockEnabled = try container.decode(Bool.self, forKey: .emergencyUnlockEnabled)
+        emergencyUnlockWait = try container.decodeIfPresent(Int.self, forKey: .emergencyUnlockWait)
         // Early 2.0 builds synced settings without this.
         allowlistsEnabled = try container.decodeIfPresent(Bool.self, forKey: .allowlistsEnabled) ?? false
     }
@@ -52,8 +56,8 @@ public struct SyncedSettings: Codable, Sendable, Equatable {
         (dailyResetHour, dailyResetMinute) == (SyncedSettings().dailyResetHour, SyncedSettings().dailyResetMinute)
     }
 
-    /// Compared in order: a longer Commitment first, then no emergency unlock.
-    var strictness: [Int] { [commitmentDelay, emergencyUnlockEnabled ? 0 : 1] }
+    /// Compared in order: a longer Commitment first, then no emergency unlock, then a longer wait for one.
+    var strictness: [Int] { [commitmentDelay, emergencyUnlockEnabled ? 0 : 1, emergencyUnlockWait ?? EmergencyUnlock.defaultWait] }
 }
 
 /// What each device tells the others about itself, so a phone whose protection was switched off shows up on the Mac.
@@ -153,7 +157,12 @@ public struct SyncLedger: Codable, Sendable, Equatable {
             let isFirst = items[SyncItem.id(.settings, Self.settingsID)] == nil
             let ancient = Date(timeIntervalSince1970: settings == SyncedSettings() ? 0 : 1)
             if isFirst || !isStart {
-                recordValue(settings, kind: .settings, id: Self.settingsID, modifiedAt: isFirst ? ancient : now, now: now) { $0 == settings }
+                recordValue(settings, kind: .settings, id: Self.settingsID, modifiedAt: isFirst ? ancient : now, now: now) {
+                    // A missing wait alone is no edit, or a device that just updated would overrule newer settings from the others.
+                    var known = $0
+                    known.emergencyUnlockWait = known.emergencyUnlockWait ?? EmergencyUnlock.defaultWait
+                    return known == settings
+                }
             }
         }
         for device in local.devices {
@@ -369,6 +378,7 @@ extension SyncSnapshot {
             commands.append(.updateDailyResetTime(hour: new.dailyResetHour, minute: new.dailyResetMinute))
         }
         if new.commitmentDelay != current.commitmentDelay { commands.append(.updateCommitmentDelay(seconds: new.commitmentDelay)) }
+        if let wait = new.emergencyUnlockWait, wait != current.emergencyUnlockWait { commands.append(.setEmergencyUnlockWait(seconds: wait)) }
         if new.emergencyUnlockEnabled != current.emergencyUnlockEnabled {
             commands.append(.setEmergencyUnlockEnabled(isEnabled: new.emergencyUnlockEnabled))
         }

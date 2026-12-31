@@ -154,6 +154,37 @@ struct CommitmentTests {
         #expect(state.commitmentDelay == 3_600)
     }
 
+    @Test func theDelayCanBeAnyNumberOfHoursOrDaysUpToAYear() {
+        var state = state()
+        for days in [14, 45, 365] {
+            send(.updateCommitmentDelay(seconds: days * 86_400), to: &state)
+            #expect(state.commitmentDelay == days * 86_400 && state.pendingChanges.isEmpty)
+        }
+        send(.updateCommitmentDelay(seconds: .max), to: &state)
+        #expect(state.commitmentDelay == 365 * 86_400)
+        send(.updateCommitmentDelay(seconds: 36 * 3_600), to: &state)
+        #expect(state.pendingChanges.map(\.appliesAt) == [now + 365 * day])
+    }
+
+    @Test func aShorterEmergencyWaitIsAWeakerSetting() {
+        var state = state()
+        send(.setEmergencyUnlockWait(seconds: 3_600), to: &state)
+        #expect(state.emergencyUnlockWait == 3_600 && state.pendingChanges.isEmpty)
+        send(.setEmergencyUnlockWait(seconds: 0), to: &state)
+        #expect(state.emergencyUnlockWait == 3_600 && Commitment.requestedSettings(in: state).emergencyUnlockWait == 0)
+        // A longer wait than the one asked for keeps its time. A shorter one starts over.
+        send(.setEmergencyUnlockWait(seconds: 600), to: &state, after: 60)
+        #expect(state.pendingChanges.map(\.appliesAt) == [now + day])
+        send(.setEmergencyUnlockWait(seconds: 300), to: &state, after: 120)
+        #expect(state.pendingChanges.map(\.appliesAt) == [now + 120 + day])
+        DaemonCore.tick(&state, now: now + 120 + day, calendar: calendar)
+        #expect(state.emergencyUnlockWait == 300 && state.pendingChanges.isEmpty)
+        // Undo sends the wait in force.
+        send(.setEmergencyUnlockWait(seconds: 0), to: &state, after: 200_000)
+        send(.setEmergencyUnlockWait(seconds: 300), to: &state, after: 200_060)
+        #expect(state.emergencyUnlockWait == 300 && state.pendingChanges.isEmpty)
+    }
+
     @Test func aChangeThatFinishesWaitingNeverLoosensALockedBlock() {
         let list = BlocklistConfig(name: "A", domains: ["a.com", "b.com"])
         var state = state([list])
@@ -237,6 +268,65 @@ struct EmergencyUnlockTests {
         #expect(state.activeBlocks.count == 1)
         send(.requestEmergencyUnlock(blockId: state.activeBlocks[0].id), to: &state, after: 86_400)
         #expect(state.emergencyRequest == nil)
+    }
+
+    @Test(arguments: [0, 60, 2_700, 86_400]) func theUserPicksTheWait(wait: Int) {
+        let list = BlocklistConfig(name: "A", domains: ["a.com"])
+        var state = WillpowerState(blocklists: [list])
+        state.emergencyUnlockEnabled = true
+        send(.setEmergencyUnlockWait(seconds: wait), to: &state, after: 0)
+        #expect(state.emergencyUnlockWait == wait)
+        let block = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: now + 200_000, isLocked: true)
+        state.activeBlocks = [block]
+        send(.requestEmergencyUnlock(blockId: block.id), to: &state, after: 0)
+        if wait > 0 { send(.confirmEmergencyUnlock(blockId: block.id), to: &state, after: TimeInterval(wait - 1)) }
+        #expect(state.activeBlocks == [block])
+        send(.confirmEmergencyUnlock(blockId: block.id), to: &state, after: TimeInterval(wait))
+        #expect(state.activeBlocks.isEmpty && state.emergencyUnlocks == [now + TimeInterval(wait)])
+    }
+
+    @Test func theWaitStaysWithinItsLimits() throws {
+        var state = WillpowerState()
+        send(.setEmergencyUnlockWait(seconds: .max), to: &state, after: 0)
+        #expect(state.emergencyUnlockWait == 86_400)
+        send(.setEmergencyUnlockWait(seconds: -5), to: &state, after: 0)
+        #expect(state.emergencyUnlockWait == 0)
+
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
+        for (saved, loaded) in [(-60, 0), (1_000_000, 86_400), (nil, 1_800)] as [(Int?, Int)] {
+            json["emergencyUnlockWait"] = saved
+            #expect(try JSONDecoder().decode(WillpowerState.self, from: JSONSerialization.data(withJSONObject: json)).emergencyUnlockWait == loaded)
+        }
+    }
+
+    @Test func shorteningTheWaitDuringALockedBlockWaitsForItsEnd() {
+        let list = BlocklistConfig(name: "A", domains: ["a.com"])
+        let block = ActiveBlock(list: list, reason: .manualActivation, startedAt: now, expiresAt: now + 7_200, isLocked: true)
+        var state = WillpowerState(blocklists: [list], activeBlocks: [block])
+        state.emergencyUnlockEnabled = true
+        send(.setEmergencyUnlockWait(seconds: 0), to: &state, after: 10)
+        #expect(state.emergencyUnlockWait == 1_800)
+        // Off and on again is no way around it, and neither is extending the block.
+        send(.setEmergencyUnlockEnabled(isEnabled: false), to: &state, after: 20)
+        send(.setEmergencyUnlockWait(seconds: 0), to: &state, after: 30)
+        send(.setEmergencyUnlockEnabled(isEnabled: true), to: &state, after: 40)
+        send(.extendBlock(blocklistId: list.id, until: now + 9_000), to: &state, after: 50)
+        #expect(state.pendingChanges.map(\.appliesAt) == [now + 9_000, now + 9_000])
+        DaemonCore.tick(&state, now: now + 7_200, calendar: calendar)
+        #expect(state.emergencyUnlockWait == 1_800 && !state.emergencyUnlockEnabled)
+        DaemonCore.tick(&state, now: now + 9_000, calendar: calendar)
+        #expect(state.emergencyUnlockWait == 0 && state.emergencyUnlockEnabled)
+    }
+
+    @Test func aLongerWaitCountsAtOnceButNotForAnOpenRequest() {
+        var state = blockedState()
+        let block = state.activeBlocks[0]
+        send(.requestEmergencyUnlock(blockId: block.id), to: &state, after: 0)
+        send(.setEmergencyUnlockWait(seconds: 3_600), to: &state, after: 60)
+        #expect(state.emergencyUnlockWait == 3_600 && state.emergencyRequest?.opensAt == now + 1_800)
+        send(.cancelEmergencyUnlock, to: &state, after: 120)
+        send(.requestEmergencyUnlock(blockId: block.id), to: &state, after: 180)
+        #expect(state.emergencyRequest?.opensAt == now + 180 + 3_600)
     }
 
     @Test func anUnconfirmedRequestLapsesForFree() {

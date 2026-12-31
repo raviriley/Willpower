@@ -112,6 +112,7 @@
 				Views/Components/StatusBadge.swift,
 				Views/Components/SyncStatusRows.swift,
 				Views/Components/TimeRemainingView.swift,
+				Views/Components/WaitPicker.swift,
 				Views/Components/WeekdayPicker.swift,
 				Views/Lists/ListMode.swift,
 				Views/Lists/ListReview.swift,
