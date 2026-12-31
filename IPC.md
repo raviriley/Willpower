@@ -58,7 +58,7 @@ The app reads the running blocks, visit records, waiting changes, protection set
 
 ## heartbeat
 
-The app treats the daemon as alive when `heartbeat` is less than 15 seconds old. The daemon writes it every 5 seconds.
+The app treats the daemon as alive when `heartbeat` is within 15 seconds of the system clock. The daemon writes it every 5 seconds. After the clock goes back, the last heartbeat is in the future, so the app waits for the next one.
 
 ## Commands
 
@@ -67,7 +67,7 @@ The app publishes each command as its own file in `commands/`. The file name sta
 The daemon also deletes these files without applying them:
 
 - A file that does not decode as a `CommandWrapper`.
-- A command whose `timestamp` is more than 30 seconds old.
+- A command whose `timestamp` is more than 30 seconds away from the system clock. A time in the future means the clock went back after the app sent the command.
 
 A command file holds a `CommandWrapper`:
 

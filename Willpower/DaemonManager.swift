@@ -142,8 +142,8 @@ final class DaemonManager {
 
                 for attempt in 0...30 {
                     refreshStatus()
-                    if health == .running, let heartbeat = lastHeartbeat,
-                       heartbeat > (previousHeartbeat ?? .distantPast) {
+                    // Not "later": the clock may have gone back since the old helper stopped.
+                    if health == .running, lastHeartbeat != previousHeartbeat {
                         lastError = nil
                         return
                     }

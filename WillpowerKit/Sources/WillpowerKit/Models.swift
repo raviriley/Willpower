@@ -661,4 +661,10 @@ public struct CommandWrapper: Codable, Sendable, Identifiable {
         self.command = command
         self.timestamp = timestamp
     }
+
+    /// Whether the command waited too long to still be what the user wants. `now` is the system clock, which the app
+    /// stamps commands with. After the clock goes back, an old command can carry a time in the future, so that is stale too.
+    public func isStale(now: Date) -> Bool {
+        abs(now.timeIntervalSince(timestamp)) > 30
+    }
 }

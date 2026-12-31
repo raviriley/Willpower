@@ -8,9 +8,10 @@ extension WillpowerViewModel {
     private static let deviceIDKey = "willpower.local.deviceID"
     private static let protectionAlertsKey = "willpower.local.protectionAlerts"
     /// CloudKit pushes changes on its own when it can. This covers the times it cannot.
-    private static let refreshInterval: TimeInterval = 120
+    /// Counted by `ContinuousClock`: with the system clock, setting it back an hour would stop the refresh for an hour.
+    private static let refreshInterval: Duration = .seconds(120)
     /// Updating the helper stops it for a moment, which should not alarm the other devices.
-    private static let unprotectedGrace: TimeInterval = 120
+    private static let unprotectedGrace: Duration = .seconds(120)
 
     nonisolated static var syncStorageURL: URL {
         URL.applicationSupportDirectory.appending(path: "Willpower/sync.json")
@@ -48,13 +49,13 @@ extension WillpowerViewModel {
         cloudSync.onWillMerge = { [weak self] in self?.pushLocalChanges() }
         let snapshot = localSnapshot()
         lastPushed = snapshot
-        lastSyncRefresh = Date()
+        lastSyncRefresh = .now
         cloudSync.start(with: snapshot, isResuming: isResuming, now: now)
     }
 
     /// Runs with every state sync. Pushes only when something here changed.
     func syncWithCloud() {
-        unprotectedSince = isDaemonRunning ? nil : unprotectedSince ?? Date()
+        unprotectedSince = isDaemonRunning ? nil : unprotectedSince ?? .now
         guard cloudSync.isOn, savedConfigurationDecoded else { return }
         if !isDaemonRunning {
             missedRemoteChanges = true
@@ -64,8 +65,8 @@ extension WillpowerViewModel {
         }
         warnAboutUnprotectedDevices()
         pushLocalChanges()
-        if -lastSyncRefresh.timeIntervalSinceNow > Self.refreshInterval {
-            lastSyncRefresh = Date()
+        if lastSyncRefresh.duration(to: .now) > Self.refreshInterval {
+            lastSyncRefresh = .now
             Task { await cloudSync.refresh() }
         }
     }
@@ -93,7 +94,7 @@ extension WillpowerViewModel {
 
     private func localSnapshot(excluding endedBlock: UUID? = nil) -> SyncSnapshot {
         let hour = floor(now.timeIntervalSince1970 / 3_600) * 3_600
-        let isProtected = unprotectedSince.map { -$0.timeIntervalSinceNow < Self.unprotectedGrace } ?? true
+        let isProtected = unprotectedSince.map { $0.duration(to: .now) < Self.unprotectedGrace } ?? true
         return SyncSnapshot(
             lists: blocklists,
             triggers: independentTriggers,

@@ -9,12 +9,13 @@ struct DaemonHealthTests {
     @Test func freshHeartbeatOverridesEveryRegistrationStatus() {
         for status: SMAppService.Status in [.notRegistered, .notFound, .requiresApproval, .enabled] {
             #expect(DaemonHealth.derive(status: status, heartbeat: now.addingTimeInterval(-14), now: now) == .running)
-            #expect(DaemonHealth.derive(status: status, heartbeat: now.addingTimeInterval(60), now: now) == .running)
+            #expect(DaemonHealth.derive(status: status, heartbeat: now.addingTimeInterval(14), now: now) == .running)
         }
     }
 
-    @Test func absentOrExpiredHeartbeatRequiresRecovery() {
-        for heartbeat in [nil, now.addingTimeInterval(-15), now.addingTimeInterval(-60)] {
+    /// A heartbeat from the future is what a stopped helper leaves behind when the clock goes back.
+    @Test func absentExpiredOrFutureHeartbeatRequiresRecovery() {
+        for heartbeat in [nil, now.addingTimeInterval(-15), now.addingTimeInterval(-60), now.addingTimeInterval(15), now.addingTimeInterval(3_600)] {
             #expect(DaemonHealth.derive(status: .notRegistered, heartbeat: heartbeat, now: now) == .notInstalled)
             #expect(DaemonHealth.derive(status: .notFound, heartbeat: heartbeat, now: now) == .notInstalled)
             #expect(DaemonHealth.derive(status: .requiresApproval, heartbeat: heartbeat, now: now) == .needsApproval)

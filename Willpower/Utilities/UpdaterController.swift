@@ -38,12 +38,12 @@ final class UpdaterController {
         }
     }
 
-    private var lastBadgeRefresh: Date = .distantPast
-    private static let badgeRefreshInterval: TimeInterval = 5 * 60
+    private var lastBadgeRefresh: ContinuousClock.Instant?
+    private static let badgeRefreshInterval: Duration = .seconds(5 * 60)
 
     private func refreshUpdateBadge() {
-        guard Date().timeIntervalSince(lastBadgeRefresh) > Self.badgeRefreshInterval else { return }
-        lastBadgeRefresh = Date()
+        if let lastBadgeRefresh, lastBadgeRefresh.duration(to: .now) <= Self.badgeRefreshInterval { return }
+        lastBadgeRefresh = .now
         updaterController.updater.checkForUpdateInformation()
     }
 

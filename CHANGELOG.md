@@ -2,6 +2,12 @@
 
 ## Releases
 
+### Unreleased
+
+#### Fixed
+- After you set a Mac's clock back, sync keeps checking for changes every two minutes. Before, it could stop checking until the clock caught up
+- After you set a Mac's clock back, Willpower notices when its background helper is not running
+
 ### 2.0.0
 
 #### New
