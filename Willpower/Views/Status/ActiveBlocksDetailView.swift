@@ -31,7 +31,7 @@ struct ActiveBlocksDetailView: View {
                 }
 
                 ForEach(ActiveBlock.grouped(blocklistBlocks), id: \.[0].id) { blocks in
-                    ActiveBlockCard(viewModel: viewModel, title: viewModel.name(of: blocks[0]), reason: blocks[0].reason, blocks: blocks)
+                    ActiveBlockCard(viewModel: viewModel, title: viewModel.name(of: blocks), reason: blocks[0].reason, blocks: blocks)
                 }
             }
             .padding()
