@@ -18,9 +18,9 @@ Read the diff of each commit. The list is wider than what users notice, because 
 Stop and tell the user if:
 
 - No change is left. There is nothing to release.
-- The script warns that the last version is still open. Apple does not accept another one until that one is on sale. Offer to prepare the notes.
+- The script warns that the last version is not on sale yet. Apple does not accept another one until it is. Offer to prepare the notes.
 
-Use the version number from the script. If it only raises the last number and the release has a new feature, raise the middle number instead: 2.1.0, not 2.0.1. Pass the version to every script below.
+Use the version number from the script. If it only raises the last number and the release has a new feature, raise the middle number instead: 2.1.0, not 2.0.1. Do not do that if the script says that the version is already open. Pass the version to every script below.
 
 ## 2. Write the release notes
 
@@ -45,7 +45,7 @@ If it fails after the upload, do not upload again. Fix what it reports, such as 
 
 ## 4. Check it
 
-Run `scripts/appstore-submit.sh <version> --check` and `scripts/appstore-sync.sh --check`. If the first one says that `main` has newer commits, read them as in step 1, update the notes if they need it, and upload again. Go on only if both of these are true:
+Run `scripts/appstore-submit.sh <version> --check` and `scripts/appstore-sync.sh --check`. If the first one says that `main` has newer commits, read them as in step 1. If the notes need a change, merge it as in step 2. Then upload again as in step 3. Go on only if both of these are true:
 
 - The first script finds nothing that stops the submission, and its newest build is the one you uploaded.
 - You can explain each difference in the text by a merged change or an edit on the website. The submission sends the first kind to Apple and commits the second kind to `main`.

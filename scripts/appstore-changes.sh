@@ -17,7 +17,11 @@ source "$PROJECT_DIR/scripts/config.sh"
 
 git -C "$PROJECT_DIR" fetch --tags origin main
 read_versions
-log_info "The next version is $(next_ios_version)."
+next=$(next_ios_version)
+log_info "The next version is $next."
+if jq -e --arg next "$next" 'any(.[]; .editable and .versionString == $next)' <<< "$versions" > /dev/null; then
+    log_info "It is already open on App Store Connect, so it has to keep that number."
+fi
 
 last=$(jq 'map(select(.editable | not))[0] // empty' <<< "$versions")
 if [ -z "$last" ]; then
