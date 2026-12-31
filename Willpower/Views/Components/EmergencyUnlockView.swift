@@ -101,10 +101,10 @@ struct EmergencyUnlockView: View {
                 .foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text("Emergency unlock\(scope) opens in")
+                    Text("Emergency unlock opens in")
                     TimeRemainingView(expiresAt: date, showsEnd: false)
                 }
-                Text("The block stays on until then.")
+                Text("The block\(name.map { " of \($0)" } ?? "") stays on until then.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -117,7 +117,7 @@ struct EmergencyUnlockView: View {
     private func open(until date: Date) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
-                Text("You can end \(name.map { "the block of \($0)" } ?? "this block") for the next")
+                Text("You can end this block for the next")
                 TimeRemainingView(expiresAt: date, showsEnd: false)
             }
             HStack {
@@ -129,7 +129,7 @@ struct EmergencyUnlockView: View {
                 }
                 .ignoresTapsOnRow()
             }
-            Text("Ending it uses your unlock for this week\(viewModel.isSyncOn ? " on every device" : "").")
+            Text("Ending \(name.map { "the block of \($0)" } ?? "it") uses your unlock for this week\(viewModel.isSyncOn ? " on every device" : "").")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
