@@ -41,7 +41,7 @@ struct ListReview: View {
                 Label(schedules.isEmpty ? "Nothing is blocked until you start it." : "You can also start it yourself at any time.", systemImage: "play")
             }
             if commitmentDelay > 0 {
-                Label("Commitment is on. \(list.mode == .block ? "Removing something from" : "Adding a website to") this list later takes \(waitDescription(commitmentDelay)).", systemImage: "hourglass")
+                Label(commitmentNote(for: list.mode, delay: commitmentDelay), systemImage: "hourglass")
             }
             if isSyncOn {
                 Label("Your other devices get this list too.\(hasDeviceApps ? " The apps you picked are blocked only on this device." : "")", systemImage: "icloud")

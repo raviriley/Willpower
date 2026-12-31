@@ -11,8 +11,7 @@ struct ListDetailView: View {
     @State private var isShowingDeactivateConfirmation = false
     @State private var isShowingDeleteConfirmation = false
 
-    @State private var name: String = ""
-    @State private var nameError: String?
+    @State private var isEditing = false
     @State private var deniedBrowsers: [String] = []
 
     var blocklist: BlocklistConfig? {
@@ -54,11 +53,8 @@ struct ListDetailView: View {
                         }
                     }
                     Section("Name") {
-                        TextField(style.namePlaceholder, text: $name)
-                            .textFieldStyle(.plain)
-                            .onChange(of: name) { _, _ in saveName() }
-                        if let nameError {
-                            Text(nameError).font(.caption).foregroundStyle(.red)
+                        LabeledContent(blocklist.name) {
+                            Button("\(style.editLabel)…") { isEditing = true }
                         }
                     }
 
@@ -69,13 +65,6 @@ struct ListDetailView: View {
                             Text("Until then, this list blocks everything it did before, including what is no longer shown here.")
                                 .foregroundStyle(.secondary)
                         }
-                    }
-
-                    if mode == .allow {
-                        StrictModeSection(isStrict: Binding(
-                            get: { blocklist.isStrict },
-                            set: { value in change { $0.isStrict = value } }
-                        ), block: activeBlock, commitmentDelay: viewModel.commitmentDelay)
                     }
 
                     Section("Status") {
@@ -215,11 +204,17 @@ struct ListDetailView: View {
                         }
                     }
 
-                    DomainsSection(list: blocklist, activeBlock: activeBlock, onChange: change)
-                        .id(listId)
+                    if mode == .allow {
+                        Section { LabeledContent("Strict Mode", value: blocklist.isStrict ? "On" : "Off") }
+                    }
 
-                    if mode == .block {
-                        BlockedContentSections(list: blocklist, activeBlock: activeBlock, deniedBrowsers: deniedBrowsers, onChange: change)
+                    if blocklist.hasContent {
+                        ListContentSections(list: blocklist, activeBlock: activeBlock, deniedBrowsers: deniedBrowsers)
+                    } else {
+                        Section {
+                            Text("This list is empty. Click \(style.editLabel) to add to it.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     Section {
@@ -237,6 +232,9 @@ struct ListDetailView: View {
                 } message: {
                     Text(style.deactivateMessage(blocklist.name))
                 }
+                .sheet(isPresented: $isEditing) {
+                    EditListSheet(viewModel: viewModel, list: blocklist, deniedBrowsers: deniedBrowsers)
+                }
                 .sheet(isPresented: $isShowingDeleteConfirmation) {
                     DeleteConfirmation(list: blocklist, now: viewModel.now) { viewModel.deleteBlocklist(blocklist) }
                 }
@@ -248,17 +246,7 @@ struct ListDetailView: View {
                 )
             }
         }
-        .onChange(of: listId) { _, _ in
-            loadBlocklistData()
-        }
-        .onChange(of: blocklist?.name) { _, newName in
-            // Another device may have renamed the list.
-            if let newName, newName != name.trimmingCharacters(in: .whitespaces), nameError == nil { name = newName }
-        }
-        .onAppear {
-            loadBlocklistData()
-            refreshBrowserAccess()
-        }
+        .onAppear(perform: refreshBrowserAccess)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshBrowserAccess()
         }
@@ -266,26 +254,6 @@ struct ListDetailView: View {
 
     private func refreshBrowserAccess() {
         Task { deniedBrowsers = await BrowserMonitor.Browser.deniedAndRunning().map(\.rawValue) }
-    }
-
-    private func loadBlocklistData() {
-        if let blocklist {
-            name = blocklist.name
-            nameError = nil
-        }
-    }
-
-    private func saveName() {
-        let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        nameError = trimmedName.isEmpty ? "Name cannot be empty. The previous name was kept." : nil
-        guard !trimmedName.isEmpty, trimmedName != blocklist?.name else { return }
-        change { $0.name = trimmedName }
-    }
-
-    private func change(_ edit: (inout BlocklistConfig) -> Void) {
-        guard var updated = blocklist else { return }
-        edit(&updated)
-        viewModel.updateBlocklist(updated)
     }
 }
 

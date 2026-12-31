@@ -9,6 +9,8 @@
 - Commitment can last any number of hours or days, up to 365 days. Choose Custom in its menu. If you use sync, update Willpower on every device first, because older versions stop at a week
 
 #### Changed
+- On a Mac, changes to a list or trigger count only when you click Save. Before, each edit counted right away, so a website added by mistake stayed blocked until a locked block ended
+- If a list is locked, its editor names what you can't undo before the lock ends. If you already have too many visits for a trigger's new limit, its editor says that a block starts when you save
 - Status colors mean the same thing on every screen. Green is active, orange is a warning, red is blocked or locked, and gray is inactive. Before, a running block could be orange, green, red, or blue
 
 #### Fixed

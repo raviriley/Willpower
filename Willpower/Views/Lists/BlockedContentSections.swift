@@ -1,17 +1,15 @@
 import SwiftUI
 import WillpowerKit
 
-/// The parts of a blocklist beyond domains: apps, keywords, and adult sites.
+/// The parts of a blocklist being edited beyond domains: apps, keywords, and adult sites.
 struct BlockedContentSections: View {
-    let list: BlocklistConfig
+    @Binding var list: BlocklistConfig
+    @Binding var entry: ListEntry
     let activeBlock: ActiveBlock?
     /// Browsers whose tabs Willpower may not read.
     let deniedBrowsers: [String]
-    let onChange: ((inout BlocklistConfig) -> Void) -> Void
 
     @State private var isPickingApps = false
-    @State private var newKeyword = ""
-    @State private var keywordError: String?
 
     var body: some View {
         Section {
@@ -21,7 +19,7 @@ struct BlockedContentSections: View {
                     Text(app.name)
                     Spacer()
                     RemoveButton(isLocked: activeBlock?.apps.contains { $0.id == app.id } == true) {
-                        onChange { $0.apps.removeAll { $0.id == app.id } }
+                        list.apps.removeAll { $0.id == app.id }
                     }
                 }
             }
@@ -31,12 +29,12 @@ struct BlockedContentSections: View {
         } footer: {
             Text(activeBlock == nil
                  ? "Open apps get a minute to save and quit when the block starts."
-                 : "An app you add now closes right away, without saving.")
+                 : "An app you add closes as soon as you save this list, without saving your work in it.")
                 .foregroundStyle(activeBlock == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange.opacity(0.8)))
         }
         .sheet(isPresented: $isPickingApps) {
             AppPickerSheet(existing: list.apps) { apps in
-                onChange { $0.apps += apps }
+                list.apps += apps
             }
         }
 
@@ -46,30 +44,26 @@ struct BlockedContentSections: View {
                     Text(keyword)
                     Spacer()
                     RemoveButton(isLocked: activeBlock?.keywords.contains(keyword) == true) {
-                        onChange { $0.keywords.removeAll { $0 == keyword } }
+                        list.keywords.removeAll { $0 == keyword }
                     }
                 }
             }
             HStack(spacing: 8) {
-                TextField("Add keyword", text: $newKeyword)
+                TextField("Add keyword", text: $entry.keyword)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(addKeywords)
                 Button("Add keyword", systemImage: "plus.circle.fill", action: addKeywords)
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
-                    .foregroundStyle(isKeywordBlank ? Color.secondary : Color.accentColor)
-                    .disabled(isKeywordBlank)
+                    .foregroundStyle(entry.isKeywordBlank ? Color.secondary : Color.accentColor)
+                    .disabled(entry.isKeywordBlank)
             }
-            if let keywordError {
+            if let keywordError = entry.keywordError {
                 Text(keywordError)
                     .font(.caption)
                     .foregroundStyle(.red)
             }
-            if !list.keywords.isEmpty && !deniedBrowsers.isEmpty {
-                Text("Willpower can't see \(deniedBrowsers.formatted(.list(type: .and))) tabs, so keywords don't work there. Allow access in Settings.")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
+            if !list.keywords.isEmpty { UnreadableTabsNote(browsers: deniedBrowsers) }
         } header: {
             Text("Blocked Keywords (\(list.keywords.count))")
         } footer: {
@@ -78,27 +72,12 @@ struct BlockedContentSections: View {
         }
 
         Section {
-            Toggle("Block adult websites", isOn: Binding(
-                get: { list.blocksAdultContent },
-                set: { value in onChange { $0.blocksAdultContent = value } }
-            ))
-            .disabled(activeBlock?.blocksAdultContent == true)
+            Toggle("Block adult websites", isOn: $list.blocksAdultContent)
+                .disabled(activeBlock?.blocksAdultContent == true)
         }
     }
 
-    private var isKeywordBlank: Bool { newKeyword.trimmingCharacters(in: .whitespaces).isEmpty }
-
-    private func addKeywords() {
-        guard !isKeywordBlank else { return }
-        let added = KeywordParser.keywords(in: newKeyword, existing: list.keywords)
-        guard !added.isEmpty else {
-            keywordError = "Use a new keyword of at least \(TabRules.minimumKeywordLength) characters."
-            return
-        }
-        keywordError = nil
-        newKeyword = ""
-        onChange { $0.keywords += added }
-    }
+    private func addKeywords() { entry.addKeywords(to: &list) }
 }
 
 struct RemoveButton: View {

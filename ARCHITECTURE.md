@@ -118,7 +118,9 @@ A locked block exists to hold you to a decision you made earlier. So a change to
 
 ## Creating and deleting lists
 
-A new list is a draft that only the sheet holds. The user fills it in, and then `ListReview` says in plain sentences what it will do. The checkmark saves it. Until then the draft is not stored, sent to the daemon, or synced, so nothing on it can start blocking. Changes to a saved list still apply at once, except to its schedules. `ScheduleDraft` holds those until the user saves them, and the editor says how long the list would be locked if the hours include now.
+A new list is a draft that only the sheet holds. The user fills it in, and then `ListReview` says in plain sentences what it will do. The checkmark saves it. Until then the draft is not stored, sent to the daemon, or synced, so nothing on it can start blocking. `ScheduleDraft` holds changes to a schedule until the user saves them, and the editor says how long the list would be locked if the hours include now.
+
+On the Mac, a list or trigger is edited in a sheet too. `EditDraft` holds the changes until the user clicks **Save**, because a block that is running takes over an addition at once and a lock keeps it. Sync can change the list while the sheet is open, so a save writes only what the user changed. Before the user saves, the sheet warns about what cannot be undone. `WillpowerState.lockedEdit` names what a locked list would hold and until when. For a trigger, the sheet says when today's visits already reach the new limit. On the iPhone, changes to a saved list still apply at once.
 
 `HoldToDeleteButton` asks for a 20-second hold before the app asks whether to delete a list. **Reset All Data** on the Mac uses the same button. The hold is only in the app. The daemon does not know about it, so it does not replace Commitment. On iPhone, Core Haptics plays one 20-second rumble that grows stronger. A trackpad only has taps of one strength, so on the Mac they come closer together. Every other button on the iPhone plays a short `Haptic` that says what happened, and iOS turns those off with System Haptics.
 

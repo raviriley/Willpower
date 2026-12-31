@@ -27,6 +27,7 @@ struct ListMode {
     let listsTitle: String
     let newLabel: String
     let newIcon: String
+    let editLabel: String
     let emptyTitle: String
     let emptyDescription: String
     let emptyAction: String
@@ -59,7 +60,7 @@ struct ListMode {
             return Self(
                 mode: mode, tint: .accentColor,
                 activationIcon: "play.fill", namePlaceholder: "Blocklist Name", defaultName: "New Blocklist",
-                navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist", newIcon: "shield",
+                navigationTitle: "Blocklist", listsTitle: "Blocklists", newLabel: "New Blocklist", newIcon: "shield", editLabel: "Edit Blocklist",
                 emptyTitle: "No Blocklists", emptyDescription: "A blocklist groups the websites and apps you want to block together. Start it yourself, or let a schedule or trigger start it.", emptyAction: "Create Blocklist",
                 selectTitle: "Select a Blocklist", selectDescription: "Choose a blocklist from the list to view details",
                 missingTitle: "Blocklist Not Found", missingDescription: "This blocklist may have been deleted",
@@ -71,7 +72,7 @@ struct ListMode {
                 deleteLabel: "Delete Blocklist",
                 domainTitle: "Blocked Websites", domainHelp: "Cannot remove while blocklist is active",
                 domainFooter: "Paste a URL or a list of websites. Separate them with commas, spaces, or new lines.",
-                activeDomainFooter: "New websites will be blocked immediately.", domainExample: "youtube.com",
+                activeDomainFooter: "New websites are blocked as soon as you save this list.", domainExample: "youtube.com",
                 lockLabel: "Lock Block", startLabel: "Start Block",
                 presets: [
                     .init(name: "Social Media", icon: "bubble.left.and.bubble.right", domains: ["twitter.com", "x.com", "facebook.com", "instagram.com", "tiktok.com", "snapchat.com", "linkedin.com", "threads.com", "reddit.com"], subtitle: nil,
@@ -87,7 +88,7 @@ struct ListMode {
             return Self(
                 mode: mode, tint: .green,
                 activationIcon: "checkmark.shield.fill", namePlaceholder: "Allowlist Name", defaultName: "New Allowlist",
-                navigationTitle: "Allowlist", listsTitle: "Allowlists", newLabel: "New Allowlist", newIcon: "checkmark.shield",
+                navigationTitle: "Allowlist", listsTitle: "Allowlists", newLabel: "New Allowlist", newIcon: "checkmark.shield", editLabel: "Edit Allowlist",
                 emptyTitle: "No Allowlists", emptyDescription: "An allowlist blocks every website except the ones on it.", emptyAction: "Create Allowlist",
                 selectTitle: "Select an Allowlist", selectDescription: "Choose an allowlist from the list to view details",
                 missingTitle: "Allowlist Not Found", missingDescription: "This allowlist may have been deleted",

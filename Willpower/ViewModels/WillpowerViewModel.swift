@@ -632,6 +632,11 @@ final class WillpowerViewModel {
         syncBlocklistsToIPC()
     }
 
+    func saveList(_ draft: EditDraft<BlocklistConfig>) {
+        guard draft.hasChanges, let current = blocklists.first(where: { $0.id == draft.original.id }) else { return }
+        updateBlocklist(draft.applied(to: current))
+    }
+
     func deleteBlocklist(_ blocklist: BlocklistConfig) {
         guard canChangeConfiguration() else { return }
         if isBlocklistLocked(blocklist) {
@@ -746,6 +751,13 @@ final class WillpowerViewModel {
         blocklists.first { $0.id == listId }.flatMap { daemonState.lockEnd(saving: schedule, in: $0, now: now) }
     }
 
+    func lockedEdit(saving list: BlocklistConfig) -> LockedEdit? {
+        // The daemon needs a few seconds to write a block that just started or ended.
+        var state = daemonState
+        state.activeBlocks = activeBlocks
+        return state.lockedEdit(saving: list, now: now)
+    }
+
     func saveSchedule(_ schedule: ScheduleDraft, in listId: UUID) {
         guard canChangeConfiguration() else { return }
         guard var updated = blocklists.first(where: { $0.id == listId }) else { return }
@@ -779,6 +791,11 @@ final class WillpowerViewModel {
         saveLocalState()
 
         syncTriggersToIPC()
+    }
+
+    func saveTrigger(_ draft: EditDraft<IndependentTrigger>) {
+        guard draft.hasChanges, let current = independentTriggers.first(where: { $0.id == draft.original.id }) else { return }
+        updateIndependentTrigger(draft.applied(to: current))
     }
 
     func deleteIndependentTrigger(_ trigger: IndependentTrigger) {
@@ -881,6 +898,16 @@ final class WillpowerViewModel {
             $0.isRunning(at: now) && $0.reason == .visitCountTrigger &&
                 ($0.triggerId.map { $0 == trigger.id } ?? ids.contains($0.blocklistId))
         }
+    }
+
+    func visitCount(of trigger: IndependentTrigger) -> Int {
+        trigger.visits(in: visitRecords)
+    }
+
+    func visitsStartingBlock(saving trigger: IndependentTrigger) -> Int? {
+        var state = daemonState
+        state.visitRecords = visitRecords
+        return state.visitsStartingBlock(saving: trigger)
     }
 
     func isBlocklistActive(_ blocklist: BlocklistConfig) -> Bool {

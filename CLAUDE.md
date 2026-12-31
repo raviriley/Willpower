@@ -63,6 +63,7 @@ List the source files with `git ls-files '*.swift'`.
 - `WillpowerKit/Sources/WillpowerKit/PacketFilterManager.swift`: the `com.willpower` PF anchor.
 - `WillpowerKit/Sources/WillpowerKit/TriggerEvaluator.swift`: schedule windows.
 - `WillpowerKit/Sources/WillpowerKit/ScheduleDraft.swift`: the rules of the schedule editor. `Willpower/Views/Schedules/ScheduleEditorView.swift` shows it on the Mac and the iPhone.
+- `WillpowerKit/Sources/WillpowerKit/EditDraft.swift`: unsaved changes to a list or trigger, and what saving them would lock. Only the Mac uses it. `Willpower/Views/Components/EditorSheet.swift` is the frame of the sheets that edit them.
 - `WillpowerKit/Sources/WillpowerKit/BrowserMonitor.swift`: active tab polling and redirects through AppleScript. The app runs it.
 - `WillpowerKit/Sources/WillpowerKit/BrowserStatus.swift`: whether each browser is open and allowed, and the last answer macOS gave for a closed one.
 - `WillpowerKit/Sources/WillpowerKit/DaemonHealth.swift`: turns the heartbeat and `SMAppService` status into the helper state the app shows.

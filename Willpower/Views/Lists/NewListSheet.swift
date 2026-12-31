@@ -7,6 +7,7 @@ struct NewListSheet: View {
     @State var list: BlocklistConfig
 
     @Environment(\.dismiss) private var dismiss
+    @State private var entry = ListEntry()
     @State private var isReviewing = false
     @State private var isConfirmingDiscard = false
     @State private var deniedBrowsers: [String] = []
@@ -78,9 +79,9 @@ struct NewListSheet: View {
                 .textFieldStyle(.plain)
         }
         if !list.hasContent { templates }
-        DomainsSection(list: list, onChange: change)
+        DomainsSection(list: $list, entry: $entry)
         if list.mode == .block {
-            BlockedContentSections(list: list, activeBlock: nil, deniedBrowsers: deniedBrowsers, onChange: change)
+            BlockedContentSections(list: $list, entry: $entry, activeBlock: nil, deniedBrowsers: deniedBrowsers)
         } else {
             StrictModeSection(isStrict: $list.isStrict, block: nil, commitmentDelay: viewModel.commitmentDelay)
         }
@@ -113,25 +114,8 @@ struct NewListSheet: View {
 
     @ViewBuilder private var review: some View {
         ListReview(list: list, content: list.contentSummary, commitmentDelay: viewModel.commitmentDelay, isSyncOn: viewModel.isSyncOn, now: viewModel.now)
-        if !list.apps.isEmpty {
-            Section("Apps") {
-                ForEach(list.apps) { app in
-                    HStack {
-                        AppIcon(bundleIdentifier: app.bundleIdentifier)
-                        Text(app.name)
-                    }
-                }
-            }
-        }
-        if !list.keywords.isEmpty {
-            Section("Keywords") { ForEach(list.keywords, id: \.self) { Text($0) } }
-        }
-        if !list.domains.isEmpty {
-            Section("Websites") { ForEach(list.domains, id: \.self) { Text($0) } }
-        }
+        ListContentSections(list: list)
     }
-
-    private func change(_ edit: (inout BlocklistConfig) -> Void) { edit(&list) }
 
     private func summary(of preset: ListPreset) -> String {
         let apps = preset.apps(in: installed)

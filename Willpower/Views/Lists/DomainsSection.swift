@@ -1,17 +1,53 @@
 import SwiftUI
 import WillpowerKit
 
-/// The domains of a list, with the field to add more. `onChange` saves an edit or keeps it in a draft.
-struct DomainsSection: View {
-    let list: BlocklistConfig
-    var activeBlock: ActiveBlock?
-    let onChange: ((inout BlocklistConfig) -> Void) -> Void
+/// What is typed in a list editor but not on the list yet.
+struct ListEntry {
+    var domain = ""
+    var keyword = ""
+    private(set) var domainError: (message: String, input: String)?
+    private(set) var keywordError: String?
 
-    @State private var newDomain = ""
-    @State private var domainError: (message: String, input: String)?
+    var isDomainBlank: Bool { domain.trimmingCharacters(in: .whitespaces).isEmpty }
+    var isKeywordBlank: Bool { keyword.trimmingCharacters(in: .whitespaces).isEmpty }
+    var isEmpty: Bool { isDomainBlank && isKeywordBlank }
+    var typed: [String] { [domain, keyword] }
+
+    mutating func addDomains(to list: inout BlocklistConfig) {
+        let result = DomainParser.paste(domain, existing: list.domains, exampleDomain: ListMode.forMode(list.mode).domainExample)
+        domain = result.remainingInput
+        domainError = result.error.map { ($0, result.remainingInput) }
+        list.domains += result.newDomains
+    }
+
+    mutating func addKeywords(to list: inout BlocklistConfig) {
+        guard !isKeywordBlank else { return }
+        let added = KeywordParser.keywords(in: keyword, existing: list.keywords)
+        guard !added.isEmpty else {
+            keywordError = "Use a new keyword of at least \(TabRules.minimumKeywordLength) characters."
+            return
+        }
+        keywordError = nil
+        keyword = ""
+        list.keywords += added
+    }
+
+    /// Adds what is still typed, for a user who goes on without pressing Return first. Returns the problem if something can't be added.
+    mutating func add(to list: inout BlocklistConfig) -> String? {
+        if !isDomainBlank { addDomains(to: &list) }
+        if !isDomainBlank { return "\"\(domain)\" is not on the list. \(domainError?.message ?? "")" }
+        addKeywords(to: &list)
+        return isKeywordBlank ? nil : "\"\(keyword)\" is not on the list. \(keywordError ?? "")"
+    }
+}
+
+/// The domains of a list being edited, with the field to add more.
+struct DomainsSection: View {
+    @Binding var list: BlocklistConfig
+    @Binding var entry: ListEntry
+    var activeBlock: ActiveBlock?
 
     private var style: ListMode { .forMode(list.mode) }
-    private var isBlank: Bool { newDomain.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         Section {
@@ -30,29 +66,29 @@ struct DomainsSection: View {
                     }
 
                     RemoveButton(isLocked: list.mode == .block && activeBlock?.domains.contains(domain) == true, lockedHelp: style.domainHelp) {
-                        onChange { $0.domains.removeAll { $0 == domain } }
+                        list.domains.removeAll { $0 == domain }
                     }
                 }
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    TextField("Add website", text: $newDomain)
+                    TextField("Add website", text: $entry.domain)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1)
                         .onSubmit(addDomain)
-                        .onPaste(into: $newDomain) {
-                            if !isBlank { addDomain() }
+                        .onPaste(into: $entry.domain) {
+                            if !entry.isDomainBlank { addDomain() }
                         }
 
                     Button("Add website", systemImage: "plus.circle.fill", action: addDomain)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .foregroundStyle(isBlank ? Color.secondary : style.tint)
-                        .disabled(isBlank)
+                        .foregroundStyle(entry.isDomainBlank ? Color.secondary : style.tint)
+                        .disabled(entry.isDomainBlank)
                 }
 
-                if let domainError, domainError.input == newDomain {
+                if let domainError = entry.domainError, domainError.input == entry.domain {
                     Text(domainError.message)
                         .font(.caption)
                         .foregroundStyle(.red)
@@ -71,10 +107,5 @@ struct DomainsSection: View {
         }
     }
 
-    private func addDomain() {
-        let result = DomainParser.paste(newDomain, existing: list.domains, exampleDomain: style.domainExample)
-        newDomain = result.remainingInput
-        domainError = result.error.map { ($0, result.remainingInput) }
-        if !result.newDomains.isEmpty { onChange { $0.domains += result.newDomains } }
-    }
+    private func addDomain() { entry.addDomains(to: &list) }
 }
