@@ -25,13 +25,13 @@ struct ActiveBlocksDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(groupedTriggerBlocks, id: \.trigger.id) { group in
-                    ForEach(group.blocks) { block in
-                        ActiveBlockCard(viewModel: viewModel, title: group.trigger.name, reason: .visitCountTrigger, block: block)
+                    ForEach(ActiveBlock.grouped(group.blocks), id: \.[0].id) { blocks in
+                        ActiveBlockCard(viewModel: viewModel, title: group.trigger.name, reason: .visitCountTrigger, blocks: blocks)
                     }
                 }
 
-                ForEach(blocklistBlocks) { block in
-                    ActiveBlockCard(viewModel: viewModel, title: viewModel.name(of: block), reason: block.reason, block: block)
+                ForEach(ActiveBlock.grouped(blocklistBlocks), id: \.[0].id) { blocks in
+                    ActiveBlockCard(viewModel: viewModel, title: viewModel.name(of: blocks[0]), reason: blocks[0].reason, blocks: blocks)
                 }
             }
             .padding()
@@ -43,9 +43,14 @@ struct ActiveBlockCard: View {
     let viewModel: WillpowerViewModel
     let title: String
     let reason: ActiveBlock.BlockReason
-    let block: ActiveBlock
+    /// A group from `ActiveBlock.grouped`, so the mode, end, and lock of the first one count for all.
+    let blocks: [ActiveBlock]
 
-    private var domains: [String] { isAllowList ? viewModel.openSites(of: block) : block.domains }
+    private var block: ActiveBlock { blocks[0] }
+    private var domains: [String] { distinct(blocks.flatMap { isAllowList ? viewModel.openSites(of: $0) : $0.domains }, by: \.self) }
+    private var apps: [BlockedApp] { distinct(blocks.flatMap(\.apps), by: \.id) }
+    private var keywords: [String] { distinct(blocks.flatMap(\.keywords), by: \.self) }
+    private var blocksAdultContent: Bool { blocks.contains(where: \.blocksAdultContent) }
     private var expiresAt: Date? { block.expiresAt }
     private var isLocked: Bool { block.isLocked }
     private var isAllowList: Bool { block.mode == .allow }
@@ -96,18 +101,18 @@ struct ActiveBlockCard: View {
                     .padding(.bottom, 4)
             }
             DomainsListView(domains: domains)
-            if !block.apps.isEmpty || !block.keywords.isEmpty || block.blocksAdultContent {
+            if !apps.isEmpty || !keywords.isEmpty || blocksAdultContent {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(block.apps) { app in
+                    ForEach(apps) { app in
                         HStack(spacing: 6) {
                             AppIcon(bundleIdentifier: app.bundleIdentifier, size: 14)
                             Text(app.name)
                         }
                     }
-                    if !block.keywords.isEmpty {
-                        DomainRow(domain: "Pages about \(block.keywords.formatted(.list(type: .or)))", icon: "text.magnifyingglass")
+                    if !keywords.isEmpty {
+                        DomainRow(domain: "Pages about \(keywords.formatted(.list(type: .or)))", icon: "text.magnifyingglass")
                     }
-                    if block.blocksAdultContent {
+                    if blocksAdultContent {
                         DomainRow(domain: "Adult websites", icon: "eye.slash")
                     }
                 }
@@ -116,8 +121,11 @@ struct ActiveBlockCard: View {
                 .padding(.top, domains.isEmpty ? 0 : 6)
             }
             if isLocked {
-                EmergencyUnlockView(viewModel: viewModel, block: block)
-                    .padding(.top, 12)
+                // An unlock ends one block, so each needs its own. When none is left, one note is enough.
+                ForEach(viewModel.emergencyAvailability == .available ? blocks : [block]) { block in
+                    EmergencyUnlockView(viewModel: viewModel, block: block, name: blocks.count > 1 ? name(of: block) : nil)
+                        .padding(.top, 12)
+                }
             }
         }
         .padding()
@@ -135,6 +143,15 @@ struct ActiveBlockCard: View {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(isAllowList ? Color.green.opacity(0.3) : .clear, lineWidth: 1)
         )
+    }
+
+    private func name(of block: ActiveBlock) -> String? {
+        viewModel.blocklists.first { $0.id == block.blocklistId }?.name ?? block.domains.first
+    }
+
+    private func distinct<Item, Key: Hashable>(_ items: [Item], by key: (Item) -> Key) -> [Item] {
+        var seen = Set<Key>()
+        return items.filter { seen.insert(key($0)).inserted }
     }
 }
 

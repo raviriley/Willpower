@@ -396,6 +396,21 @@ public struct ActiveBlock: Codable, Sendable, Identifiable, Equatable {
     /// True while nothing but the end time or an emergency unlock can end the block.
     public func isHeld(at now: Date) -> Bool { isLocked && !isExpired(at: now) }
 
+    /// The blocks as the user sees them. A trigger starts one for each website, and those show as one while they end together.
+    public static func grouped(_ blocks: [ActiveBlock]) -> [[ActiveBlock]] {
+        blocks.reduce(into: []) { groups, block in
+            if let index = groups.firstIndex(where: { $0[0].showsAsOne(with: block) }) {
+                groups[index].append(block)
+            } else {
+                groups.append([block])
+            }
+        }
+    }
+
+    private func showsAsOne(with other: ActiveBlock) -> Bool {
+        triggerId != nil && triggerId == other.triggerId && mode == other.mode && expiresAt == other.expiresAt && isLocked == other.isLocked
+    }
+
     /// True when deleting the block's list ends it. A visit limit can block a website that is on no list.
     func endsWithoutList(at now: Date) -> Bool { reason != .visitCountTrigger && !isHeld(at: now) }
 
