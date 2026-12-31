@@ -225,10 +225,9 @@ public final class HostsManager: Sendable {
         var entries = [markerStart]
         // ::1 and :: matter because browsers prefer IPv6.
         for host in hosts.sorted() {
-            entries.append("127.0.0.1 \(host)")
-            entries.append("0.0.0.0 \(host)")
-            entries.append("::1 \(host)")
-            entries.append(":: \(host)")
+            // macOS looks some names up through the relay. At a loopback address it waits up to 10 seconds before it gives up.
+            let addresses = SiteCatalog.privateRelayHosts.contains(host) ? ["0.0.0.0", "::"] : ["127.0.0.1", "0.0.0.0", "::1", "::"]
+            entries += addresses.map { "\($0) \(host)" }
         }
         // One line per address family keeps a list this long readable for the resolver.
         for host in adultHosts where !hosts.contains(host) && !SiteCatalog.neverBlocked.contains(host) {

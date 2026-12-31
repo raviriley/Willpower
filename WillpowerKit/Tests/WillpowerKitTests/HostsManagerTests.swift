@@ -23,6 +23,15 @@ struct HostsManagerTests {
         #expect(HostsManager.removingWillpowerSection(from: crlf) == "a\r\nb\r\n")
     }
 
+    /// macOS waits up to 10 seconds for the relay at a loopback address, and iCloud pages in Safari wait with it.
+    @Test func privateRelayNamesHaveNoLoopbackAddress() {
+        let lines = HostsManager.section(names: SiteCatalog.privateRelayHosts.union(["a.com"]), adultDomains: []).split(separator: "\n")
+        for host in SiteCatalog.privateRelayHosts {
+            #expect(lines.filter { $0.hasSuffix(" \(host)") } == ["0.0.0.0 \(host)", ":: \(host)"])
+        }
+        #expect(lines.filter { $0.hasSuffix(" a.com") } == ["127.0.0.1 a.com", "0.0.0.0 a.com", "::1 a.com", ":: a.com"])
+    }
+
     // MARK: Updates that fail at first
 
     private struct FlushError: Error {}
@@ -78,7 +87,7 @@ struct HostsManagerTests {
         let working = try Hosts(flushes: [true])
         #expect([working.update(blocksAdultContent: true), working.update(blocksAdultContent: true)] == [false, false])
         #expect(working.errors == 2 && working.flushes.withLock { $0.isEmpty })
-        #expect(try String(contentsOf: working.folder.appending(path: "hosts"), encoding: .utf8).contains("127.0.0.1 mask.icloud.com"))
+        #expect(try String(contentsOf: working.folder.appending(path: "hosts"), encoding: .utf8).contains("0.0.0.0 mask.icloud.com"))
 
         let failing = try Hosts(flushes: [false, true])
         let late = (1...3).map { _ in failing.update(blocksAdultContent: true) }
