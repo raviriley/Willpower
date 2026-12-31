@@ -13,7 +13,7 @@ struct StatusDashboardView: View {
                 }
                 StatCard(
                     title: "Active Blocks",
-                    value: "\(viewModel.liveBlocks.count)",
+                    value: "\(ActiveBlock.grouped(viewModel.liveBlocks).count)",
                     icon: "shield.fill",
                     color: viewModel.liveBlocks.isEmpty ? .gray : .red
                 )
