@@ -27,52 +27,62 @@ struct HostsManagerTests {
 
     private struct FlushError: Error {}
 
-    private func inTemporaryFolder(_ body: (URL) throws -> Void) throws {
+    /// Calls `update` on a file in a new folder. Each flush takes the next of `flushes` and fails when it is false or none is left.
+    private final class Hosts {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try body(folder)
+        let flushes: OSAllocatedUnfairLock<[Bool]>
+        let manager: HostsManager
+        var errors = 0
+
+        init(flushes results: [Bool], hasFolder: Bool = true) throws {
+            let flushes = OSAllocatedUnfairLock(initialState: results)
+            self.flushes = flushes
+            manager = HostsManager(path: folder.appending(path: "hosts").path, flush: {
+                guard flushes.withLock({ $0.isEmpty ? false : $0.removeFirst() }) else { throw FlushError() }
+            })
+            if hasFolder { try createFolder() }
+        }
+
+        deinit { try? FileManager.default.removeItem(at: folder) }
+
+        func createFolder() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+
+        func update(blocksAdultContent: Bool = false) -> Bool {
+            manager.update(names: ["mask.icloud.com"], blocksAdultContent: blocksAdultContent) { _ in errors += 1 }
+        }
+    }
+
+    @Test func anUpdateThatWorksAtOnceIsNotLate() throws {
+        let hosts = try Hosts(flushes: [true])
+        #expect([hosts.update(), hosts.update()] == [false, false])
+        #expect(hosts.errors == 0 && hosts.flushes.withLock { $0.isEmpty })
     }
 
     @Test func aFailedCacheFlushIsRetriedAndReportedOnce() throws {
-        try inTemporaryFolder { folder in
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let flushes = OSAllocatedUnfairLock(initialState: 0)
-            let manager = HostsManager(path: folder.appending(path: "hosts").path, flush: {
-                let count = flushes.withLock { $0 += 1; return $0 }
-                if count == 1 { throw FlushError() }
-            })
-            #expect(throws: FlushError.self) { try manager.update(names: ["a.com"]) }
-            #expect(try manager.update(names: ["a.com"]))
-            #expect(try !manager.update(names: ["a.com"]))
-            #expect(flushes.withLock { $0 } == 2)
-        }
+        let hosts = try Hosts(flushes: [false, false, true])
+        #expect([hosts.update(), hosts.update(), hosts.update(), hosts.update()] == [false, false, true, false])
+        #expect(hosts.errors == 2 && hosts.flushes.withLock { $0.isEmpty })
     }
 
     @Test func aFailedWriteIsRetriedAndReportedOnce() throws {
-        try inTemporaryFolder { folder in
-            let flushes = OSAllocatedUnfairLock(initialState: 0)
-            let manager = HostsManager(path: folder.appending(path: "hosts").path, flush: { flushes.withLock { $0 += 1 } })
-            #expect(throws: HostsManager.HostsError.self) { try manager.update(names: ["a.com"]) }
-            #expect(flushes.withLock { $0 } == 0)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            #expect(try manager.update(names: ["a.com"]))
-            #expect(try !manager.update(names: ["a.com", "b.com"]))
-            #expect(flushes.withLock { $0 } == 2)
-        }
+        let hosts = try Hosts(flushes: [true], hasFolder: false)
+        #expect(!hosts.update())
+        #expect(hosts.errors == 1 && hosts.flushes.withLock { $0 } == [true])
+        try hosts.createFolder()
+        #expect([hosts.update(), hosts.update()] == [true, false])
+        #expect(hosts.errors == 1 && hosts.flushes.withLock { $0.isEmpty })
     }
 
     /// The other names are written even when the list of adult websites is missing.
-    @Test func theCacheIsClearedWhenTheAdultListIsMissing() throws {
-        try inTemporaryFolder { folder in
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let flushes = OSAllocatedUnfairLock(initialState: 0)
-            let path = folder.appending(path: "hosts").path
-            let manager = HostsManager(path: path, flush: { flushes.withLock { $0 += 1 } })
-            for _ in 1...2 {
-                #expect(throws: HostsManager.HostsError.self) { try manager.update(names: ["mask.icloud.com"], blocksAdultContent: true) }
-            }
-            #expect(try String(contentsOfFile: path, encoding: .utf8).contains("127.0.0.1 mask.icloud.com"))
-            #expect(flushes.withLock { $0 } == 1)
-        }
+    @Test func aMissingAdultListDoesNotHideWhetherTheOtherNamesAreBlocked() throws {
+        let working = try Hosts(flushes: [true])
+        #expect([working.update(blocksAdultContent: true), working.update(blocksAdultContent: true)] == [false, false])
+        #expect(working.errors == 2 && working.flushes.withLock { $0.isEmpty })
+        #expect(try String(contentsOf: working.folder.appending(path: "hosts"), encoding: .utf8).contains("127.0.0.1 mask.icloud.com"))
+
+        let failing = try Hosts(flushes: [false, true])
+        let late = (1...3).map { _ in failing.update(blocksAdultContent: true) }
+        #expect(late == [false, true, false])
+        #expect(failing.errors == 4 && failing.flushes.withLock { $0.isEmpty })
     }
 }

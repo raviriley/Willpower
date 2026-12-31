@@ -163,10 +163,7 @@ func applyBlocks(state: WillpowerState, now: Date, log: DaemonLogger) {
 
     // The firewall cuts open connections. The names have to be blocked by then, or a browser connects again.
     // If blocking them failed at first, the firewall cuts once more when it works.
-    var isLate = false
-    do {
-        isLate = try hostsManager.update(names: targets.hostNames, blocksAdultContent: targets.blocksAdultContent)
-    } catch {
+    let isLate = hostsManager.update(names: targets.hostNames, blocksAdultContent: targets.blocksAdultContent) { error in
         log.error("Hosts file update failed; will retry: \(error)")
     }
     firewallWorker.submit(targets.firewallTargets, reload: isLate)

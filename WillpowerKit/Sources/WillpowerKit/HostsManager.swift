@@ -72,23 +72,30 @@ public final class HostsManager: Sendable {
     }
 
     /// Updates the file and clears the DNS cache after a change. A step that fails runs again on the next call.
-    /// Returns true when it finishes what an earlier call could not. A browser may have connected in between.
-    public func update(names: Set<String>, blocksAdultContent: Bool = false) throws -> Bool {
+    /// Returns true when `names` are blocked now but were not after the last call. A browser may have connected in between.
+    public func update(names: Set<String>, blocksAdultContent: Bool = false, onError: (Error) -> Void) -> Bool {
+        var isBlocked = true
         do {
-            // `apply` can write the file and still throw, so clear the cache before looking at its result.
-            let result = Result { try apply(names: names, blocksAdultContent: blocksAdultContent) }
-            if unfinished.withLock({ $0.needsFlush }) {
+            try apply(names: names, blocksAdultContent: blocksAdultContent)
+        } catch HostsError.noAdultDomains {
+            // `apply` wrote `names` before it threw this.
+            onError(HostsError.noAdultDomains)
+        } catch {
+            isBlocked = false
+            onError(error)
+        }
+        if unfinished.withLock({ $0.needsFlush }) {
+            do {
                 try flush()
                 unfinished.withLock { $0.needsFlush = false }
+            } catch {
+                isBlocked = false
+                onError(error)
             }
-            _ = try result.get()
-        } catch {
-            unfinished.withLock { $0.hasFailed = true }
-            throw error
         }
-        return unfinished.withLock { unfinished in
-            defer { unfinished.hasFailed = false }
-            return unfinished.hasFailed
+        return unfinished.withLock { [isBlocked] unfinished in
+            defer { unfinished.hasFailed = !isBlocked }
+            return isBlocked && unfinished.hasFailed
         }
     }
 
