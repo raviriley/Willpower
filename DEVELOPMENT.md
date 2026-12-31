@@ -91,11 +91,34 @@ Steps 1 to 3 are done for the maintainer's team. The app is called "Willpower: A
 3. Create the app in App Store Connect with the bundle ID `raviriley.Willpower.mobile`.
 4. Sign in under **Xcode** > **Settings** > **Accounts**, then run `scripts/testflight.sh <version>`. It archives the app and uploads it to TestFlight.
 
+### Submit a version
+
+First set up asc, as the next section describes.
+
+1. Write what is new in `appstore/metadata/en-US/release_notes.txt`, and merge it. The App Store shows it under What's New. An app's first version has none.
+2. Upload a build with `scripts/testflight.sh <version>`, and wait until TestFlight shows it.
+3. On `main`, run the script. Add `--check` to look for problems without changing or submitting anything.
+
+	```sh
+	scripts/appstore-submit.sh <version>
+	```
+
+The script creates the version, updates its text from `appstore/metadata`, and attaches the newest build. It commits what this changes in `appstore`, such as an edit made on the website, and pushes it to `main`. Then it runs the readiness checks and submits the version. The version goes on sale as soon as Apple approves it.
+
+If the version needs new screenshots, create it on App Store Connect and [upload them](#make-the-app-store-screenshots) before you run the script. The script uses a version that is already there.
+
+If the script finds a problem, it stops and submits nothing. Fix the problem and run the script again. It continues with the same version. To submit again after Apple rejects a version, run it with the same version number.
+
+A few things are only on App Store Connect, so the script cannot fix them:
+
+- The review contact's name, phone number, and email address, because this repository is public.
+- The category, age rating, price, countries, and privacy answers.
+
 ### Set up asc
 
 The scripts and commands below use [asc](https://github.com/rorkai/App-Store-Connect-CLI), a command-line tool for App Store Connect.
 
-1. Run `brew install asc`.
+1. Run `brew install asc`. The scripts need version 7.22 or later, so run `brew upgrade asc` if yours is older.
 2. In App Store Connect, open **Users and Access** > **Integrations** and create a team key with the App Manager role. Download it. Apple lets you download it only once.
 3. Save it as the profile `willpower`. If you use asc for other teams, run `asc auth switch --name <profile>` afterwards, because asc makes the new profile the default.
 
@@ -105,37 +128,28 @@ The scripts and commands below use [asc](https://github.com/rorkai/App-Store-Con
 
 ### Change the App Store text
 
-The name, subtitle, description, keywords, promotional text, web addresses, and review notes are in `appstore/metadata`, with one file for each text. The folders and file names are the ones fastlane uses.
+The name, subtitle, description, keywords, promotional text, What's New, web addresses, and review notes are in `appstore/metadata`, with one file for each text. The folders and file names are the ones fastlane uses.
 
-1. Edit a file.
-2. Run the sync script.
+Edit a file and merge the change. `scripts/appstore-submit.sh` sends it with the next version. Apple locks every text except the promotional text while a version is in review or on sale, so an edit cannot go out earlier.
 
-	```sh
-	scripts/appstore-sync.sh
-	```
+To change the promotional text between versions, merge the change, run the sync script on `main`, and commit what it changes in `appstore`:
 
-3. Commit the changes in `appstore`, including `last-synced.txt`.
+```sh
+scripts/appstore-sync.sh
+```
 
-The script reads App Store Connect before it sends anything, so it never overwrites an edit made on the website:
+The submit script runs the same script. It reads App Store Connect before it sends anything, so it never overwrites an edit made on the website:
 
 | The text changed | What the script does |
 |---|---|
 | Only in the file | Sends it to App Store Connect. |
 | Only on the website | Copies it into the file. |
 | In both places, on different lines | Merges both changes into the file and sends the result. |
-| In both places, on the same lines | Writes both texts into the file between conflict markers, sends nothing, and exits with 1. Fix the file and run the script again. |
+| In both places, on the same lines | Writes both texts into the file between conflict markers, sends nothing, and exits with 1. Fix the file, commit it, and run the script again. |
 
-To see the differences without changing anything, run `scripts/appstore-sync.sh --check`. It exits with 1 if there are any, unless they are all edits that wait for the next version.
-
-Apple locks every text except the promotional text while a version is in review or on sale. Until you create the next version in App Store Connect, the script says that your edit waits.
+It sends text only from `main`, so that the App Store never gets a change nobody merged. To see the differences from any branch, run `scripts/appstore-sync.sh --check`. It exits with 1 if there are any, unless they are all edits that wait for the next version.
 
 `last-synced.txt` holds the ID of the version and a git hash of each text as App Store Connect had it after the last run. The script uses them to tell which side changed.
-
-These stay out of the repository, so change them on App Store Connect:
-
-- The name, phone number, and email address of the review contact, because the repository is public.
-- What's New, because you write it for each version.
-- The category, age rating, price, countries, and privacy answers.
 
 ### Make the App Store screenshots
 
@@ -146,7 +160,7 @@ These stay out of the repository, so change them on App Store Connect:
 	```
 
 2. Look at the images in `build/appstore/screenshots`. Git ignores them, because the script can make them again and App Store Connect keeps the ones in use.
-3. Upload them. `--replace` deletes the screenshots the version has now. Add `--dry-run` to see what would change.
+3. Upload them to a version that is not submitted yet. `--replace` deletes the screenshots the version has now. Add `--dry-run` to see what would change.
 
 	```sh
 	asc --profile willpower screenshots upload --app 6852046860 --version <version> --path build/appstore/screenshots/iphone --device-type IPHONE_69 --replace

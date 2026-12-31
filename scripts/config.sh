@@ -12,6 +12,10 @@ set -euo pipefail
 SIGNING_IDENTITY="Developer ID Application: Ravi Riley (NJ2SQLUU4U)"
 NOTARY_PROFILE="willpower-notary"
 GITHUB_REPO="raviriley/Willpower"
+# The iPhone app on App Store Connect
+APP_ID=6852046860
+# The states in which Apple accepts changes to a version of the iPhone app
+EDITABLE_STATES="PREPARE_FOR_SUBMISSION READY_FOR_REVIEW DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY"
 
 # === Derived paths ===
 # These are computed relative to the script that sources this file
@@ -48,6 +52,11 @@ log_error() {
 
 log_step() {
     echo -e "${BLUE}[STEP]${NC} $1"
+}
+
+fail() {
+    log_error "$1" >&2
+    exit 1
 }
 
 log_header() {
@@ -108,21 +117,15 @@ changelog_html() {
         '
 }
 
-# Read-only release preflight. Fetch updates refs but never changes the worktree.
-release_preflight() {
-    local version="$1" tag="v$1"
+# Run asc with the profile of this app's team. The default profile can be another team.
+connect() {
+    asc --profile "${ASC_PROFILE:-willpower}" "$@"
+}
+
+# Check that this is a clean main that matches GitHub. Fetch updates refs but never changes the worktree.
+main_preflight() {
     if [ -n "$(git -C "$PROJECT_DIR" status --porcelain)" ]; then
         echo "Working tree is dirty; commit or discard changes before releasing." >&2
-        return 1
-    fi
-    if ! grep -q "^- " <<<"$(changelog_notes "$version")"; then
-        echo "CHANGELOG.md has no notes under '### $version'; rename the Unreleased section before releasing." >&2
-        return 1
-    fi
-    local problem
-    problem=$(icloud_profile_problem)
-    if [ -n "$problem" ] && [ -z "${WILLPOWER_WITHOUT_ICLOUD:-}" ]; then
-        echo "iCloud sync would be off in this release: $problem. See DEVELOPMENT.md, or set WILLPOWER_WITHOUT_ICLOUD=1 to release without sync." >&2
         return 1
     fi
     if [ "$(git -C "$PROJECT_DIR" branch --show-current)" != main ]; then
@@ -135,6 +138,22 @@ release_preflight() {
     fi
     if [ "$(git -C "$PROJECT_DIR" rev-parse HEAD)" != "$(git -C "$PROJECT_DIR" rev-parse refs/remotes/origin/main)" ]; then
         echo "Sync main with origin/main before releasing." >&2
+        return 1
+    fi
+}
+
+# Read-only preflight for a Mac release.
+release_preflight() {
+    local version="$1" tag="v$1"
+    main_preflight || return 1
+    if ! grep -q "^- " <<<"$(changelog_notes "$version")"; then
+        echo "CHANGELOG.md has no notes under '### $version'; rename the Unreleased section before releasing." >&2
+        return 1
+    fi
+    local problem
+    problem=$(icloud_profile_problem)
+    if [ -n "$problem" ] && [ -z "${WILLPOWER_WITHOUT_ICLOUD:-}" ]; then
+        echo "iCloud sync would be off in this release: $problem. See DEVELOPMENT.md, or set WILLPOWER_WITHOUT_ICLOUD=1 to release without sync." >&2
         return 1
     fi
     if git -C "$PROJECT_DIR" show-ref --verify --quiet "refs/tags/$tag"; then
