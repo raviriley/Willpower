@@ -122,6 +122,44 @@ connect() {
     asc --profile "${ASC_PROFILE:-willpower}" "$@"
 }
 
+# Save every version of the iPhone app in $versions, newest first.
+read_versions() {
+    versions=$(connect versions list --app "$APP_ID" --platform IOS --output json |
+        jq -e --arg editable "$EDITABLE_STATES" '[.data[] | {id} + .attributes |
+            .editable = (.appVersionState | IN($editable | splits(" ")))] | sort_by(.createdDate) | reverse')
+}
+
+# Print the number of the next version of the iPhone app. Run read_versions and fetch origin first.
+# A version that is open on App Store Connect comes first. Otherwise it is the highest of the version
+# after the last one, the version of the Mac app, and the versions that testflight.sh uploaded from main.
+next_ios_version() {
+    local open
+    open=$(jq -r 'map(select(.editable))[0].versionString // ""' <<< "$versions")
+    if [ -n "$open" ]; then
+        echo "$open"
+        return
+    fi
+    {
+        jq -r '.[0].versionString // "1.0.-1" | split(".") | "\(.[0]).\(.[1]).\((.[2] // 0 | tonumber) + 1)"' <<< "$versions"
+        git -C "$PROJECT_DIR" show origin/main:Willpower.xcodeproj/project.pbxproj |
+            sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p'
+        git -C "$PROJECT_DIR" tag --list 'ios-*' | sed -E 's/^ios-(.*)-[0-9]+$/\1/'
+    } | sort -V | tail -1
+}
+
+# List the commits after $1, up to $2, that change files the iPhone app is built from. The Xcode project
+# lists the files it shares with the Mac app. More arguments go to git log.
+ios_commits() {
+    local from="$1" to="$2" shared
+    shift 2
+    shared=$(git -C "$PROJECT_DIR" show "$to:Willpower.xcodeproj/project.pbxproj" | plutil -convert json -o - - | jq -r '.objects as $all | $all[] |
+        select(.isa == "PBXFileSystemSynchronizedRootGroup" and .path == "Willpower") | $all[.exceptions[]] |
+        select($all[.target].name == "WillpowerMobile") | "Willpower/" + .membershipExceptions[]') || return 1
+    # $shared is one path on each line, without spaces.
+    git -C "$PROJECT_DIR" --no-pager log --format='%h %s' "$@" "$from..$to" -- WillpowerMobile WillpowerMobileShared \
+        WillpowerMonitor WillpowerShield WillpowerKit/Package.swift WillpowerKit/Sources Willpower.xcodeproj $shared
+}
+
 # Check that this is a clean main that matches GitHub. Fetch updates refs but never changes the worktree.
 main_preflight() {
     if [ -n "$(git -C "$PROJECT_DIR" status --porcelain)" ]; then

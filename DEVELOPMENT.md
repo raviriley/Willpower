@@ -89,15 +89,18 @@ Steps 1 to 3 are done for the maintainer's team. The app is called "Willpower: A
 1. Register the App IDs `raviriley.Willpower.mobile`, `raviriley.Willpower.mobile.monitor`, and `raviriley.Willpower.mobile.shield`, and the App Group `group.raviriley.Willpower`.
 2. Request the [Family Controls (Distribution)](https://developer.apple.com/contact/request/family-controls-distribution) entitlement for each of the three App IDs. TestFlight and the App Store need it. Only the Account Holder can ask, and Apple reviews each request.
 3. Create the app in App Store Connect with the bundle ID `raviriley.Willpower.mobile`.
-4. Sign in under **Xcode** > **Settings** > **Accounts**, then run `scripts/testflight.sh <version>`. It archives the app and uploads it to TestFlight.
+4. Sign in under **Xcode** > **Settings** > **Accounts**, [set up asc](#set-up-asc), then run `scripts/testflight.sh`. It archives the app, uploads it to TestFlight, and waits until Apple has processed it. It picks the next version number unless you add one.
+
+On a clean `main` that matches GitHub, the script also tags the commit, such as `ios-2.0.0-39` for build 39 of 2.0.0. The scripts below use the tags to tell which code a build has. Without a tag, a build is only for testing and cannot be submitted.
 
 ### Submit a version
 
-First set up asc, as the next section describes.
+A coding agent can do all of this with the skill in [`.agents/skills/release-ios`](.agents/skills/release-ios/SKILL.md). Ask it to release the iPhone app. To do it yourself, first set up asc, as the next section describes.
 
-1. Write what is new in `appstore/metadata/en-US/release_notes.txt`, and merge it. The App Store shows it under What's New. An app's first version has none.
-2. Upload a build with `scripts/testflight.sh <version>`, and wait until TestFlight shows it.
-3. On `main`, run the script. Add `--check` to look for problems without changing or submitting anything.
+1. Run `scripts/appstore-changes.sh`. It shows the next version number and what changed in the files of the iPhone app since the last submitted version. Some of those files also have code that only the Mac uses.
+2. Write what is new in `appstore/metadata/en-US/release_notes.txt`, and merge it. The App Store shows it under What's New. An app's first version has none.
+3. On `main`, upload a build with `scripts/testflight.sh <version>`.
+4. On `main`, run the script. Add `--check` to look for problems without changing or submitting anything.
 
 	```sh
 	scripts/appstore-submit.sh <version>
@@ -107,7 +110,7 @@ The script creates the version, updates its text from `appstore/metadata`, and a
 
 If the version needs new screenshots, create it on App Store Connect and [upload them](#make-the-app-store-screenshots) before you run the script. The script uses a version that is already there.
 
-If the script finds a problem, it stops and submits nothing. Fix the problem and run the script again. It continues with the same version. To submit again after Apple rejects a version, run it with the same version number.
+If the script finds a problem, it stops and submits nothing. Fix the problem and run the script again. It continues with the same version. To submit again after Apple rejects a version, run it with the same version number. If you changed the app, upload a new build first. The script stops if files of the iPhone app changed on `main` after the build.
 
 A few things are only on App Store Connect, so the script cannot fix them:
 
