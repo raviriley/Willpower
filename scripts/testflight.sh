@@ -2,10 +2,15 @@
 #
 # testflight.sh - Build the iPhone app and upload it to TestFlight
 #
-# Usage: ./scripts/testflight.sh <version>
+# Usage: ./scripts/testflight.sh [version]
+#
+# Without a version, it uses the next one (see next_ios_version in config.sh).
 #
 # Xcode signs with the account from Xcode > Settings > Accounts and creates the
 # certificate and profiles it needs. App Store Connect picks the next build number.
+#
+# On a clean main that matches GitHub, it tags the commit as ios-<version>-<build>.
+# appstore-submit.sh submits only tagged builds. A build from anywhere else is for testing.
 #
 
 set -euo pipefail
@@ -13,10 +18,18 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$PROJECT_DIR/scripts/config.sh"
 
-VERSION="${1:-}"
-if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "Usage: $0 <X.Y.Z>" >&2
+if [ $# -gt 1 ] || [[ ! "${1:-0.0.0}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Usage: $0 [X.Y.Z]" >&2
     exit 1
+fi
+git -C "$PROJECT_DIR" fetch --tags origin main
+read_versions
+VERSION="${1:-$(next_ios_version)}"
+commit=""
+if main_preflight; then
+    commit=$(git -C "$PROJECT_DIR" rev-parse HEAD)
+else
+    log_warn "This build is only for testing, because it is not a build of main."
 fi
 
 OUTPUT_DIR="$BUILD_DIR/testflight"
@@ -62,4 +75,14 @@ xcodebuild -exportArchive \
     -exportPath "$OUTPUT_DIR" \
     -allowProvisioningUpdates
 
-log_info "Uploaded. The build shows up in TestFlight after Apple processes it."
+build=$(plutil -extract Distributions.0.uploadedBuildNumber raw -o - "$ARCHIVE/Info.plist")
+if [ -n "$commit" ]; then
+    git -C "$PROJECT_DIR" tag "ios-$VERSION-$build" "$commit"
+    git -C "$PROJECT_DIR" push --quiet origin "ios-$VERSION-$build" ||
+        fail "Uploaded build $build, but could not push its tag. Run git push origin ios-$VERSION-$build."
+fi
+
+log_step "Waiting for Apple to process build $build..."
+connect builds wait --app "$APP_ID" --build-number "$build" --version "$VERSION" --platform IOS \
+    --fail-on-invalid --timeout 60m > /dev/null
+log_info "Build $build of $VERSION is on TestFlight."
