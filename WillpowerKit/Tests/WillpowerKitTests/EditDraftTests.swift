@@ -119,6 +119,24 @@ struct EditDraftTests {
         #expect(state.lockedEdit(saving: edited, now: now, calendar: calendar) == nil)
     }
 
+    @Test(arguments: [0, 86_400]) func aTriggerWarnsWhenTheDaemonWouldStartItsBlock(commitmentDelay: Int) {
+        let patterns = ["a.com", "b.com"].map { URLPattern(pattern: $0, associatedDomain: $0) }
+        let saved = IndependentTrigger(name: "Trigger", urlPatterns: patterns, maxVisits: 9, blockDurationSeconds: 3_600)
+        let records = patterns.map { VisitRecord(patternId: $0.id, pattern: $0.pattern, visitCount: 3, lastDailyResetDate: now) }
+        let state = WillpowerState(blocklists: [], independentTriggers: [saved], visitRecords: records, commitmentDelay: commitmentDelay)
+
+        // Each case removes a pattern or not, and sets a new limit.
+        for (count, maxVisits) in [(2, 9), (2, 6), (1, 6), (1, 3), (1, 4), (2, 20)] {
+            var edited = saved
+            edited.urlPatterns = Array(patterns.prefix(count))
+            edited.maxVisits = maxVisits
+            var after = state
+            _ = DaemonCore.apply(.updateIndependentTriggers([edited]), to: &after, now: now)
+            DaemonCore.tick(&after, now: now, calendar: calendar)
+            #expect((state.visitsStartingBlock(saving: edited) != nil) == !after.activeBlocks.isEmpty, "\(count) patterns, limit \(maxVisits)")
+        }
+    }
+
     /// Runs the case from the report: a website added by mistake while a schedule runs.
     @Test func theDaemonHoldsTheAdditionUntilTheTimeTheEditorSaid() throws {
         let scheduled = list(from: 7, to: 11)

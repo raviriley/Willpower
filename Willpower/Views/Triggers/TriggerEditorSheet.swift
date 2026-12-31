@@ -29,8 +29,7 @@ struct TriggerEditorSheet: View {
     private var notices: [EditorNotice] {
         var notices: [EditorNotice] = []
         if isPatternLeft, let patternError { notices.append(.error("\"\(newPattern)\" was not added. \(patternError)")) }
-        let visits = viewModel.visitCount(of: trigger)
-        if draft.hasChanges, trigger.isEnabled, visits >= trigger.maxVisits {
+        if draft.hasChanges, let visits = viewModel.visitsStartingBlock(saving: trigger) {
             notices.append(.warning("You have \(counted(visits, "visit")) today. If you save, a locked block starts right away."))
         }
         return notices

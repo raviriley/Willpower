@@ -901,8 +901,13 @@ final class WillpowerViewModel {
     }
 
     func visitCount(of trigger: IndependentTrigger) -> Int {
-        let patterns = Set(trigger.urlPatterns.map(\.id))
-        return visitRecords.filter { patterns.contains($0.patternId) }.reduce(0) { $0 + $1.visitCount }
+        trigger.visits(in: visitRecords)
+    }
+
+    func visitsStartingBlock(saving trigger: IndependentTrigger) -> Int? {
+        var state = daemonState
+        state.visitRecords = visitRecords
+        return state.visitsStartingBlock(saving: trigger)
     }
 
     func isBlocklistActive(_ blocklist: BlocklistConfig) -> Bool {

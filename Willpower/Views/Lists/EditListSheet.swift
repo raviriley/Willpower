@@ -21,10 +21,19 @@ struct EditListSheet: View {
     private var name: String { list.name.trimmingCharacters(in: .whitespaces) }
     private var activeBlock: ActiveBlock? { viewModel.activeBlock(for: list) }
 
+    /// What Save would keep now. It adds what is still typed, so the warnings must cover that too.
+    private var listToSave: BlocklistConfig {
+        var list = list
+        var entry = entry
+        _ = entry.add(to: &list)
+        return list
+    }
+
     private var notices: [EditorNotice] {
         var notices: [EditorNotice] = []
         if let entryError { notices.append(.error(entryError)) }
-        guard draft.hasChanges else { return notices }
+        let list = listToSave
+        guard list != draft.original else { return notices }
         if let locked = viewModel.lockedEdit(saving: list) {
             let items = shortList(locked.items)
             let loss = list.mode == .block ? "unblock \(items)" : "add \(items) back"

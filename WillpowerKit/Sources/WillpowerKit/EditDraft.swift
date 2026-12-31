@@ -76,6 +76,22 @@ extension WillpowerState {
         }
         return end > now ? LockedEdit(items: items, end: end) : nil
     }
+
+    /// Today's visits, if they start a block as soon as the user saves `trigger`. With Commitment on, a pattern the user removed
+    /// still counts while a lower limit applies at once.
+    public func visitsStartingBlock(saving trigger: IndependentTrigger) -> Int? {
+        let current = commitmentDelay > 0 ? independentTriggers.first { $0.id == trigger.id } : nil
+        let enforced = current.map { Commitment.tightened($0, trigger) } ?? trigger
+        let visits = enforced.visits(in: visitRecords)
+        return enforced.isEnabled && visits >= enforced.maxVisits ? visits : nil
+    }
+}
+
+extension IndependentTrigger {
+    public func visits(in records: [VisitRecord]) -> Int {
+        let patterns = Set(urlPatterns.map(\.id))
+        return records.filter { patterns.contains($0.patternId) }.reduce(0) { $0 + $1.visitCount }
+    }
 }
 
 extension BlocklistConfig {
