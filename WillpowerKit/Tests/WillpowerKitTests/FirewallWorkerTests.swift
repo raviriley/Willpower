@@ -150,4 +150,27 @@ struct FirewallWorkerTests {
         worker.submit(a)
         try #require(applied.wait(timeout: .now() + 5) == .success)
     }
+
+    @Test func aReloadAppliesTheSameTargetsAgainRightAway() throws {
+        enum ApplyError: Error { case failed }
+        let a = targets("a.example")
+        let steps = OSAllocatedUnfairLock(initialState: [String]())
+        let applied = DispatchSemaphore(value: 0)
+        let failed = DispatchSemaphore(value: 0)
+        let worker = FirewallWorker(retryInterval: 3_600, apply: { _ in
+            let isThird = steps.withLock { $0.append("apply"); return $0.count == 3 }
+            if isThird { throw ApplyError.failed }
+            applied.signal()
+        }, forget: { steps.withLock { $0.append("forget") } }, onError: { _ in failed.signal() })
+
+        worker.submit(a)
+        try #require(applied.wait(timeout: .now() + 5) == .success)
+        worker.submit(a, reload: true)
+        try #require(failed.wait(timeout: .now() + 5) == .success)
+        worker.submit(a, reload: true)
+        try #require(applied.wait(timeout: .now() + 5) == .success)
+        worker.submit(a)
+        #expect(applied.wait(timeout: .now() + 0.2) == .timedOut)
+        #expect(steps.withLock { $0 } == ["apply", "forget", "apply", "forget", "apply"])
+    }
 }

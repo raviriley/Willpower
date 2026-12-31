@@ -45,6 +45,16 @@ struct PacketFilterManagerTests {
         #expect(network.loads.withLock { $0 }.last?.contains("192.0.2.3") == true)
     }
 
+    @Test func forgottenRulesAreLoadedAgain() throws {
+        let network = FakeNetwork()
+        let manager = network.manager()
+        for expected in [1, 1, 2] {
+            if expected == 2 { manager.forgetLoadedRules() }
+            try manager.applyRules(blockedDomains: ["a.com"], allowedDomains: [], isAllowListActive: false)
+            #expect(network.loads.withLock { $0.count } == expected)
+        }
+    }
+
     @Test func rulesLoadedBeforeAFailedLoadAreLoadedAgain() throws {
         let network = FakeNetwork()
         let manager = network.manager()

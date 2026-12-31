@@ -99,6 +99,11 @@ public final class PacketFilterManager: Sendable {
         logger.info("Stopped pf blocking")
     }
 
+    /// Makes the next `applyRules` load its rules even if they did not change.
+    public func forgetLoadedRules() {
+        loadedRules.withLock { $0 = nil }
+    }
+
     /// Applies the rules it could resolve, then throws if any lookup failed so the caller retries.
     /// A retry that produces the same rules does not reload PF, which would flush its connection states.
     public func applyRules(blockedDomains: [String], allowedDomains: [String], isAllowListActive: Bool, blocksAdultContent: Bool = false) throws {

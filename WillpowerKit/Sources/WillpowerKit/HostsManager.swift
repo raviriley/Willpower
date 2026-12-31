@@ -42,7 +42,9 @@ public final class HostsManager: Sendable {
     /// The names an adult filter adds, one per line. Lines that start with # are comments.
     private let adultDomains: @Sendable () -> [String]
     private let path: String
+    private let flush: @Sendable () throws -> Void
     private let state = OSAllocatedUnfairLock(initialState: Applied())
+    private let unfinished = OSAllocatedUnfairLock(initialState: Unfinished())
 
     private struct Applied {
         var names: Set<String> = []
@@ -51,21 +53,49 @@ public final class HostsManager: Sendable {
         var fileVersion: FileVersion?
     }
 
+    private struct Unfinished {
+        var needsFlush = false
+        var hasFailed = false
+    }
+
     private struct FileVersion: Equatable {
         var inode: UInt64
         var size: Int64
         var modified: Double
     }
 
-    public init(path: String = HostsManager.hostsPath, adultDomains: @escaping @Sendable () -> [String] = { [] }) {
+    public init(path: String = HostsManager.hostsPath, adultDomains: @escaping @Sendable () -> [String] = { [] },
+                flush: @escaping @Sendable () throws -> Void = HostsManager.flushDNSCache) {
         self.path = path
         self.adultDomains = adultDomains
+        self.flush = flush
+    }
+
+    /// Updates the file and clears the DNS cache after a change. A step that fails runs again on the next call.
+    /// Returns true when it finishes what an earlier call could not. A browser may have connected in between.
+    public func update(names: Set<String>, blocksAdultContent: Bool = false) throws -> Bool {
+        do {
+            // `apply` can write the file and still throw, so clear the cache before looking at its result.
+            let result = Result { try apply(names: names, blocksAdultContent: blocksAdultContent) }
+            if unfinished.withLock({ $0.needsFlush }) {
+                try flush()
+                unfinished.withLock { $0.needsFlush = false }
+            }
+            _ = try result.get()
+        } catch {
+            unfinished.withLock { $0.hasFailed = true }
+            throw error
+        }
+        return unfinished.withLock { unfinished in
+            defer { unfinished.hasFailed = false }
+            return unfinished.hasFailed
+        }
     }
 
     /// Makes the file's Willpower section match `names`, whoever changed it. Returns true when it wrote the file.
     /// An unchanged file costs one `stat`.
     @discardableResult
-    public func apply(names: Set<String>, blocksAdultContent: Bool = false) throws -> Bool {
+    func apply(names: Set<String>, blocksAdultContent: Bool = false) throws -> Bool {
         let previous = state.withLock { $0 }
         let isSameSection = previous.names == names && previous.blocksAdultContent == blocksAdultContent
         if isSameSection, let version = previous.fileVersion, version == fileVersion() { return false }
@@ -86,7 +116,10 @@ public final class HostsManager: Sendable {
         }
         let expected = Self.contents(current ?? Self.defaultContents, with: section)
         let needsWrite = current != expected
-        if needsWrite { try writeHostsFile(expected) }
+        if needsWrite {
+            try writeHostsFile(expected)
+            unfinished.withLock { $0.needsFlush = true }
+        }
         let version = fileVersion()
         let applied = Applied(names: names, blocksAdultContent: blocksAdultContent, section: section, fileVersion: version)
         state.withLock { $0 = applied }
@@ -112,7 +145,7 @@ public final class HostsManager: Sendable {
         return (trimmed.isEmpty ? "" : trimmed + "\n\n") + section
     }
 
-    public func flushDNSCache() throws {
+    public static func flushDNSCache() throws {
         let flush = Process()
         flush.executableURL = URL(fileURLWithPath: "/usr/bin/dscacheutil")
         flush.arguments = ["-flushcache"]

@@ -29,6 +29,8 @@ let firewallWorker = FirewallWorker(apply: { [packetFilterManager] targets in
     )
 }, isIntact: { [packetFilterManager] in
     packetFilterManager.isIntact()
+}, forget: { [packetFilterManager] in
+    packetFilterManager.forgetLoadedRules()
 }, onError: { [log] error in
     log.error("Firewall update failed; will retry: \(error)")
 })
@@ -159,15 +161,15 @@ func applyBlocks(state: WillpowerState, now: Date, log: DaemonLogger) {
     targets.closeAdultSites(listedIn: adultDomainsCopy)
     appBlockWorker.setBlockedApps(targets.blockedApps)
 
+    // The firewall cuts open connections. The names have to be blocked by then, or a browser connects again.
+    // If blocking them failed at first, the firewall cuts once more when it works.
+    var isLate = false
     do {
-        if try hostsManager.apply(names: targets.hostNames, blocksAdultContent: targets.blocksAdultContent) {
-            try hostsManager.flushDNSCache()
-        }
+        isLate = try hostsManager.update(names: targets.hostNames, blocksAdultContent: targets.blocksAdultContent)
     } catch {
         log.error("Hosts file update failed; will retry: \(error)")
     }
-    // The firewall cuts open connections. The names have to be blocked by then, or a browser connects again.
-    firewallWorker.submit(targets.firewallTargets)
+    firewallWorker.submit(targets.firewallTargets, reload: isLate)
 }
 
 dispatchMain()
