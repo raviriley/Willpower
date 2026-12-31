@@ -22,7 +22,8 @@ A rule that starts, ends, or changes a block takes `now` as an argument, and cal
 
 - Never launch a development build of the Mac app. It shares the bundle ID `raviriley.Willpower`, the preferences, and the IPC folder with the installed app and daemon. It reads and changes the user's lists, sends them to the installed daemon, and reinstalls the daemon from the build when the versions differ.
 - Release only with `scripts/github-release.sh <version>`. It builds, signs, notarizes, and creates the DMG. It commits the version bump in `project.pbxproj` and pushes `main`. It writes `appcast.xml` for Sparkle and creates the GitHub release. Then it commits the new download link in `docs/index.html`, pushes `main` again, and fetches the release tag. Before releasing, rename `### Unreleased` in `CHANGELOG.md` to `### <version>`; those bullets are the release notes. Run `scripts/github-release.sh <version> --check` first.
-- After you edit a file in `appstore/metadata`, run `scripts/appstore-sync.sh` and commit what it changes in `appstore`. It sends the text to the App Store listing, or merges it with edits made on the website. If it reports a conflict, fix the markers in the file and run it again. Read [DEVELOPMENT.md](DEVELOPMENT.md#change-the-app-store-text) first.
+- Submit the iPhone app only when the user asks, with `scripts/appstore-submit.sh <version>` on `main`. It sends the text in `appstore/metadata` to the App Store and submits the version to Apple. Run it with `--check` first. Read [DEVELOPMENT.md](DEVELOPMENT.md#submit-a-version) first.
+- To change the App Store text, edit a file in `appstore/metadata` and open a pull request. Do not send it from a branch. `scripts/appstore-sync.sh --check` shows how the files and the App Store differ.
 
 ## Build settings
 
