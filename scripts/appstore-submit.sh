@@ -58,7 +58,7 @@ fi
 
 # An app's first version has no What's New.
 if [ -n "$(last_version id)" ]; then
-    if [ ! -s "$PROJECT_DIR/$NOTES" ]; then fail "Write what is new in $VERSION in $NOTES, and merge it."; fi
+    if ! grep -q "[^[:space:]]" "$PROJECT_DIR/$NOTES" 2>/dev/null; then fail "Write what is new in $VERSION in $NOTES, and merge it."; fi
     last_notes=$(connect localizations list --version "$(last_version id)" --locale en-US --output json |
         jq -r '.data[0].attributes.whatsNew // ""')
     if [ "$(cat "$PROJECT_DIR/$NOTES")" = "$last_notes" ]; then
@@ -71,6 +71,9 @@ build=$(connect builds list --app "$APP_ID" --platform IOS --version "$VERSION" 
 if [ -z "$build" ]; then fail "App Store Connect has no build of $VERSION. Run scripts/testflight.sh $VERSION, and wait until Apple has processed it."; fi
 build_id=$(jq -r .id <<< "$build")
 log_info "The newest build of $VERSION is $(jq -r '"\(.version), uploaded \(.uploadedDate) (\(.processingState))"' <<< "$build")."
+if ! jq -e '.processingState == "VALID" or .processingState == "PROCESSING"' <<< "$build" > /dev/null; then
+    fail "Apple could not process that build. Run scripts/testflight.sh $VERSION again."
+fi
 
 if [ $# -eq 2 ]; then
     log_info "Found no problems. scripts/appstore-sync.sh --check shows how the text differs."
@@ -94,7 +97,8 @@ if [ -z "$version_id" ]; then fail "App Store Connect does not show version $VER
 if [ -n "$(git -C "$PROJECT_DIR" status --porcelain appstore)" ]; then
     git -C "$PROJECT_DIR" add appstore
     git -C "$PROJECT_DIR" commit --quiet -m "Sync the App Store text for $VERSION"
-    git -C "$PROJECT_DIR" push --quiet origin main
+    git -C "$PROJECT_DIR" push --quiet origin main ||
+        fail "Could not push the commit with the synced text. Push main to GitHub, then run this again."
 fi
 
 log_step "Attaching the build..."
@@ -110,7 +114,8 @@ fi
 
 log_step "Submitting..."
 connect review submit --app "$APP_ID" --version-id "$version_id" --build-id "$build_id" --platform IOS --confirm > /dev/null
-for _ in 1 2 3 4 5 6; do
+# App Store Connect can take a while to show the new state.
+for _ in {1..24}; do
     read_versions
     state=$(this_version appVersionState)
     if [ "$state" = WAITING_FOR_REVIEW ] || [ "$state" = IN_REVIEW ]; then
@@ -119,4 +124,4 @@ for _ in 1 2 3 4 5 6; do
     fi
     sleep 5
 done
-fail "Version $VERSION is still $state. Look at the submission on App Store Connect."
+fail "asc submitted version $VERSION, but App Store Connect still shows it as $state after two minutes. Look at the submission there."
