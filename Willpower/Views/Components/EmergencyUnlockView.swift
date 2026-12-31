@@ -32,6 +32,8 @@ func lockNote(hasEmergencyUnlock: Bool) -> String {
 struct EmergencyUnlockView: View {
     let viewModel: any EmergencyUnlocking
     let block: ActiveBlock
+    /// Says which block this ends when one card shows several.
+    var name: String?
 
     @State private var isConfirmingRequest = false
 
@@ -43,6 +45,8 @@ struct EmergencyUnlockView: View {
     private var endsBeforeUnlock: Bool {
         block.expiresAt.map { $0 <= viewModel.now.addingTimeInterval(EmergencyUnlock.wait) } ?? false
     }
+
+    private var scope: String { name.map { " for \($0)" } ?? "" }
 
     private var isShared: Bool { viewModel.isSyncOn && !block.isLocalOnly }
 
@@ -70,7 +74,7 @@ struct EmergencyUnlockView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .available:
-            Button("Emergency Unlock…") {
+            Button("Emergency Unlock\(scope)…") {
                 Haptic.tap.play()
                 isConfirmingRequest = true
             }
@@ -79,7 +83,7 @@ struct EmergencyUnlockView: View {
                 .foregroundStyle(Color.accentColor)
                 .font(.callout)
                 #endif
-                .confirmationDialog("Ask for an emergency unlock?", isPresented: $isConfirmingRequest) {
+                .confirmationDialog("Ask for an emergency unlock\(scope)?", isPresented: $isConfirmingRequest) {
                     Button("Start the 30-Minute Wait") {
                         Haptic.tap.play()
                         viewModel.requestEmergencyUnlock(of: block)
@@ -100,7 +104,7 @@ struct EmergencyUnlockView: View {
                     Text("Emergency unlock opens in")
                     TimeRemainingView(expiresAt: date, showsEnd: false)
                 }
-                Text("The block stays on until then.")
+                Text("The block\(name.map { " of \($0)" } ?? "") stays on until then.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -125,7 +129,7 @@ struct EmergencyUnlockView: View {
                 }
                 .ignoresTapsOnRow()
             }
-            Text("Ending it uses your unlock for this week\(viewModel.isSyncOn ? " on every device" : "").")
+            Text("Ending \(name.map { "the block of \($0)" } ?? "it") uses your unlock for this week\(viewModel.isSyncOn ? " on every device" : "").")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -98,6 +98,12 @@ final class PhoneModel: EmergencyUnlocking {
         list(block.blocklistId)?.name ?? state.name(of: block) ?? "A block from another device"
     }
 
+    /// Blocks that show as one can come from different lists, so their trigger names them.
+    func name(of blocks: [ActiveBlock]) -> String {
+        guard blocks.count > 1 else { return name(of: blocks[0]) }
+        return state.independentTriggers.first { $0.id == blocks[0].triggerId }?.name ?? "A trigger"
+    }
+
     func pendingChange(forList id: UUID) -> PendingChange? {
         state.pendingChanges.first { if case .list(id, _) = $0.target { true } else { false } }
     }
@@ -235,9 +241,15 @@ final class PhoneModel: EmergencyUnlocking {
                                 isLocked: isLocked, isLocalOnly: isLocalOnly))
     }
 
-    func extend(_ block: ActiveBlock, seconds: Int) {
-        guard let end = block.expiresAt else { return }
-        send(.extendBlock(blocklistId: block.blocklistId, until: end.addingTimeInterval(TimeInterval(seconds))))
+    /// Extends blocks that show as one together, so they still end together.
+    func extend(_ blocks: [ActiveBlock], seconds: Int) {
+        update { data, now in
+            for block in blocks {
+                guard let end = block.expiresAt else { continue }
+                let until = end.addingTimeInterval(TimeInterval(seconds))
+                _ = DaemonCore.apply(.extendBlock(blocklistId: block.blocklistId, until: until), to: &data.state, now: now)
+            }
+        }
     }
 
     func end(_ block: ActiveBlock) {

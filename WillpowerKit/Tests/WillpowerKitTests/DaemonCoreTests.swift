@@ -323,6 +323,28 @@ struct DaemonCoreTests {
         }
     }
 
+    @Test func blocksOfOneTriggerShowAsOneWhileTheyEndTogether() throws {
+        let now = date(5, 12)
+        let patterns = ["x.com", "reddit.com"].map { URLPattern(pattern: $0, associatedDomain: $0) }
+        let news = URLPattern(pattern: "news.com", associatedDomain: "news.com")
+        let list = BlocklistConfig(name: "Work", domains: ["work.com"])
+        var state = WillpowerState(blocklists: [list], independentTriggers: [
+            IndependentTrigger(name: "Social", urlPatterns: patterns, maxVisits: 1, blockDurationSeconds: 300),
+            IndependentTrigger(name: "News", urlPatterns: [news], maxVisits: 1, blockDurationSeconds: 300)
+        ])
+        _ = DaemonCore.apply(.activateBlocklist(blocklistId: list.id, trigger: nil, isLocked: false, isLocalOnly: nil), to: &state, now: now)
+        for pattern in [patterns[0], news] {
+            _ = DaemonCore.apply(.reportVisit(patternId: pattern.id, url: pattern.pattern), to: &state, now: now)
+        }
+        state = DaemonCore.evaluateIndependentTriggers(state: state, now: now)
+        #expect(ActiveBlock.grouped(state.activeBlocks).map { $0.flatMap(\.domains) } == [["work.com"], ["x.com", "reddit.com"], ["news.com"]])
+
+        // One countdown cannot stand for two ends.
+        let reddit = try #require(state.activeBlocks.firstIndex { $0.domains == ["reddit.com"] })
+        state.activeBlocks[reddit].expiresAt = now + 600
+        #expect(ActiveBlock.grouped(state.activeBlocks).map { $0.flatMap(\.domains) } == [["work.com"], ["x.com"], ["reddit.com"], ["news.com"]])
+    }
+
     @Test func visitThresholdKeepsActivatedAllowlistMode() throws {
         let now = date(5, 12)
         let list = BlocklistConfig(name: "Allowed", domains: ["safe.com"], mode: .allow)

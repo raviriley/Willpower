@@ -345,6 +345,12 @@ final class WillpowerViewModel {
             ?? (block.mode == .allow ? "An allowlist" : "A block")
     }
 
+    /// Blocks that show as one can come from different lists, so their trigger names them.
+    func name(of blocks: [ActiveBlock]) -> String {
+        guard blocks.count > 1 else { return name(of: blocks[0]) }
+        return daemonState.independentTriggers.first { $0.id == blocks[0].triggerId }?.name ?? "A trigger"
+    }
+
     private func readRules(from state: WillpowerState) {
         daemonState = state
         // The daemon measures this every 5 s. Ignore noise so views do not refresh for nothing.

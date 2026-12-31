@@ -22,8 +22,8 @@ struct HomeView: View {
                         .foregroundStyle(.orange)
                 }
 
-                ForEach(model.runningBlocks) { block in
-                    Section { BlockCard(model: model, block: block) { edit(block.blocklistId) } }
+                ForEach(ActiveBlock.grouped(model.runningBlocks), id: \.[0].id) { blocks in
+                    Section { BlockCard(model: model, blocks: blocks, onEdit: edit) }
                 }
 
                 let offered = model.isAuthorized ? model.appsToOffer : []
@@ -280,24 +280,35 @@ struct AccessWarning: View {
 
 struct BlockCard: View {
     let model: PhoneModel
-    let block: ActiveBlock
-    let onEdit: () -> Void
+    /// A group from `ActiveBlock.grouped`, so the mode, end, and lock of the first one count for all.
+    let blocks: [ActiveBlock]
+    let onEdit: (UUID) -> Void
     @State private var isConfirmingEnd = false
 
-    private var selection: AppSelection { model.data.apps.blocks[block.id] ?? AppSelection() }
+    private var block: ActiveBlock { blocks[0] }
+    private var lists: [BlocklistConfig] { blocks.compactMap { model.list($0.blocklistId) } }
+    private var selection: AppSelection {
+        blocks.reduce(AppSelection()) { $0.union(model.data.apps.blocks[$1.id] ?? AppSelection()) }
+    }
+    private var websites: Int {
+        Set(blocks.flatMap {
+            $0.mode == .allow ? DaemonCore.openSites(of: $0, running: model.runningBlocks, now: model.now, inScreenTime: true) : $0.domains
+        }).count
+    }
+    private var blocksAdultContent: Bool { blocks.contains(where: \.blocksAdultContent) }
     private var blocksNothingHere: Bool {
-        block.mode == .block && block.domains.isEmpty && !block.blocksAdultContent && selection.isEmpty
+        block.mode == .block && websites == 0 && !blocksAdultContent && selection.isEmpty
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(model.name(of: block))
+                Text(model.name(of: blocks))
                     .font(.headline)
                 Spacer()
                 StatusBadge(text: block.isLocked ? "LOCKED" : "ACTIVE", color: block.isLocked ? .red : .orange)
-                if let list = model.list(block.blocklistId) {
-                    EditButton(name: list.name, action: onEdit)
+                if blocks.count == 1, let list = lists.first {
+                    EditButton(name: list.name) { onEdit(list.id) }
                         // Under the pencils of the other lists, without making the card taller.
                         .padding(.vertical, -8)
                         .padding(.trailing, -8)
@@ -307,8 +318,8 @@ struct BlockCard: View {
                 TimeRemainingView(expiresAt: end)
             }
             Text(block.mode == .allow
-                 ? allowedContent(DaemonCore.openSites(of: block, running: model.runningBlocks, now: model.now, inScreenTime: true).count)
-                 : phoneContent(domains: block.domains.count, adult: block.blocksAdultContent, selection: selection))
+                 ? allowedContent(websites)
+                 : phoneContent(domains: websites, adult: blocksAdultContent, selection: selection))
                 .font(.subheadline)
                 .foregroundStyle(blocksNothingHere ? .orange : .secondary)
             if blocksNothingHere {
@@ -324,7 +335,7 @@ struct BlockCard: View {
                 ForEach([900, 1_800, 3_600, 7_200], id: \.self) { seconds in
                     Button("Add \(formatDuration(seconds))") {
                         Haptic.tap.play()
-                        model.extend(block, seconds: seconds)
+                        model.extend(blocks, seconds: seconds)
                     }
                 }
             } label: {
@@ -336,8 +347,17 @@ struct BlockCard: View {
             .menuStyle(.button)
             .buttonStyle(MenuPress())
         }
+        if blocks.count > 1 {
+            // A pencil next to the trigger's name would not say which list it opens.
+            ForEach(lists) { list in
+                Button("Edit \(list.name)") { onEdit(list.id) }
+            }
+        }
         if block.isLocked {
-            EmergencyUnlockView(viewModel: model, block: block)
+            // An unlock ends one block, so each needs its own. When none is left, one note is enough.
+            ForEach(model.emergencyAvailability == .available ? blocks : [block]) { block in
+                EmergencyUnlockView(viewModel: model, block: block, name: blocks.count > 1 ? name(of: block) : nil)
+            }
         } else {
             Button("End Block", role: .destructive) {
                 Haptic.tap.play()
@@ -346,12 +366,16 @@ struct BlockCard: View {
             .confirmationDialog("End this block?", isPresented: $isConfirmingEnd, titleVisibility: .visible) {
                 Button("End Block", role: .destructive) {
                     Haptic.tap.play()
-                    model.end(block)
+                    blocks.forEach(model.end)
                 }
             } message: {
                 if model.isSyncOn && !block.isLocalOnly { Text("It ends on your other devices too.") }
             }
         }
+    }
+
+    private func name(of block: ActiveBlock) -> String? {
+        model.list(block.blocklistId)?.name ?? block.domains.first
     }
 }
 
