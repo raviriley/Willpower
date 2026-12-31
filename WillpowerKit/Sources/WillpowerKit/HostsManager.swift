@@ -42,7 +42,9 @@ public final class HostsManager: Sendable {
     /// The names an adult filter adds, one per line. Lines that start with # are comments.
     private let adultDomains: @Sendable () -> [String]
     private let path: String
+    private let flush: @Sendable () throws -> Void
     private let state = OSAllocatedUnfairLock(initialState: Applied())
+    private let unfinished = OSAllocatedUnfairLock(initialState: Unfinished())
 
     private struct Applied {
         var names: Set<String> = []
@@ -51,21 +53,56 @@ public final class HostsManager: Sendable {
         var fileVersion: FileVersion?
     }
 
+    private struct Unfinished {
+        var needsFlush = false
+        var hasFailed = false
+    }
+
     private struct FileVersion: Equatable {
         var inode: UInt64
         var size: Int64
         var modified: Double
     }
 
-    public init(path: String = HostsManager.hostsPath, adultDomains: @escaping @Sendable () -> [String] = { [] }) {
+    public init(path: String = HostsManager.hostsPath, adultDomains: @escaping @Sendable () -> [String] = { [] },
+                flush: @escaping @Sendable () throws -> Void = HostsManager.flushDNSCache) {
         self.path = path
         self.adultDomains = adultDomains
+        self.flush = flush
+    }
+
+    /// Updates the file and clears the DNS cache after a change. A step that fails runs again on the next call.
+    /// Returns true when `names` are blocked now but were not after the last call. A browser may have connected in between.
+    public func update(names: Set<String>, blocksAdultContent: Bool = false, onError: (Error) -> Void) -> Bool {
+        var isBlocked = true
+        do {
+            try apply(names: names, blocksAdultContent: blocksAdultContent)
+        } catch HostsError.noAdultDomains {
+            // `apply` wrote `names` before it threw this.
+            onError(HostsError.noAdultDomains)
+        } catch {
+            isBlocked = false
+            onError(error)
+        }
+        if unfinished.withLock({ $0.needsFlush }) {
+            do {
+                try flush()
+                unfinished.withLock { $0.needsFlush = false }
+            } catch {
+                isBlocked = false
+                onError(error)
+            }
+        }
+        return unfinished.withLock { [isBlocked] unfinished in
+            defer { unfinished.hasFailed = !isBlocked }
+            return isBlocked && unfinished.hasFailed
+        }
     }
 
     /// Makes the file's Willpower section match `names`, whoever changed it. Returns true when it wrote the file.
     /// An unchanged file costs one `stat`.
     @discardableResult
-    public func apply(names: Set<String>, blocksAdultContent: Bool = false) throws -> Bool {
+    func apply(names: Set<String>, blocksAdultContent: Bool = false) throws -> Bool {
         let previous = state.withLock { $0 }
         let isSameSection = previous.names == names && previous.blocksAdultContent == blocksAdultContent
         if isSameSection, let version = previous.fileVersion, version == fileVersion() { return false }
@@ -86,7 +123,10 @@ public final class HostsManager: Sendable {
         }
         let expected = Self.contents(current ?? Self.defaultContents, with: section)
         let needsWrite = current != expected
-        if needsWrite { try writeHostsFile(expected) }
+        if needsWrite {
+            try writeHostsFile(expected)
+            unfinished.withLock { $0.needsFlush = true }
+        }
         let version = fileVersion()
         let applied = Applied(names: names, blocksAdultContent: blocksAdultContent, section: section, fileVersion: version)
         state.withLock { $0 = applied }
@@ -112,7 +152,7 @@ public final class HostsManager: Sendable {
         return (trimmed.isEmpty ? "" : trimmed + "\n\n") + section
     }
 
-    public func flushDNSCache() throws {
+    public static func flushDNSCache() throws {
         let flush = Process()
         flush.executableURL = URL(fileURLWithPath: "/usr/bin/dscacheutil")
         flush.arguments = ["-flushcache"]
@@ -185,10 +225,9 @@ public final class HostsManager: Sendable {
         var entries = [markerStart]
         // ::1 and :: matter because browsers prefer IPv6.
         for host in hosts.sorted() {
-            entries.append("127.0.0.1 \(host)")
-            entries.append("0.0.0.0 \(host)")
-            entries.append("::1 \(host)")
-            entries.append(":: \(host)")
+            // macOS looks some names up through the relay. At a loopback address it waits up to 10 seconds before it gives up.
+            let addresses = SiteCatalog.privateRelayHosts.contains(host) ? ["0.0.0.0", "::"] : ["127.0.0.1", "0.0.0.0", "::1", "::"]
+            entries += addresses.map { "\($0) \(host)" }
         }
         // One line per address family keeps a list this long readable for the resolver.
         for host in adultHosts where !hosts.contains(host) && !SiteCatalog.neverBlocked.contains(host) {

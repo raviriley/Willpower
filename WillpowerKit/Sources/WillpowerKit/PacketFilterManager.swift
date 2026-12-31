@@ -36,6 +36,13 @@ public final class PacketFilterManager: Sendable {
         "2a00:1450::/32", "2c0f:fb50::/32"
     ]
 
+    /// The ranges iCloud Private Relay answers from, found in December 2026 by looking its names up for networks around the
+    /// world. The first line is Apple's, and iCloud Drive and sign-in answer from it too. The second is Akamai's.
+    static let privateRelayAddresses = [
+        "17.248.0.0/16", "17.250.0.0/16", "2403:300::/32", "2620:149::/32", "2a01:b740::/32",
+        "172.224.0.0/16", "2a02:26f7::/32"
+    ]
+
     public enum PFError: Error, LocalizedError {
         case permissionDenied
         case pfctlFailed(String)
@@ -79,15 +86,6 @@ public final class PacketFilterManager: Sendable {
         self.load = load
     }
 
-    /// iCloud Private Relay domains - blocking these disables Private Relay
-    /// This is necessary because Private Relay bypasses local network controls
-    private static let privateRelayDomains = [
-        "mask.icloud.com",
-        "mask-h2.icloud.com",
-        "mask-api.icloud.com",
-        "mask.apple-dns.net"
-    ]
-
     public func stopBlock() throws {
         guard getuid() == 0 else {
             throw PFError.permissionDenied
@@ -101,10 +99,15 @@ public final class PacketFilterManager: Sendable {
         logger.info("Stopped pf blocking")
     }
 
+    /// Makes the next `applyRules` load its rules even if they did not change.
+    public func forgetLoadedRules() {
+        loadedRules.withLock { $0 = nil }
+    }
+
     /// Applies the rules it could resolve, then throws if any lookup failed so the caller retries.
     /// A retry that produces the same rules does not reload PF, which would flush its connection states.
-    public func applyRules(blockedDomains: [String], allowedDomains: [String], isAllowListActive: Bool) throws {
-        if blockedDomains.isEmpty && !isAllowListActive {
+    public func applyRules(blockedDomains: [String], allowedDomains: [String], isAllowListActive: Bool, blocksAdultContent: Bool = false) throws {
+        if blockedDomains.isEmpty && !isAllowListActive && !blocksAdultContent {
             try stopBlock()
             return
         }
@@ -118,7 +121,7 @@ public final class PacketFilterManager: Sendable {
         for domain in addressableDomains where !domain.hasPrefix("www.") {
             blockedHostnames.insert("www.\(domain)")
         }
-        blockedHostnames.formUnion(Self.privateRelayDomains)
+        blockedHostnames.formUnion(SiteCatalog.privateRelayHosts)
 
         var allowedHostnames = Set<String>()
         if isAllowListActive {
@@ -247,17 +250,14 @@ public final class PacketFilterManager: Sendable {
             }
         }
 
+        // One lookup returns only some of the relay's addresses, so Safari can hold a connection to one the rules above miss.
+        rules.append("")
+        rules.append("# Private Relay is blocked by name")
+        rules += cutConnections(to: Self.privateRelayAddresses, isAllowListActive: isAllowListActive)
         if cutsGoogleConnections {
-            let google = "{ \(Self.googleAddresses.joined(separator: ", ")) }"
             rules.append("")
-            rules.append("# Google sites are blocked by name. Refuse packets of connections opened before the block,")
-            rules.append("# and QUIC, so an open tab has to connect again and look the name up.")
-            rules.append("block return out quick proto udp from any to \(google) port 443")
-            // The allowlist rules below already refuse older connections.
-            if !isAllowListActive {
-                rules.append("pass out quick proto tcp from any to \(google) flags S/SA keep state")
-                rules.append("block return out quick proto tcp from any to \(google)")
-            }
+            rules.append("# Google sites are blocked by name")
+            rules += cutConnections(to: Self.googleAddresses, isAllowListActive: isAllowListActive)
         }
 
         if isAllowListActive {
@@ -276,6 +276,15 @@ public final class PacketFilterManager: Sendable {
         }
 
         return rules.joined(separator: "\n") + "\n"
+    }
+
+    /// Refuses packets of connections opened before the block, and QUIC, so a browser has to connect again and look the name up.
+    private func cutConnections(to addresses: [String], isAllowListActive: Bool) -> [String] {
+        let list = "{ \(addresses.joined(separator: ", ")) }"
+        let quic = "block return out quick proto udp from any to \(list) port 443"
+        // The allowlist rules already refuse older connections.
+        guard !isAllowListActive else { return [quic] }
+        return [quic, "pass out quick proto tcp from any to \(list) flags S/SA keep state", "block return out quick proto tcp from any to \(list)"]
     }
 
     private static func writeAnchorFile(rules: String) throws {
