@@ -77,6 +77,8 @@ With Private Relay on, Safari sends its lookups and connections through Apple's 
 
 Blocking a name does not end a connection Safari already has. A lookup returns only some of the relay's addresses, so blocking the ones it returns can miss the one Safari uses. The PF rules therefore cut connections to all the address ranges the relay answers from, in the way the next section describes. iCloud Drive and sign-in answer from the same ranges and connect again at once. The daemon writes the hosts file before it loads the PF rules, so Safari cannot reach the relay again in between. If the hosts file or the DNS cache cannot be updated, the daemon tries again in every loop. When that works, it loads the PF rules again, to cut a connection Safari opened in the meantime.
 
+If Safari is using the relay when a block starts, its pages stop loading for about 11 seconds. The PF rules refuse each packet, and macOS passes the refusal to the socket at once. Apple's networking library ignores it on an open QUIC connection. Safari only leaves the connection when several of its keep-alive packets get no answer, and then it connects directly. The wait is in Apple's library, not in the PF rules.
+
 `mask-api.icloud.com` stays open. It carries no website traffic, and it shares its addresses with iCloud Drive, CloudKit, and sign-in.
 
 ### YouTube and other Google sites
