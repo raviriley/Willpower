@@ -2,7 +2,7 @@
 
 ## Releases
 
-### Unreleased
+### 2.1.0
 
 #### New
 - You can change how long Emergency Unlock makes you wait. Settings shows the wait when Emergency Unlock is on. Pick one from the menu, or choose Custom and enter up to 1,440 minutes. The default is still 30 minutes, and None removes the wait. While Commitment is on or a locked block runs, a shorter wait does not count right away
